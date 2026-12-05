@@ -838,6 +838,8 @@ function placeSymbol(p, pt, txt, gap = null) {
   const x = gap ? toScreen(p, [gap.x, gap.y1])[0] : pt[0];
   const top = gap ? toScreen(p, [gap.x, gap.y1])[1] + 1 * sc : pt[1] + S.fixH * sc;
   shiftScreen(p, a, x - (r.x + r.w / 2), top - r.y);
+  const nr = avoidOverlap(p, a.rect, new Set([a.id])); // 重なるときは右へずらす
+  if (nr[0] !== a.rect[0]) moveAnnot(a, JSON.parse(JSON.stringify(a)), nr[0] - a.rect[0], 0);
   return a;
 }
 
@@ -896,6 +898,19 @@ function addInsertBeside(p, caret, text) {
   fitText(t);
   return t;
 }
+// 直書きの指示の枠 r（PDF座標）が、同じページの∧・テキスト・指示と重なるときは右へずらし、右端からはみ出すときは左へ寄せる
+function avoidOverlap(p, r, self) {
+  const box = (x) => (x.type === 'caret' ? [x.pt[0] - 6, x.pt[1] - 9, x.pt[0] + 6, x.pt[1]] : ['freetext', 'callout', 'symbol'].includes(x.type) ? x.rect : null);
+  for (let k = 0; k < 6; k++) {
+    const hit = S.annots.find((x) => x.page === p.i && !self.has(x.id) && box(x) && box(x)[0] < r[2] && box(x)[2] > r[0] && box(x)[1] < r[3] && box(x)[3] > r[1]);
+    if (!hit) break;
+    const dx = box(hit)[2] + 2 - r[0];
+    r = [r[0] + dx, r[1], r[2] + dx, r[3]];
+  }
+  const pw = p.page.view?.[2] ?? Infinity;
+  if (r[2] > pw - 2) { const dx = r[2] - (pw - 2); r = [r[0] - dx, r[1], r[2] - dx, r[3]]; }
+  return r;
+}
 // 赤字の指示を「直書き」（引出し線なし）で置く：印の真下に、線・塗りのない文字枠を中央そろえで。
 // PDFの文字が読めれば行の下端のすぐ下、読めなければ印の下端から左パネルの高さ（S.fixH）だけ下。
 // 挿入の∧や他のテキストと重なるときは、右へずらす
@@ -913,16 +928,7 @@ function addInlineFix(p, mark, text) {
     for (const c of p.chars) if (c.y2 <= q[1] && c.x2 > r[0] && c.x1 < r[2]) below = Math.max(below, c.y2);
     if (top - below < fs * 0.6) return null;
   }
-  const self = new Set([mark.id]);
-  const box = (x) => (x.type === 'caret' ? [x.pt[0] - 6, x.pt[1] - 9, x.pt[0] + 6, x.pt[1]] : ['freetext', 'callout', 'symbol'].includes(x.type) ? x.rect : null);
-  for (let k = 0; k < 6; k++) {
-    const hit = S.annots.find((x) => x.page === p.i && !self.has(x.id) && box(x) && box(x)[0] < r[2] && box(x)[2] > r[0] && box(x)[1] < r[3] && box(x)[3] > r[1]);
-    if (!hit) break;
-    const dx = box(hit)[2] + 2 - r[0];
-    r = [r[0] + dx, r[1], r[2] + dx, r[3]];
-  }
-  const pw = p.page.view?.[2] ?? Infinity; // 右端からはみ出すときは左へ寄せる
-  if (r[2] > pw - 2) { const dx = r[2] - (pw - 2); r = [r[0] - dx, r[1], r[2] - dx, r[3]]; }
+  r = avoidOverlap(p, r, new Set([mark.id]));
   const t = newAnnot('freetext', p, { rect: r, text, link: mark.id, autoW: true, align: 1, stroke: false, width: 0, fill: null }, { noUndo: true });
   mark.link = t.id;
   mark.gid = t.gid = mark.id;
