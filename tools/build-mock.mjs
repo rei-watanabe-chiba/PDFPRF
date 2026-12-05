@@ -99,10 +99,16 @@ const TOOLS = [
       const extra = cur === 'マイ' ? '<div class="prow"><button class="small">＋ 登録</button><button class="small sym free">自由入力…</button></div>' : '';
       return `<div class="symside"><div class="symcats">${tabs}</div><div class="symbody"><div class="symgrid">${items.map((x) => `<button class="sym">${x}</button>`).join('')}</div>${extra}</div></div>`;
     };
-    const card = (place, cur) => [`${place === 'inline' ? '直書き' : '引出し線'}＋分類「${cur}」`,
-      state('secSym', { sel: { segSymPlace: place }, hint: { symHint: place === 'inline' ? 'クリックした位置の真下に直書き（ドラッグで引出し線付き）' : 'クリックした位置を指す引出し線付きで置く' }, hideRow: place === 'inline' ? [] : ['rowFixSymH'] })
+    const hintOf = (place, mark) => mark === 'none' ? (place === 'inline' ? 'クリックした位置の真下に直書き（ドラッグで引出し線付き）' : 'クリックした位置を指す引出し線付きで置く')
+      : `文字をなぞる → ${mark === 'box' ? '四角囲み' : '下線'}＋指示（${place === 'inline' ? '真下に直書き' : '引出し線付き'}）。クリックだけなら指示のみ`;
+    const card = (place, cur, mark = 'none') => [`示し方${{ none: 'なし', underline: '下線', box: '四角' }[mark]}＋${place === 'inline' ? '直書き' : '引出し線'}＋分類「${cur}」`,
+      state('secSym', { sel: { segSymPlace: place, segSymMark: mark }, hint: { symHint: hintOf(place, mark) }, hideRow: place === 'inline' ? [] : ['rowFixSymH'] })
         .replace('<div></div>\n    </section>', list(cur) + '\n    </section>')];
-    return [...cats.map(([c]) => card("inline", c)), card('leader', cats[0][0])];
+    const first = cats[0][0];
+    return [
+      ...['none', 'underline', 'box'].flatMap((m) => ['leader', 'inline'].map((pl) => card(pl, first, m))),
+      ...cats.slice(1).map(([c]) => card('inline', c)),
+    ];
   })()],
   ['マーカー・下線', [
     ['マーカー', state('secMark', { hint: { markHint: HINT.highlight } })],

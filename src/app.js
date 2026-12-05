@@ -137,7 +137,7 @@ const icon = (k) => `<svg viewBox="0 0 20 20">${ICONS[k] || ''}</svg>`;
 const TRACE_TOOLS = ['replace', 'del', 'insert'];
 // 校正記号パレット（汎用）
 const SYMBOL_GROUPS = [
-  ['空き・体裁', ['全角アキ', '半角アキ', 'ベタ', 'ツメ', '改行', '追込', '１字下げ', '１字ツメ']],
+  ['体裁', ['全角アキ', '半角アキ', 'ベタ', 'ツメ', '改行', '追込', '１字下げ', '１字ツメ']],
   ['文字種', ['大文字', '小文字', '全角', '半角', '上ツキ', '下ツキ']],
   ['書体', ['ゴシック', '明朝', '太字', 'イタリック']],
 ];
@@ -148,7 +148,7 @@ function loadUi() {
   return {
     textForm: u.textForm || 'callout', delText: ['トル', 'トルツメ', 'トルアキ'].includes(u.delText) ? u.delText : 'トル', delAki: u.delAki === 'half' ? 'half' : 'full', // トルアキ：全角／半角
     groupSel: { sel: 'select', text: 'text', line: 'line', fix: 'del', sym: 'symbol', mark: 'highlight', note: 'note', ...(u.groupSel || {}) },
-    propTab: u.propTab || 'color', symTab: u.symTab || SYMBOL_GROUPS[0][0], symLeader: !!u.symLeader,
+    propTab: u.propTab || 'color', symTab: u.symTab || SYMBOL_GROUPS[0][0], symLeader: !!u.symLeader, symMark: ['underline', 'box'].includes(u.symMark) ? u.symMark : 'none',
     insLine: u.insLine !== false, insLineH: u.insLineH >= 2 && u.insLineH <= 80 ? +u.insLineH : 12,
     insMode: ['std', 'leader'].includes(u.insMode) ? u.insMode : u.insLeader ? 'leader' : 'std',
     fixMode: ['del', 'replace', 'strike'].includes(u.fixMode) ? u.fixMode : 'del',
@@ -160,7 +160,7 @@ function loadUi() {
     recentTexts: Array.isArray(u.recentTexts) ? u.recentTexts.filter((x) => typeof x === 'string').slice(0, 6) : [],
   };
 }
-const saveUi = () => localStorage.setItem('proof.ui', JSON.stringify({ textForm: S.textForm, delText: S.delText, delAki: S.delAki, groupSel: S.groupSel, propTab: S.propTab, symTab: S.symTab, symLeader: S.symLeader, insMode: S.insMode, insLine: S.insLine, insLineH: S.insLineH, fixMode: S.fixMode, fixLine: S.fixLine, fixPlace: S.fixPlace, fixH: S.fixH, toolOrder: S.toolOrder, rightTab: S.rightTab, recentTexts: S.recentTexts }));
+const saveUi = () => localStorage.setItem('proof.ui', JSON.stringify({ textForm: S.textForm, delText: S.delText, delAki: S.delAki, groupSel: S.groupSel, propTab: S.propTab, symTab: S.symTab, symLeader: S.symLeader, symMark: S.symMark, insMode: S.insMode, insLine: S.insLine, insLineH: S.insLineH, fixMode: S.fixMode, fixLine: S.fixLine, fixPlace: S.fixPlace, fixH: S.fixH, toolOrder: S.toolOrder, rightTab: S.rightTab, recentTexts: S.recentTexts }));
 const saveMySymbols = () => localStorage.setItem('proof.mySymbols', JSON.stringify(S.mySymbols));
 // ---- 線・塗りの既定値（ツールごと。変更すると localStorage に保存され、次回以降も使われる）
 const RED = '#e60012';
@@ -552,11 +552,13 @@ function markSelection(type, p, sel, trace) {
   const lines = selLines(p, sel);
   if (!lines.length) return null;
   const quads = lines.map((l) => l.r);
-  const a = newAnnot(type, p, { rect: unionRect(quads), ...(quads.length > 1 ? { quads } : {}), ...(type === 'strike' && S.fixLine !== 'line' ? { mark: S.fixLine } : {}) });
-  if (type === 'strike' && trace && trace !== 'none') {
+  const sym = trace === 'sym'; // 校正指示：下線か四角囲みを付け、指示（S.symbolText）を入れる
+  const mk = sym ? (S.symMark === 'box' ? 'box' : null) : type === 'strike' && S.fixLine !== 'line' ? S.fixLine : null;
+  const a = newAnnot(type, p, { rect: unionRect(quads), ...(quads.length > 1 ? { quads } : {}), ...(mk ? { mark: mk } : {}) });
+  if ((type === 'strike' || sym) && trace && trace !== 'none') {
     const r = scrRect(p, quads[0]);
     const pre = trace === 'replace' ? nextText('replace') : '';
-    const c = addFixNote(p, a, [r.x + r.w / 2, r.y], trace === 'del' ? delLabel() : pre);
+    const c = addFixNote(p, a, [r.x + r.w / 2, r.y], sym ? S.symbolText : trace === 'del' ? delLabel() : pre, sym ? symPlace() : undefined);
     select(c.id, false);
     refreshAll();
     if (pre) pushRecentText(pre);
@@ -936,8 +938,9 @@ function addInlineFix(p, mark, text) {
   return t;
 }
 // 赤字の指示（引出し線／直書き）を、印（取消線など）に付ける
-function addFixNote(p, mark, anchor, text) {
-  if (S.fixPlace === 'inline') {
+const symPlace = () => (S.symLeader ? 'leader' : 'inline'); // 校正指示の入れ方
+function addFixNote(p, mark, anchor, text, place = S.fixPlace) {
+  if (place === 'inline') {
     const t = addInlineFix(p, mark, text);
     if (t) return t;
     status('行間が狭いので、引出し線で入れました');
@@ -1047,10 +1050,11 @@ function onDown(e, p) {
   const hitA = !hEl && !e.altKey ? hitAnnot(p, pt) : null;
   const hit = hitA ? { dataset: { id: hitA.id } } : null;
   // マーカー・取消線・赤字・トル：PDFの文字の近くならドラッグで文字を選ぶ（Alt で従来の範囲指定）
-  const markTool = { highlight: 'highlight', underline: 'underline', strike: 'strike', replace: 'strike', del: 'strike' }[tool];
+  const symM = tool === 'symbol' && !!S.symbolText && S.symMark !== 'none'; // 校正指示に示し方（下線・四角）があるとき
+  const markTool = symM ? (S.symMark === 'box' ? 'strike' : 'underline') : { highlight: 'highlight', underline: 'underline', strike: 'strike', replace: 'strike', del: 'strike' }[tool];
   if (markTool && !hEl && !hit && !e.altKey) {
     const ci = nearestChar(p, pt, 16);
-    if (ci >= 0) return startTextSel(e, p, pt, ci, markTool, tool === 'replace' || tool === 'del' ? tool : null);
+    if (ci >= 0) return startTextSel(e, p, pt, ci, markTool, symM ? 'sym' : tool === 'replace' || tool === 'del' ? tool : null);
   }
   if (isSelTool(tool) || hEl || hit) {
     const aEl = hEl || hit;
@@ -1099,6 +1103,10 @@ function onDown(e, p) {
     S.drag = { mode: 'insdown', p, start, a: null, gap };
     try { p.svg.setPointerCapture(e.pointerId); } catch { /* 合成イベント */ }
     return;
+  } else if (symM) {
+    // 示し方あり：文字のない所でも、ドラッグした範囲に下線・四角を付けて指示を入れる（Alt を押したときも同じ）
+    const a = newAnnot(S.symMark === 'box' ? 'strike' : 'underline', p, { rect: pdfRect(p, pt, pt), ...(S.symMark === 'box' ? { mark: 'box' } : {}) });
+    S.drag = { mode: 'create', p, start: pt, a, creating: true, trace: 'sym' };
   } else if (tool === 'symbol') {
     // クリックなら記号を置く。ドラッグしたら引出し線付きにする（判定は onMove / onUp）
     if (!S.symbolText) return;
@@ -1218,6 +1226,12 @@ function onUp() {
   const a = d.a, p = d.p;
   if (d.mode === 'textsel') {
     const sel = S.textSel;
+    if (d.trace === 'sym' && !d.moved) { // 示し方ありでもクリックだけなら、示し方なしと同じく指示だけを置く
+      S.textSel = null;
+      const gap = gapAt(p, d.start);
+      select(placeSymbol(p, gap ? toScreen(p, [gap.x, (gap.y1 + gap.y2) / 2]) : d.start, S.symbolText, gap).id, false); refreshAll();
+      return;
+    }
     if (!sel || !d.moved) { S.textSel = null; drawPage(p); renderProps(); return; }
     if (d.apply) { S.textSel = null; markSelection(d.apply, p, sel, d.trace); return; }
     renderProps(); // 選択中の文字の操作をパネルに出す
@@ -1268,7 +1282,7 @@ function onUp() {
       // なぞって指示：取消線の上辺中央から引出し指示を出す
       const r2 = scrRect(p, a.rect);
       const pre = d.trace === 'replace' ? nextText('replace') : '';
-      const c = addFixNote(p, a, [r2.x + r2.w / 2, r2.y], d.trace === 'del' ? delLabel() : pre);
+      const c = addFixNote(p, a, [r2.x + r2.w / 2, r2.y], d.trace === 'sym' ? S.symbolText : d.trace === 'del' ? delLabel() : pre, d.trace === 'sym' ? symPlace() : undefined);
       select(c.id, false);
       if (pre) pushRecentText(pre);
       if (d.trace === 'replace' && !pre) { refreshAll(); openEditor(c, true); return; }
@@ -2215,6 +2229,7 @@ function renderPanel() {
   $('#fixInlineH').value = S.fixH;
   $('#rowFixInlineH').style.display = S.fixPlace === 'inline' ? '' : 'none';
   seg('#segSymPlace', S.symLeader ? 'leader' : 'inline');
+  seg('#segSymMark', S.symMark);
   $('#fixSymH').value = S.fixH;
   $('#rowFixSymH').style.display = S.symLeader ? 'none' : '';
   if (t in S.nextText) {
@@ -2227,15 +2242,21 @@ function renderPanel() {
   for (const r of document.querySelectorAll('#rowDelAki input')) r.checked = r.value === S.delAki;
   const fixHint = t === 'del' ? `消す文字をなぞる → 取消線＋「${delLabel()}」`
     : TOOL_HINT[t] || '';
-  $('#toolHint').textContent = g === 'fix' ? fixHint + (S.fixPlace === 'inline' && t !== 'strike' ? '（印の真下に直書き）' : '') : g === 'ins' ? INS_HINT[S.insMode] : g === 'sym' ? (S.symLeader ? 'クリックした位置を指す引出し線付きで置く' : 'クリックした位置の真下に直書き（ドラッグで引出し線付き）') : TOOL_HINT[t] || '';
+  $('#toolHint').textContent = g === 'fix' ? fixHint + (S.fixPlace === 'inline' && t !== 'strike' ? '（印の真下に直書き）' : '') : g === 'ins' ? INS_HINT[S.insMode] : g === 'sym' ? symHint() : TOOL_HINT[t] || '';
   renderSymbols();
 }
 
 // ---------------------------------------------------------------- 指示（校正記号）パレット・マイ記号
+// 校正指示のヒント文（示し方・入れ方に合わせる）
+function symHint() {
+  const how = S.symLeader ? '引出し線付き' : '真下に直書き';
+  return S.symMark === 'none' ? (S.symLeader ? 'クリックした位置を指す引出し線付きで置く' : 'クリックした位置の真下に直書き（ドラッグで引出し線付き）')
+    : `文字をなぞる → ${S.symMark === 'box' ? '四角囲み' : '下線'}＋指示（${how}）。クリックだけなら指示のみ`;
+}
 function armSymbol(txt) {
   S.symbolText = txt;
   setTool('symbol');
-  status(`校正指示「${txt}」：${S.symLeader ? 'クリックで引出し線付きで配置' : 'クリックで真下に直書き、ドラッグで引出し線付き'}`);
+  status(`校正指示「${txt}」：${symHint()}`);
 }
 // 分類の一覧 [キー, 名前, 項目]。左に分類の縦タブ、右にその分類の指示を並べる
 const SYM_CATS = () => [...SYMBOL_GROUPS.map(([g, l]) => [g, g, l]), ['my', 'マイ', S.mySymbols]];
@@ -2304,6 +2325,7 @@ function init() {
     if (!e.target.closest('#exportPop, #btnExport')) $('#exportPop').hidden = true;
   });
   $('#segSymPlace').onclick = (e) => { const v = e.target.closest('button')?.dataset.v; if (v) { S.symLeader = v === 'leader'; saveUi(); renderPanel(); } };
+  $('#segSymMark').onclick = (e) => { const v = e.target.closest('button')?.dataset.v; if (v) { S.symMark = v; saveUi(); renderPanel(); } };
   $('#fixSymH').onchange = (e) => { const n = Math.round(+e.target.value); S.fixH = n >= 0 && n <= 40 ? n : S.fixH; saveUi(); renderPanel(); };
   setTool('select');
 

@@ -217,7 +217,7 @@ aside h2 #annotCount { font-size: 11px; font-weight: normal; color: #888; }
 .symgrid .mysym button.sym { flex: 1; min-width: 0; }
 #symGrid { margin-top: 8px; }
 /* 指示の一覧：左に分類の縦タブ、右に指示 */
-.symside { display: flex; gap: 6px; }
+.symside { display: flex; gap: 6px; margin-top: 10px; }
 .symcats { display: flex; flex-direction: column; gap: 1px; width: 62px; flex: none; }
 .symcats button { border: 0; border-left: 3px solid transparent; background: none; padding: 4px 4px; font-size: 11px; color: #555; text-align: left; cursor: pointer; white-space: nowrap; }
 .symcats button:hover { background: #f2f5f9; }

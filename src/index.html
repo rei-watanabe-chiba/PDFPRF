@@ -85,6 +85,12 @@
 
     <!-- 校正指示：引出し線／直書きを選び、下の一覧（左に分類の縦タブ）から指示を選ぶ -->
     <section id="secSym" class="ctx">
+      <div class="lbl" title="指示を付ける文字に、下線か四角囲みの印を付けるかどうか（印があるときは、文字をなぞって指示を置く）">示し方</div>
+      <div class="seg tools" id="segSymMark">
+        <button data-v="none" title="印なし：クリックした位置に指示だけを置く"><svg viewBox="0 0 24 24"><text x="12" y="18" text-anchor="middle" font-size="13">字</text></svg><span>なし</span></button>
+        <button data-v="underline" title="文字をなぞる → 下線＋指示"><svg viewBox="0 0 24 24"><text x="12" y="16" text-anchor="middle" font-size="13">字</text><line x1="4" y1="20" x2="20" y2="20" class="r"/></svg><span>下線</span></button>
+        <button data-v="box" title="文字をなぞる → 四角囲み＋指示"><svg viewBox="0 0 24 24"><text x="12" y="18" text-anchor="middle" font-size="13">字</text><rect x="4" y="3.5" width="16" height="17" class="r"/></svg><span>四角</span></button>
+      </div>
       <div class="lbl" title="校正指示を、引出し線で指すか、クリックした位置の真下に直接書くか">指示の入れ方</div>
       <div class="seg tools" id="segSymPlace">
         <button data-v="leader" title="引出し線付きで置く"><svg viewBox="0 0 24 24"><text x="9" y="19" text-anchor="middle" font-size="10">字</text><line x1="2" y1="15.5" x2="16" y2="15.5" class="r"/><path d="M9 12 L16 6" class="r"/><text x="19.5" y="7.5" text-anchor="middle" font-size="6" class="rt">指示</text></svg></button>
