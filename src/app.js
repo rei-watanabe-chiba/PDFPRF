@@ -69,7 +69,7 @@ const GROUPS = [
   { id: 'sym', short: '指示', items: [['symbol', '校正指示', 's']] },
   { id: 'fix', short: '修正', items: [['fix', '赤字修正', 'd']] },
   { id: 'ins', short: '挿入', items: [['insert', '挿入', 'i']] },
-  { id: 'mark', short: 'マーカー', items: [['highlight', 'マーカー', 'm']] },
+  { id: 'mark', short: 'マーカー', items: [['highlight', 'マーカー', 'm'], ['underline', '下線', 'u']] },
   { id: 'note', short: '付箋', items: [['note', '付箋', 'n']] },
 ];
 // 実際のツール → グループ
@@ -103,6 +103,7 @@ const INS_HINT = {
   top: 'クリック：行の上に∨、その上に文字　ドラッグ：引出し線の先に文字',
   leader: 'クリック：∧＋引出し線の先に文字（ドラッグで文字の位置を指定）',
   highlight: 'PDFの文字をドラッグで選択して塗る。文字のない所は Alt＋ドラッグで範囲',
+  underline: 'PDFの文字をドラッグで選択して下線を引く。文字のない所は Alt＋ドラッグで範囲',
   note: 'クリックで付箋',
 };
 // アイコン（20×20 の線画）
@@ -635,7 +636,7 @@ function drawPage(p) {
   const svg = p.svg;
   svg.textContent = '';
   svg.classList.toggle('drawing', !isSelTool(S.tool));
-  svg.classList.toggle('marking', ['highlight', 'strike', 'replace', 'del'].includes(S.tool));
+  svg.classList.toggle('marking', ['highlight', 'underline', 'strike', 'replace', 'del'].includes(S.tool));
   p.el.classList.toggle('drawing', !isSelTool(S.tool));
   const sc = p.viewport.scale;
   const selA = byId(S.selected), selG = selA && !S.single ? selA.gid : null; // 選択中のグループ
@@ -881,7 +882,9 @@ function convertInsert(a) {
 // ---------------------------------------------------------------- 当たり判定
 // 画面上のpxで判定するので、拡大するほどPDF上の判定範囲は狭くなり、隣に描きやすくなる
 const HIT_TOL = 6;
-const MARK_TOOLS = ['highlight', 'strike', 'replace', 'del'];
+const MARK_TOOLS = ['highlight', 'underline', 'strike', 'replace', 'del'];
+// 文字に沿って付くマーク注釈の種類（取消線系の赤字ツールは strike）
+const markType = (t) => (t === 'highlight' || t === 'underline' ? t : 'strike');
 function segDist(q, a, b) {
   const dx = b[0] - a[0], dy = b[1] - a[1], L = dx * dx + dy * dy;
   const t = L ? Math.max(0, Math.min(1, ((q[0] - a[0]) * dx + (q[1] - a[1]) * dy) / L)) : 0;
@@ -967,7 +970,7 @@ function onDown(e, p) {
   const hitA = !hEl && !e.altKey ? hitAnnot(p, pt) : null;
   const hit = hitA ? { dataset: { id: hitA.id } } : null;
   // マーカー・取消線・赤字・トル：PDFの文字の近くならドラッグで文字を選ぶ（Alt で従来の範囲指定）
-  const markTool = { highlight: 'highlight', strike: 'strike', replace: 'strike', del: 'strike' }[tool];
+  const markTool = { highlight: 'highlight', underline: 'underline', strike: 'strike', replace: 'strike', del: 'strike' }[tool];
   if (markTool && !hEl && !hit && !e.altKey) {
     const ci = nearestChar(p, pt, 16);
     if (ci >= 0) return startTextSel(e, p, pt, ci, markTool, tool === 'replace' || tool === 'del' ? tool : null);
@@ -1395,7 +1398,7 @@ function renderProps() {
       // PDFの文字を選択中：その文字への操作
       const txt = selText(p, sel);
       box.innerHTML = `<div class="lbl">選択中の文字</div><div class="seltext"></div>
-        <div class="prow"><button data-act="highlight">マーカー</button><button data-act="strike">線のみ</button><button data-act="replace">修正</button><button data-act="del">${S.delText}</button></div>
+        <div class="prow"><button data-act="highlight">マーカー</button><button data-act="underline">下線</button><button data-act="strike">線のみ</button><button data-act="replace">修正</button><button data-act="del">${S.delText}</button></div>
         <div class="prow end"><button data-act="copy">コピー (Ctrl+C)</button></div>`;
       box.querySelector('.seltext').textContent = txt.length > 200 ? txt.slice(0, 200) + '…' : txt;
       box.querySelectorAll('[data-act]').forEach((b) => {
@@ -1403,7 +1406,7 @@ function renderProps() {
           const act = b.dataset.act;
           if (act === 'copy') return copySelection();
           S.textSel = null;
-          markSelection(act === 'highlight' ? 'highlight' : 'strike', p, sel, act === 'replace' || act === 'del' ? act : null);
+          markSelection(markType(act), p, sel, act === 'replace' || act === 'del' ? act : null);
         };
       });
       return;
@@ -1907,10 +1910,10 @@ function setTool(t) {
   commitEditor();
   // 文字を選択した状態でマーカー・赤字を選んだら、その文字にすぐ付ける
   const sel = S.textSel;
-  if (sel && ['highlight', 'strike', 'replace', 'del'].includes(t)) {
+  if (sel && ['highlight', 'underline', 'strike', 'replace', 'del'].includes(t)) {
     S.textSel = null;
     S.tool = t;
-    markSelection(t === 'highlight' ? 'highlight' : 'strike', S.pages[sel.page], sel, t === 'replace' || t === 'del' ? t : null);
+    markSelection(markType(t), S.pages[sel.page], sel, t === 'replace' || t === 'del' ? t : null);
   }
   S.tool = t;
   const g = GROUP_OF[t];
