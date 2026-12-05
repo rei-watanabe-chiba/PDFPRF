@@ -45,12 +45,11 @@
       </div>
     </section>
 
-    <!-- 赤字修正：上部のアイコンで トル・修正・線のみ を選ぶ -->
+    <!-- 赤字修正：上部のアイコンで トル・修正 を選ぶ -->
     <section id="secFix" class="ctx">
       <div class="seg tools" id="segFix">
         <button data-v="del" title="消す文字をなぞる → 取消線＋トル／トルツメ (D)"><svg viewBox="0 0 24 24"><text x="9" y="19" text-anchor="middle" font-size="10">字</text><line x1="2" y1="15.5" x2="16" y2="15.5" class="r"/><path d="M9 12 L16 6" class="r"/><text x="19.5" y="7.5" text-anchor="middle" font-size="6" class="rt">トル</text></svg><span>トル</span></button>
         <button data-v="replace" title="直す文字をなぞる → 取消線＋入力欄 (K)"><svg viewBox="0 0 24 24"><text x="9" y="19" text-anchor="middle" font-size="10">字</text><line x1="2" y1="15.5" x2="16" y2="15.5" class="r"/><path d="M9 12 L16 7" class="r"/><text x="19" y="9" text-anchor="middle" font-size="8" class="rt">字</text></svg><span>修正</span></button>
-        <button data-v="strike" title="消す文字をなぞる → 取消線のみ (X)"><svg viewBox="0 0 24 24"><text x="12" y="17" text-anchor="middle" font-size="11">字</text><line x1="3" y1="13.5" x2="21" y2="13.5" class="r"/></svg><span>線のみ</span></button>
       </div>
       <div class="lbl">修正位置の示し方</div>
       <div class="seg tools" id="segFixLine"><button data-v="line" title="文字の真ん中に横線（取消線）"><svg viewBox="0 0 24 24"><text x="12" y="18" text-anchor="middle" font-size="13">字</text><line x1="3" y1="13" x2="21" y2="13" class="r"/></svg></button><button data-v="diag" title="文字に斜線（／）"><svg viewBox="0 0 24 24"><text x="12" y="18" text-anchor="middle" font-size="13">字</text><line x1="5" y1="21" x2="19" y2="4" class="r"/></svg></button><button data-v="box" title="文字を四角で囲む"><svg viewBox="0 0 24 24"><text x="12" y="18" text-anchor="middle" font-size="13">字</text><rect x="4" y="3.5" width="16" height="17" class="r"/></svg></button></div>
@@ -86,9 +85,9 @@
     <!-- 校正指示：引出し線／直書きを選び、下の一覧（左に分類の縦タブ）から指示を選ぶ -->
     <section id="secSym" class="ctx">
       <div class="seg tools" id="segSymMark">
-        <button data-v="none" title="印なし：クリックした位置に指示だけを置く"><svg viewBox="0 0 24 24"><text x="12" y="18" text-anchor="middle" font-size="13">字</text></svg><span>なし</span></button>
         <button data-v="underline" title="文字をなぞる → 下線＋指示"><svg viewBox="0 0 24 24"><text x="12" y="16" text-anchor="middle" font-size="13">字</text><line x1="4" y1="20" x2="20" y2="20" class="r"/></svg><span>下線</span></button>
         <button data-v="box" title="文字をなぞる → 四角囲み＋指示"><svg viewBox="0 0 24 24"><text x="12" y="18" text-anchor="middle" font-size="13">字</text><rect x="4" y="3.5" width="16" height="17" class="r"/></svg><span>四角</span></button>
+        <button data-v="none" title="印なし：クリックした位置に指示だけを置く"><svg viewBox="0 0 24 24"><text x="12" y="18" text-anchor="middle" font-size="13">字</text></svg><span>なし</span></button>
       </div>
       <div class="lbl" title="校正指示を、引出し線で指すか、クリックした位置の真下に直接書くか">指示の入れ方</div>
       <div class="seg tools" id="segSymPlace">
@@ -101,6 +100,10 @@
     </section>
 
     <section id="secMark" class="ctx">
+      <div class="seg tools" id="segLineKind">
+        <button data-v="underline" title="文字をなぞる → 下線 (U)"><svg viewBox="0 0 24 24"><text x="12" y="16" text-anchor="middle" font-size="13">字</text><line x1="4" y1="20" x2="20" y2="20" class="r"/></svg><span>下線</span></button>
+        <button data-v="strike" title="文字をなぞる → 取消線 (X)"><svg viewBox="0 0 24 24"><text x="12" y="17" text-anchor="middle" font-size="11">字</text><line x1="3" y1="13.5" x2="21" y2="13.5" class="r"/></svg><span>取消線</span></button>
+      </div>
     </section>
 
     <section id="secNote" class="ctx">

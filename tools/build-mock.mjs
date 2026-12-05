@@ -83,7 +83,6 @@ const TOOLS = [
       ...V.flatMap(([n, sel, hint, hide, aki, nx]) => ['leader', 'inline'].map((pl) => card(n, sel, hint, hide, pl, 'line', aki, nx))),
       card('トル', V[0][1], V[0][2], V[0][3], 'leader', 'diag'),
       card('トル', V[0][1], V[0][2], V[0][3], 'leader', 'box'),
-      ['線のみ', state('secFix', { sel: { segFix: 'strike', segFixLine: 'line' }, hint: { fixHint: HINT.strike }, hide: ['delTextBox', 'fixPlaceBox'] })],
     ];
   })()],
   ['挿入', ['std', 'leader'].flatMap((m) => ['auto', 'none'].map((l) => [
@@ -110,9 +109,10 @@ const TOOLS = [
       ...cats.slice(1).map(([c]) => card('inline', c)),
     ];
   })()],
-  ['マーカー・下線', [
-    ['マーカー', state('secMark', { hint: { markHint: HINT.highlight } })],
-    ['下線', state('secMark', { hint: { markHint: HINT.underline } })],
+  ['マーカー・下線・取消線', [
+    ['マーカー', state('secMark', { hint: { markHint: HINT.highlight } }).replace(/<div class="seg tools" id="segLineKind"[\s\S]*?<\/div>\s*/, '')],
+    ['下線・取消線：下線', state('secMark', { sel: { segLineKind: 'underline' } }), HINT.underline],
+    ['下線・取消線：取消線', state('secMark', { sel: { segLineKind: 'strike' } }), HINT.strike],
   ]],
   ['付箋', [['付箋', state('secNote')]]],
   ['テキスト入力欄（左パネル）', [
