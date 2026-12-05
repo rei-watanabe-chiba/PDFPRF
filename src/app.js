@@ -63,14 +63,14 @@ const docParams = (bytes) => (EMB
 // 「赤字修正」は左パネル上部のアイコンで トル・修正・線のみ を選ぶ（S.fixMode）。「挿入」は標準・上・引出し線（S.insMode）
 // ツールバーの並びはドラッグで変えられる（S.toolOrder）
 const GROUPS = [
-  { id: 'sel', items: [['select', '選択', 'v'], ['pan', '手のひら', 'h']] },
-  { id: 'text', items: [['text', 'テキスト', 't']] },
-  { id: 'line', items: [['line', '線', 'l'], ['rect', '矩形', 'r'], ['ellipse', '楕円', 'e'], ['arrow', '矢印', 'a'], ['ink', '手書き', 'p']] },
-  { id: 'fix', items: [['fix', '赤字修正', 'd']] },
-  { id: 'ins', items: [['insert', '挿入', 'i']] },
-  { id: 'sym', items: [['symbol', '校正指示', 's']] },
-  { id: 'mark', items: [['highlight', 'マーカー', 'm']] },
-  { id: 'note', items: [['note', '付箋', 'n']] },
+  { id: 'sel', short: '選択', items: [['select', '選択', 'v'], ['pan', '手のひら', 'h']] },
+  { id: 'fix', short: '赤字', items: [['fix', '赤字修正', 'd']] },
+  { id: 'ins', short: '挿入', items: [['insert', '挿入', 'i']] },
+  { id: 'sym', short: '指示', items: [['symbol', '校正指示', 's']] },
+  { id: 'text', short: 'テキスト', items: [['text', 'テキスト', 't']] },
+  { id: 'mark', short: 'マーカー', items: [['highlight', 'マーカー', 'm']] },
+  { id: 'note', short: '付箋', items: [['note', '付箋', 'n']] },
+  { id: 'line', short: '図形', items: [['line', '線', 'l'], ['rect', '矩形', 'r'], ['ellipse', '楕円', 'e'], ['arrow', '矢印', 'a'], ['ink', '手書き', 'p']] },
 ];
 // 実際のツール → グループ
 const GROUP_OF = {
@@ -125,6 +125,7 @@ const ICONS = {
   undo: '<path d="M7 5L3.5 8.5 7 12M3.5 8.5H12a4.5 4.5 0 010 9H9"/>',
   redo: '<path d="M13 5l3.5 3.5L13 12M16.5 8.5H8a4.5 4.5 0 000 9h3"/>',
 };
+const TB_LABEL = { '#btnOpen': '開く', '#btnExport': '書き出し', '#btnUndo': '戻す', '#btnRedo': 'やり直し' };
 const icon = (k) => `<svg viewBox="0 0 20 20">${ICONS[k] || ''}</svg>`;
 // なぞって指示のツールは引出し指示のスタイルを使う
 const TRACE_TOOLS = ['replace', 'del', 'insert'];
@@ -1614,7 +1615,7 @@ function renderToolbar() {
     const b = document.createElement('button');
     b.className = 'tb' + (g.id === curG ? ' on' : '') + (g.items.length > 1 ? ' grp' : '');
     b.dataset.g = g.id;
-    b.innerHTML = icon(id);
+    b.innerHTML = icon(id) + `<span class="tl">${g.short}</span>`;
     b.title = `${label} (${key.toUpperCase()})` + (g.items.length > 1 ? '　長押し・右クリックで ' + g.items.map((x) => x[1]).join('／') : '') + '　ドラッグで並べ替え';
     b.setAttribute('aria-label', label);
     // クリック：ツールを選ぶ。長押し：候補（2つ以上あるとき）。上下にドラッグ：並べ替え
@@ -1755,7 +1756,7 @@ function addMySymbol() {
 }
 
 function init() {
-  for (const [id, k] of [['#btnOpen', 'open'], ['#btnExport', 'export'], ['#btnUndo', 'undo'], ['#btnRedo', 'redo']]) $(id).innerHTML = icon(k);
+  for (const [id, k] of [['#btnOpen', 'open'], ['#btnExport', 'export'], ['#btnUndo', 'undo'], ['#btnRedo', 'redo']]) $(id).innerHTML = icon(k) + `<span class="tl">${TB_LABEL[id]}</span>`;
   // 左パネルの切り替えボタン
   $('#segTextForm').onclick = (e) => { const v = e.target.closest('button')?.dataset.v; if (v) setTool(v); };
   $('#segFix').onclick = (e) => { const v = e.target.closest('button')?.dataset.v; if (v) setTool(v); };
