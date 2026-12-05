@@ -1778,9 +1778,17 @@ async function doExport() {
 }
 
 // ---------------------------------------------------------------- ページサムネイル（右パネルのタブ）
-// PDF本体だけを小さく描く（注釈は描かない）。見える範囲のものだけを1枚ずつ描き、離れたものは画像を捨てる
+// PDF本体だけを小さく描く（注釈は描かない）。見える範囲のものだけを1枚ずつ描く。描いたものは上限（THUMB_KEEP枚）まで保持する
 const THUMB_W = 112;
-const TH = { cells: [], q: [], busy: false, gen: 0, io: null, task: null, cur: -1 };
+const THUMB_KEEP = 200; // 描き終えたサムネイルを保持する最大枚数（超えたら、最後に見た時刻が古いものから捨てる）
+const TH = { cells: [], q: [], busy: false, gen: 0, io: null, task: null, cur: -1, tick: 0 };
+// 保持枚数が上限を超えたら、見えていないもののうち最後に見たのが最も古いものから画像を捨てる
+function evictThumbs() {
+  const done = TH.cells.filter((c) => c.done);
+  let over = done.length - THUMB_KEEP;
+  if (over <= 0) return;
+  done.filter((c) => !c.vis).sort((a, b) => a.t - b.t).slice(0, over).forEach((c) => { c.im.textContent = ''; c.done = false; });
+}
 function cancelThumbs() {
   TH.gen++; TH.q = []; TH.busy = false; TH.io?.disconnect(); TH.io = null;
   try { TH.task?.cancel(); } catch { /* 既に終わっている */ }
@@ -1794,7 +1802,8 @@ function buildThumbs() {
     for (const e of ents) {
       const c = TH.cells[+e.target.dataset.i];
       if (!c) continue;
-      if (e.isIntersecting) { if (!c.done && !c.queued) { c.queued = true; TH.q.push(c); } } else if (c.done) { c.im.textContent = ''; c.done = false; } // 遠いものは画像を捨てる
+      c.vis = e.isIntersecting;
+      if (c.vis) { c.t = ++TH.tick; if (!c.done && !c.queued) { c.queued = true; TH.q.push(c); } } // 描いた画像は残す（捨てるのは上限超過時のみ）
     }
     runThumbs();
   }, { root: $('#rtabPages'), rootMargin: '400px 0px' });
@@ -1807,7 +1816,7 @@ function buildThumbs() {
     const im = b.firstChild;
     im.style.height = Math.round(THUMB_W * vp.height / vp.width) + 'px';
     b.onclick = () => { setCurPage(i); p.el.scrollIntoView({ block: 'start' }); };
-    TH.cells.push({ i, b, im, vp, done: false, queued: false });
+    TH.cells.push({ i, b, im, vp, done: false, queued: false, vis: false, t: 0 });
     box.append(b);
     TH.io.observe(b);
   });
@@ -1831,7 +1840,8 @@ async function runThumbs() {
       await TH.task.promise;
     } catch { continue; } // 中断・取り込み直し
     if (gen !== TH.gen) return;
-    c.im.textContent = ''; c.im.append(cv); c.done = true;
+    c.im.textContent = ''; c.im.append(cv); c.done = true; c.t = ++TH.tick;
+    evictThumbs();
     await new Promise((r) => setTimeout(r, 0)); // 本体の表示を妨げない
   }
   if (gen === TH.gen) TH.busy = false;
