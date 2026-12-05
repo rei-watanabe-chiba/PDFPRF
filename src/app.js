@@ -60,7 +60,7 @@ const docParams = (bytes) => (EMB
 // ---------------------------------------------------------------- 定義
 // 縦型ツールバーのグループ（右下に▸のあるボタンは長押しで候補を切り替え）。[ツール, 名前, キー]
 // 「テキスト」は左パネルの切り替えで実際のツールが変わる（S.textForm）
-// 「赤字修正」は左パネル上部のアイコンで トル・修正・線のみ を選ぶ（S.fixMode）。「挿入」は標準・上・引出し線（S.insMode）
+// 「赤字修正」は左パネル上部のアイコンで トル・修正・線のみ を選ぶ（S.fixMode）。「挿入」は標準・引出し線（S.insMode）
 // ツールバーの並びはドラッグで変えられる（S.toolOrder）
 const GROUPS = [
   { id: 'sel', short: '選択', items: [['select', '選択', 'v'], ['direct', 'ダイレクト選択', 'b'], ['pan', '手のひら', 'h']] },
@@ -100,7 +100,6 @@ const TOOL_HINT = {
 };
 const INS_HINT = {
   std: 'クリック：行の下に∧、その上に文字　ドラッグ：引出し線の先に文字',
-  top: 'クリック：行の上に∨、その上に文字　ドラッグ：引出し線の先に文字',
   leader: 'クリック：∧＋引出し線の先に文字（ドラッグで文字の位置を指定）',
   highlight: 'PDFの文字をドラッグで選択して塗る。文字のない所は Alt＋ドラッグで範囲',
   underline: 'PDFの文字をドラッグで選択して下線を引く。文字のない所は Alt＋ドラッグで範囲',
@@ -151,7 +150,7 @@ function loadUi() {
     textForm: u.textForm || 'callout', delText: u.delText === 'トルツメ' ? 'トルツメ' : 'トル',
     groupSel: { sel: 'select', text: 'text', line: 'line', fix: 'del', sym: 'symbol', mark: 'highlight', note: 'note', ...(u.groupSel || {}) },
     propTab: u.propTab || 'color', symTab: u.symTab || SYMBOL_GROUPS[0][0], symLeader: !!u.symLeader,
-    insMode: ['std', 'top', 'leader'].includes(u.insMode) ? u.insMode : u.insLeader ? 'leader' : 'std',
+    insMode: ['std', 'leader'].includes(u.insMode) ? u.insMode : u.insLeader ? 'leader' : 'std',
     fixMode: ['del', 'replace', 'strike'].includes(u.fixMode) ? u.fixMode : 'del',
     toolOrder: Array.isArray(u.toolOrder) ? u.toolOrder : [],
     rightTab: u.rightTab === 'pages' ? 'pages' : 'layer',
@@ -1015,11 +1014,11 @@ function onDown(e, p) {
     return;
   } else if (tool === 'insert') {
     // クリック：∧＋行の上に文字（線なし）。ドラッグ：∧＋引出し線の先に文字（判定は onMove / onUp）
-    // 「上」は行の上に∨。「引出し線」はクリックでも引出し線の先に文字
-    // PDFの文字の近くなら、文字の境目に合わせる（標準・引出し線は行の下端、上は行の上端）
-    const top = S.insMode === 'top', gap = gapAt(p, pt);
-    const start = gap ? toScreen(p, [gap.x, top ? gap.y2 : gap.y1]) : pt;
-    S.drag = { mode: 'insdown', p, start, a: null, top };
+    // 「引出し線」はクリックでも引出し線の先に文字
+    // PDFの文字の近くなら、文字の境目（行の下端）に合わせる
+    const gap = gapAt(p, pt);
+    const start = gap ? toScreen(p, [gap.x, gap.y1]) : pt;
+    S.drag = { mode: 'insdown', p, start, a: null };
     try { p.svg.setPointerCapture(e.pointerId); } catch { /* 合成イベント */ }
     return;
   } else if (tool === 'symbol') {
@@ -1073,7 +1072,7 @@ function onMove(e) {
   if (dist > 3) d.moved = true;
   if (d.mode === 'insdown') {
     if (dist <= 6) return;
-    const caret = newAnnot('caret', p, { pt: toPdf(p, d.start), ...(d.top ? { down: true } : {}) });
+    const caret = newAnnot('caret', p, { pt: toPdf(p, d.start) });
     d.a = addTraceCallout(p, caret, d.start, '');
     Object.assign(d, { mode: 'calloutbox', creating: true });
     select(d.a.id, false);
@@ -1139,7 +1138,7 @@ function onUp() {
     return;
   }
   if (d.mode === 'insdown') {
-    const caret = newAnnot('caret', p, { pt: toPdf(p, d.start), ...(d.top ? { down: true } : {}) });
+    const caret = newAnnot('caret', p, { pt: toPdf(p, d.start) });
     const t = S.insMode === 'leader' ? addTraceCallout(p, caret, d.start, '') : addInsertBeside(p, caret, '');
     select(t.id, false); refreshAll(); openEditor(t, true);
     return;
@@ -1422,7 +1421,7 @@ function renderProps() {
     <label>レイヤー <select data-k="layer">${S.layers.map((l) => `<option value="${l.id}" ${l.id === a.layer ? 'selected' : ''}>${esc(l.name)}</option>`).join('')}</select></label>
     <div class="hint">${isText ? 'テキスト' : 'コメント（Acrobatのポップアップに表示）'}</div>
     <textarea data-k="text">${esc(a.text || '')}</textarea>
-    ${insertOf(a) ? `<div class="prow"><span class="hint">挿入指示の文字</span><button id="btnInsConv">${a.type !== 'callout' ? '引出し線にする' : insertOf(a).down ? '∨の上に置く' : '∧の上（行の上）に置く'}</button></div>` : ''}
+    ${insertOf(a) ? `<div class="prow"><span class="hint">挿入指示の文字</span><button id="btnInsConv">${a.type !== 'callout' ? '引出し線にする' : '∧の上（行の上）に置く'}</button></div>` : ''}
     <div class="row"><button id="btnDel">${gn && !S.single ? 'グループごと削除 (Del)' : '削除 (Del)'}</button></div>`;
   if ($('#btnUngroup')) $('#btnUngroup').onclick = ungroupSelected;
   if ($('#btnInsConv')) $('#btnInsConv').onclick = () => convertInsert(a);
