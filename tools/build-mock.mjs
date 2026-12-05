@@ -22,31 +22,15 @@ function pick(s, sel = {}) {
 }
 const panel = (title, body, note = '') => `<div class="m-card"><div class="m-cap">${title}</div><aside id="left" class="m-aside">${body}</aside>${note ? `<div class="m-note">${note}</div>` : ''}</div>`;
 
-// ---- 挿入ツール（現状の実画面）と、高さ欄のラベル案
-const ins = (labelHtml) => {
+// ---- 挿入ツール（現状の実画面。案を出すときはここに PROPOSALS を足す）
+const ins = () => {
   let s = section('secIns').replace('<p class="hint" id="insHint"></p>', '<p class="hint">クリック：行の下に∧、その上に文字</p>');
   s = s.replace(/<p class="hint"><\/p>/, '<p class="hint">クリック：行の下に∧、その上に文字</p>');
-  s = s.replace(/<div class="seg tools"([^>]*)>/, '<div class="seg tools" data-key="mode">');
-  // 1つ目の seg（標準／引出し線）は「標準」、縦線の seg は「自動」を選択
-  let n = 0;
   s = s.replace(/<button data-v="(std|auto)"/g, (m, v) => `<button class="sel" data-v="${v}"`);
-  s = s.replace(/<span title="文字が読み取れない所での縦線の高さ">/, labelHtml).replace('<input type="number"', '<input type="number" value="12"');
-  return s.replace(/ data-key="mode"/, '');
-};
-// 見出し（.lbl）の下に設定を置く形（赤字修正の「指示の文字」と同じ作り）。縦線の seg と高さの行を分ける
-const insSplit = (h1, h2, rowLabel) => {
-  const base = ins('<span>');
-  const seg = base.match(/<div class="seg tools" style="flex:1">[\s\S]*?<\/div>/)[0].replace(' style="flex:1"', '');
-  const top = base.slice(0, base.indexOf('<div class="prow"'));
-  const hint = base.slice(base.lastIndexOf('<p class="hint">'));
-  return `${top}<div class="lbl">${h1}</div>${seg}<div class="lbl">${h2}</div><div class="prow"><span>${rowLabel}</span><span><input type="number" value="12"> pt</span></div>${hint}`;
+  return s.replace('<input type="number"', '<input type="number" value="12"');
 };
 const PROPOSALS = [
-  ['現状（見出しなし）', ins('<span>'), ''],
-  ['案A', insSplit('縦線', '文字認識なしのPDFでの高さ', '高さ'), '見出しで「文字認識なし」と明示'],
-  ['案B', insSplit('縦線', '画像PDF（文字認識なし）の高さ', '高さ'), '「画像PDF」で場面を、括弧で条件を伝える'],
-  ['案C', insSplit('∧と文字をつなぐ縦線', 'スキャンPDFでの高さ', '高さ'), '用語は「スキャンPDF」（文字認識なし＝スキャン、と伝わる）'],
-  ['案D', insSplit('縦線', 'スキャンPDF用の高さ', '高さ'), '案Cより短い。縦線の見出しは短く'],
+  ['挿入（現状の実画面）', ins(), '標準＋挿入記号「自動」を選んだ状態'],
 ];
 
 // ---- 他ツールの左パネル（比較用）
@@ -74,8 +58,7 @@ aside.m-aside { width: 236px !important; height: auto !important; box-sizing: bo
 </style></head><body>
 <h1>PDF校正ツール デザインモック</h1>
 <p class="m-s">左パネルの部品は実際の画面（src/index.html・src/style.css）と同じものです。更新: ${new Date().toISOString().slice(0, 16).replace('T', ' ')} UTC</p>
-<h2>挿入ツール：見出しを置いて、縦線と高さを分ける案</h2>
-<p class="m-s">赤字修正の「指示の文字」と同じ見出し（.lbl）の作り。「標準」＋縦線「自動」を選んだ状態。高さは文字認識なしのPDFで使うことが伝わる見出しにします。</p>
+<h2>挿入ツール</h2>
 <div class="m-row">${PROPOSALS.map(([t, l, n]) => panel(t, l, n)).join('')}</div>
 <h2>比較用：ほかのツールの左パネル（現状）</h2>
 <div class="m-row">${OTHERS.map(([t, b, n]) => panel(t, b, n)).join('')}</div>
