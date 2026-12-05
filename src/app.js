@@ -149,9 +149,10 @@ function loadUi() {
     insMode: ['std', 'top', 'leader'].includes(u.insMode) ? u.insMode : u.insLeader ? 'leader' : 'std',
     fixMode: ['del', 'replace', 'strike'].includes(u.fixMode) ? u.fixMode : 'del',
     toolOrder: Array.isArray(u.toolOrder) ? u.toolOrder : [],
+    rightTab: u.rightTab === 'pages' ? 'pages' : 'layer', thumbStart: u.thumbStart === 'right' ? 'right' : 'left',
   };
 }
-const saveUi = () => localStorage.setItem('proof.ui', JSON.stringify({ textForm: S.textForm, delText: S.delText, groupSel: S.groupSel, propTab: S.propTab, symTab: S.symTab, symLeader: S.symLeader, insMode: S.insMode, fixMode: S.fixMode, toolOrder: S.toolOrder }));
+const saveUi = () => localStorage.setItem('proof.ui', JSON.stringify({ textForm: S.textForm, delText: S.delText, groupSel: S.groupSel, propTab: S.propTab, symTab: S.symTab, symLeader: S.symLeader, insMode: S.insMode, fixMode: S.fixMode, toolOrder: S.toolOrder, rightTab: S.rightTab, thumbStart: S.thumbStart }));
 const saveMySymbols = () => localStorage.setItem('proof.mySymbols', JSON.stringify(S.mySymbols));
 // ---- 線・塗りの既定値（ツールごと。変更すると localStorage に保存され、次回以降も使われる）
 const RED = '#e60012';
@@ -275,6 +276,7 @@ async function openBytes(bytes, name) {
   if (!S.layers.length) S.layers.push({ id: 'Lp1', name: DEFAULT_LAYER, color: DEFAULT_COLOR, visible: true });
   S.activeLayer = S.layers[0].id;
   S.undo = []; S.redo = []; S.selected = null; S.dirty = false; S.fields = new Map();
+  cancelThumbs();
   await S.pdf?.destroy();
   S.pdf = await pdfjsLib.getDocument(docParams(S.baseBytes)).promise;
   $('#dropHint').hidden = true;
@@ -282,6 +284,7 @@ async function openBytes(bytes, name) {
   document.title = `${S.fileName} - PDF校正ツール`;
   $('#docInfo').textContent = `${name}・${S.pdf.numPages}ページ`;
   await buildPages();
+  buildThumbs();
   refreshAll();
   const nfs = res.fillSign?.boxes.length || 0;
   const msg = [];
@@ -1774,6 +1777,101 @@ async function doExport() {
   }
 }
 
+// ---------------------------------------------------------------- ページサムネイル（右パネルのタブ）
+// PDF本体だけを小さく描く（注釈は描かない）。見える範囲のものだけを1枚ずつ描き、離れたものは画像を捨てる
+const THUMB_W = 108;
+const TH = { cells: [], q: [], busy: false, gen: 0, io: null, task: null, cur: -1 };
+function cancelThumbs() {
+  TH.gen++; TH.q = []; TH.busy = false; TH.io?.disconnect(); TH.io = null;
+  try { TH.task?.cancel(); } catch { /* 既に終わっている */ }
+  TH.task = null; TH.cells = []; TH.cur = -1;
+  $('#thumbs').innerHTML = '';
+}
+function buildThumbs() {
+  cancelThumbs();
+  const box = $('#thumbs');
+  TH.io = new IntersectionObserver((ents) => {
+    for (const e of ents) {
+      const c = TH.cells[+e.target.dataset.i];
+      if (!c) continue;
+      if (e.isIntersecting) { if (!c.done && !c.queued) { c.queued = true; TH.q.push(c); } } else if (c.done) { c.im.textContent = ''; c.done = false; } // 遠いものは画像を捨てる
+    }
+    runThumbs();
+  }, { root: $('#rtabPages'), rootMargin: '400px 0px' });
+  S.pages.forEach((p, i) => {
+    const vp = p.page.getViewport({ scale: 1 });
+    const b = document.createElement('button');
+    b.className = 'th'; b.dataset.i = i; b.title = `${i + 1} ページへ移動`;
+    b.innerHTML = '<span class="im"></span><span class="no"></span>';
+    b.lastChild.textContent = i + 1;
+    const im = b.firstChild;
+    im.style.height = Math.round(THUMB_W * vp.height / vp.width) + 'px';
+    b.onclick = () => { setCurPage(i); p.el.scrollIntoView({ block: 'start' }); };
+    TH.cells.push({ i, b, im, vp, done: false, queued: false });
+    box.append(b);
+    TH.io.observe(b);
+  });
+  layoutThumbs();
+  updateCurPage();
+}
+// 左始まり：1行目が 1・2。右始まり：1行目は左を空けて 1ページ目を右に
+function layoutThumbs() {
+  const box = $('#thumbs');
+  box.querySelector('.tblank')?.remove();
+  if (S.thumbStart === 'right' && TH.cells.length) { const bl = document.createElement('span'); bl.className = 'tblank'; box.prepend(bl); }
+  $('#segThumbStart').querySelectorAll('button').forEach((b) => b.classList.toggle('sel', b.dataset.v === S.thumbStart));
+}
+async function runThumbs() {
+  if (TH.busy) return;
+  TH.busy = true;
+  const gen = TH.gen;
+  while (TH.q.length && gen === TH.gen) {
+    const c = TH.q.shift();
+    c.queued = false;
+    const p = S.pages[c.i];
+    if (!p || c.done) continue;
+    const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+    const vp = p.page.getViewport({ scale: THUMB_W * dpr / c.vp.width });
+    const cv = document.createElement('canvas');
+    cv.width = Math.ceil(vp.width); cv.height = Math.ceil(vp.height);
+    try {
+      TH.task = p.page.render({ canvasContext: cv.getContext('2d'), viewport: vp, annotationMode: pdfjsLib.AnnotationMode.DISABLE });
+      await TH.task.promise;
+    } catch { continue; } // 中断・取り込み直し
+    if (gen !== TH.gen) return;
+    c.im.textContent = ''; c.im.append(cv); c.done = true;
+    await new Promise((r) => setTimeout(r, 0)); // 本体の表示を妨げない
+  }
+  if (gen === TH.gen) TH.busy = false;
+}
+// 表示中のページ（画面の上から3割の位置にかかっているページ）
+function setCurPage(i) {
+  if (TH.cur === i) return;
+  TH.cur = i;
+  TH.cells.forEach((c) => c.b.classList.toggle('cur', c.i === i));
+  const c = TH.cells[i];
+  if (c && S.rightTab === 'pages') c.b.scrollIntoView({ block: 'nearest' });
+}
+function updateCurPage() {
+  const v = $('#viewer'), y = v.scrollTop + v.clientHeight * 0.3;
+  let cur = 0;
+  for (let i = 0; i < S.pages.length; i++) { const el = S.pages[i].el; if (el.offsetTop + el.offsetHeight > y) { cur = i; break; } cur = i; }
+  if (S.pages.length) setCurPage(cur);
+}
+function applyRightTab() {
+  $('#rtabLayer').hidden = S.rightTab !== 'layer';
+  $('#rtabPages').hidden = S.rightTab !== 'pages';
+  $('#rtabs').querySelectorAll('button').forEach((b) => { const on = b.dataset.t === S.rightTab; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); });
+  if (S.rightTab === 'pages') TH.cells[TH.cur]?.b.scrollIntoView({ block: 'nearest' });
+}
+function initThumbs() {
+  $('#rtabs').querySelectorAll('button').forEach((b) => { b.onclick = () => { S.rightTab = b.dataset.t; saveUi(); applyRightTab(); }; });
+  $('#segThumbStart').querySelectorAll('button').forEach((b) => { b.onclick = () => { S.thumbStart = b.dataset.v; saveUi(); layoutThumbs(); }; });
+  let raf = 0;
+  $('#viewer').addEventListener('scroll', () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; updateCurPage(); }); }, { passive: true });
+  applyRightTab(); layoutThumbs();
+}
+
 // ---------------------------------------------------------------- 初期化
 function setTool(t) {
   if (t === 'text') t = S.textForm;
@@ -2008,6 +2106,7 @@ function init() {
   $('#btnUndo').onclick = () => restore(S.undo, S.redo);
   $('#btnRedo').onclick = () => restore(S.redo, S.undo);
   // レイヤー名のダブルクリックで、その場で名前を変更（クリックで一覧が描き直されても効くよう一覧側で受ける）
+  initThumbs();
   $('#btnAddLayer').onclick = () => {
     pushUndo();
     const nm = `レイヤー${S.layers.length + 1}`;
