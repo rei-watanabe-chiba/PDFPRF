@@ -303,7 +303,7 @@ function relinkGroups() {
   const by = new Map();
   for (const a of S.annots) if (a.gid) (by.get(a.gid) || by.set(a.gid, []).get(a.gid)).push(a);
   for (const m of by.values()) {
-    if (m.length !== 2) continue;
+    if (m.length < 2) continue;
     const base = m.find((x) => x.type === 'strike' || x.type === 'caret');
     const txt = m.find((x) => x !== base && (x.type === 'callout' || (x.type === 'freetext' && base?.type === 'caret')));
     if (base && txt) { base.link = txt.id; txt.link = base.id; }
@@ -824,6 +824,18 @@ function placeSymbol(p, pt, txt, gap = null) {
   return a;
 }
 
+// 挿入の縦線：∧の先端から文字の上端まで。別の線注釈にして、∧と同じグループに入れる（Acrobat でも標準の線として編集できる）
+// 文字が読み取れない位置（gap なし）では付けない
+function addInsertLine(p, caret, gap) {
+  if (!gap) return null;
+  const [x, y] = caret.pt;
+  const l = newAnnot('line', p, { points: [[x, y], [x, gap.y2]], color: caret.color, width: 1, dash: 'solid', opacity: 1 }, { noUndo: true });
+  l.gid = caret.id;
+  caret.gid = caret.id;
+  return l;
+}
+const insertLineOf = (caret) => (caret.gid ? S.annots.find((x) => x.type === 'line' && x.gid === caret.gid) : null);
+
 // なぞって指示：対象（取消線・∧）に結び付いた引出し指示を、アンカーの右上（はみ出すなら左・下）に作る
 function addTraceCallout(p, target, anchor, text) {
   const sc = p.viewport.scale;
@@ -1019,7 +1031,7 @@ function onDown(e, p) {
     // PDFの文字の近くなら、文字の境目（行の下端）に合わせる
     const gap = gapAt(p, pt);
     const start = gap ? toScreen(p, [gap.x, gap.y1]) : pt;
-    S.drag = { mode: 'insdown', p, start, a: null };
+    S.drag = { mode: 'insdown', p, start, a: null, gap };
     try { p.svg.setPointerCapture(e.pointerId); } catch { /* 合成イベント */ }
     return;
   } else if (tool === 'symbol') {
@@ -1074,6 +1086,7 @@ function onMove(e) {
   if (d.mode === 'insdown') {
     if (dist <= 6 || S.insMode !== 'leader') return; // 標準はドラッグしても引出し線にしない
     const caret = newAnnot('caret', p, { pt: toPdf(p, d.start) });
+    addInsertLine(p, caret, d.gap);
     d.a = addTraceCallout(p, caret, d.start, '');
     Object.assign(d, { mode: 'calloutbox', creating: true });
     select(d.a.id, false);
@@ -1140,6 +1153,7 @@ function onUp() {
   }
   if (d.mode === 'insdown') {
     const caret = newAnnot('caret', p, { pt: toPdf(p, d.start) });
+    addInsertLine(p, caret, d.gap);
     const t = S.insMode === 'leader' ? addTraceCallout(p, caret, d.start, '') : addInsertBeside(p, caret, '');
     select(t.id, false); refreshAll(); openEditor(t, true);
     return;
@@ -1287,7 +1301,7 @@ function commitEditor() {
     const remove = (x) => S.annots.splice(S.annots.indexOf(x), 1);
     if (ed.isNew) {
       remove(a);
-      if (linked?.type === 'caret') { remove(linked); S.undo.pop(); } // 挿入指示：∧ごと取り消す
+      if (linked?.type === 'caret') { const vl = insertLineOf(linked); if (vl) remove(vl); remove(linked); S.undo.pop(); } // 挿入指示：∧ごと取り消す
       else if (linked) delete linked.link; // 赤字：取消線だけ残す
       else S.undo.pop();
     } else { pushUndo(); remove(a); if (linked) delete linked.link; }
