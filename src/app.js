@@ -1794,7 +1794,8 @@ async function doExport() {
 
 // ---------------------------------------------------------------- ページサムネイル（右パネルのタブ）
 // PDF本体だけを小さく描く（注釈は描かない）。見える範囲のものだけを1枚ずつ描く。描いたものは上限（THUMB_KEEP枚）まで保持する
-const THUMB_W = 112;
+const THUMB_H = 120;     // サムネイルの高さは固定（縦長・横長・見開きでも一覧で見える枚数がそろう）
+const THUMB_MAXW = 176;  // 横長すぎるページは、幅がパネルからはみ出さないよう幅を上限にする
 const THUMB_KEEP = 200; // 描き終えたサムネイルを保持する最大枚数（超えたら、最後に見た時刻が古いものから捨てる）
 const TH = { cells: [], q: [], busy: false, gen: 0, io: null, task: null, cur: -1, tick: 0 };
 // 保持枚数が上限を超えたら、見えていないもののうち最後に見たのが最も古いものから画像を捨てる
@@ -1822,6 +1823,7 @@ function buildThumbs() {
     }
     runThumbs();
   }, { root: $('#rtabPages'), rootMargin: '400px 0px' });
+  const c_w = [];
   S.pages.forEach((p, i) => {
     const vp = p.page.getViewport({ scale: 1 });
     const b = document.createElement('button');
@@ -1829,9 +1831,11 @@ function buildThumbs() {
     b.innerHTML = '<span class="im"></span><span class="no"></span>';
     b.lastChild.textContent = i + 1;
     const im = b.firstChild;
-    im.style.height = Math.round(THUMB_W * vp.height / vp.width) + 'px';
+    const w = Math.min(THUMB_MAXW, Math.round(THUMB_H * vp.width / vp.height));
+    im.style.width = w + 'px'; im.style.height = Math.round(w * vp.height / vp.width) + 'px';
+    c_w[i] = w;
     b.onclick = () => { setCurPage(i); p.el.scrollIntoView({ block: 'start' }); };
-    TH.cells.push({ i, b, im, vp, done: false, queued: false, vis: false, t: 0 });
+    TH.cells.push({ i, b, im, vp, w: c_w[i], done: false, queued: false, vis: false, t: 0 });
     box.append(b);
     TH.io.observe(b);
   });
@@ -1847,7 +1851,7 @@ async function runThumbs() {
     const p = S.pages[c.i];
     if (!p || c.done) continue;
     const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
-    const vp = p.page.getViewport({ scale: THUMB_W * dpr / c.vp.width });
+    const vp = p.page.getViewport({ scale: c.w * dpr / c.vp.width });
     const cv = document.createElement('canvas');
     cv.width = Math.ceil(vp.width); cv.height = Math.ceil(vp.height);
     try {
