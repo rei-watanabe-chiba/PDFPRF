@@ -64,13 +64,13 @@ const docParams = (bytes) => (EMB
 // ツールバーの並びはドラッグで変えられる（S.toolOrder）
 const GROUPS = [
   { id: 'sel', short: '選択', items: [['select', '選択', 'v'], ['pan', '手のひら', 'h']] },
-  { id: 'fix', short: '赤字', items: [['fix', '赤字修正', 'd']] },
-  { id: 'ins', short: '挿入', items: [['insert', '挿入', 'i']] },
-  { id: 'sym', short: '指示', items: [['symbol', '校正指示', 's']] },
   { id: 'text', short: 'テキスト', items: [['text', 'テキスト', 't']] },
+  { id: 'line', short: '図形', items: [['line', '線', 'l'], ['rect', '矩形', 'r'], ['ellipse', '楕円', 'e'], ['arrow', '矢印', 'a'], ['ink', '手書き', 'p']] },
+  { id: 'sym', short: '指示', items: [['symbol', '校正指示', 's']] },
+  { id: 'fix', short: '修正', items: [['fix', '赤字修正', 'd']] },
+  { id: 'ins', short: '挿入', items: [['insert', '挿入', 'i']] },
   { id: 'mark', short: 'マーカー', items: [['highlight', 'マーカー', 'm']] },
   { id: 'note', short: '付箋', items: [['note', '付箋', 'n']] },
-  { id: 'line', short: '図形', items: [['line', '線', 'l'], ['rect', '矩形', 'r'], ['ellipse', '楕円', 'e'], ['arrow', '矢印', 'a'], ['ink', '手書き', 'p']] },
 ];
 // 実際のツール → グループ
 const GROUP_OF = {
