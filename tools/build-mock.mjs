@@ -13,6 +13,7 @@ const css = fs.readFileSync(path.join(root, 'src/style.css'), 'utf8');
 // src/app.js のヒント文（画面を開くと入る文）を読み取る
 const appSrc = fs.readFileSync(path.join(root, 'src/app.js'), 'utf8');
 const readObj = (name) => new Function(`return ${appSrc.match(new RegExp(`const ${name} = (\\{[\\s\\S]*?\\n\\});`))[1]}`)();
+const SYMBOL_GROUPS = new Function(`return ${appSrc.match(/const SYMBOL_GROUPS = (\[[\s\S]*?\n\]);/)[1]}`)();
 const HINT = { ...readObj('TOOL_HINT'), ...readObj('INS_HINT') };
 
 // 左パネルの部品（ids を残す）。状態（選択中のボタン・ヒント文・無効化・非表示）を指定して1枚作る
@@ -27,7 +28,7 @@ function state(id, { sel = {}, hint = {}, hide = [], disable = [], hideRow = [] 
   for (const hid of hide) s = s.replace(new RegExp(`<div id="${hid}"[\\s\\S]*?</div>\\s*</div>`), '');
   for (const did of disable) s = s.replace(`id="${did}"`, `id="${did}" disabled`);
   for (const rid of hideRow) s = s.replace(new RegExp(`<div class="prow" id="${rid}"[\\s\\S]*?</div>\\n`), '');
-  return s.replace('<input type="number" id="fixInlineH"', '<input type="number" value="2" id="fixInlineH"').replace(/ id="[^"]*"/g, '').replace(/<input type="number"(?![^>]*value=)/, '<input type="number" value="12"');
+  return s.replace('<input type="number" id="fixInlineH"', '<input type="number" value="2" id="fixInlineH"').replace('<input type="number" id="fixSymH"', '<input type="number" value="2" id="fixSymH"').replace(/ id="[^"]*"/g, '').replace(/<input type="number"(?![^>]*value=)/, '<input type="number" value="12"');
 }
 const panel = (title, body, note = '') => `<div class="m-card"><div class="m-cap">${title}</div><aside id="left" class="m-aside">${body}</aside>${note ? `<div class="m-note">${note}</div>` : ''}</div>`;
 
@@ -89,10 +90,20 @@ const TOOLS = [
     `${m === 'std' ? '標準' : '引出し線'}＋縦線${l === 'auto' ? '自動' : 'なし'}`,
     state('secIns', { sel: { segIns: m, segInsLine: l }, hint: { insHint: HINT[m] }, hideRow: l === 'none' ? ['rowInsLineH'] : [] }),
   ]))],
-  ['校正指示', [
-    ['直書き', state('secSym', { sel: { segSymPlace: 'inline' }, hint: { symHint: 'クリックした位置の真下に直書き（ドラッグで引出し線付き）' } }), '指示の一覧は画面を開くと作られるため省略'],
-    ['引出し線', state('secSym', { sel: { segSymPlace: 'leader' }, hint: { symHint: 'クリックした位置を指す引出し線付きで置く' } }), '指示の一覧は画面を開くと作られるため省略'],
-  ]],
+  ['校正指示', (() => {
+    // 下の一覧（左に分類の縦タブ、右にその分類の指示）は app.js の renderSymbols と同じ作り。マイは登録例を入れる
+    const cats = [...SYMBOL_GROUPS, ['マイ', ['以下同', '要確認', 'ママ']]];
+    const list = (cur) => {
+      const items = cats.find(([c]) => c === cur)[1];
+      const tabs = cats.map(([c]) => `<button class="${c === cur ? 'sel' : ''}">${c}</button>`).join('');
+      const extra = cur === 'マイ' ? '<div class="prow"><button class="small">＋ 登録</button><button class="small sym free">自由入力…</button></div>' : '';
+      return `<div class="symside"><div class="symcats">${tabs}</div><div class="symbody"><div class="symgrid">${items.map((x) => `<button class="sym">${x}</button>`).join('')}</div>${extra}</div></div>`;
+    };
+    const card = (place, cur) => [`${place === 'inline' ? '直書き' : '引出し線'}＋分類「${cur}」`,
+      state('secSym', { sel: { segSymPlace: place }, hint: { symHint: place === 'inline' ? 'クリックした位置の真下に直書き（ドラッグで引出し線付き）' : 'クリックした位置を指す引出し線付きで置く' }, hideRow: place === 'inline' ? [] : ['rowFixSymH'] })
+        .replace('<div></div>\n    </section>', list(cur) + '\n    </section>')];
+    return [...cats.map(([c]) => card("inline", c)), card('leader', cats[0][0])];
+  })()],
   ['マーカー・下線', [
     ['マーカー', state('secMark', { hint: { markHint: HINT.highlight } })],
     ['下線', state('secMark', { hint: { markHint: HINT.underline } })],
