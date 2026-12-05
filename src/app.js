@@ -63,7 +63,7 @@ const docParams = (bytes) => (EMB
 // 「赤字修正」は左パネル上部のアイコンで トル・修正・線のみ を選ぶ（S.fixMode）。「挿入」は標準・上・引出し線（S.insMode）
 // ツールバーの並びはドラッグで変えられる（S.toolOrder）
 const GROUPS = [
-  { id: 'sel', short: '選択', items: [['select', '選択', 'v'], ['pan', '手のひら', 'h']] },
+  { id: 'sel', short: '選択', items: [['select', '選択', 'v'], ['direct', 'ダイレクト選択', 'b'], ['pan', '手のひら', 'h']] },
   { id: 'text', short: 'テキスト', items: [['text', 'テキスト', 't']] },
   { id: 'line', short: '図形', items: [['line', '線', 'l'], ['rect', '矩形', 'r'], ['ellipse', '楕円', 'e'], ['arrow', '矢印', 'a'], ['ink', '手書き', 'p']] },
   { id: 'sym', short: '指示', items: [['symbol', '校正指示', 's']] },
@@ -74,19 +74,20 @@ const GROUPS = [
 ];
 // 実際のツール → グループ
 const GROUP_OF = {
-  select: 'sel', pan: 'sel', freetext: 'text', callout: 'text', line: 'line', rect: 'line', ellipse: 'line', arrow: 'line', ink: 'line',
+  select: 'sel', direct: 'sel', pan: 'sel', freetext: 'text', callout: 'text', line: 'line', rect: 'line', ellipse: 'line', arrow: 'line', ink: 'line',
   del: 'fix', replace: 'fix', strike: 'fix', insert: 'ins',
   symbol: 'sym', highlight: 'mark', underline: 'mark', note: 'note', caret: 'note',
 };
 // 追加のショートカット（左パネルの切り替え先へ直接）
 const EXTRA_KEYS = { c: 'callout', d: 'del', k: 'replace', x: 'strike' };
 const TOOL_NAME = {
-  select: '選択', pan: '手のひら', freetext: 'テキスト', callout: 'テキスト（引出し線）', line: '線', rect: '矩形', ellipse: '楕円', arrow: '矢印', ink: '手書き',
+  select: '選択', direct: 'ダイレクト選択', pan: '手のひら', freetext: 'テキスト', callout: 'テキスト（引出し線）', line: '線', rect: '矩形', ellipse: '楕円', arrow: '矢印', ink: '手書き',
   del: '赤字修正', replace: '赤字修正', strike: '赤字修正', insert: '挿入',
   symbol: '校正指示', highlight: 'マーカー', underline: '下線', note: '付箋', caret: '挿入',
 };
 const TOOL_HINT = {
   select: 'クリックで選択・ドラッグで移動、Enter/ダブルクリックで文字を編集。PDFの文字はドラッグで選択（Ctrl+C でコピー）',
+  direct: 'グループの中の1つだけを選んで移動・削除（引出し線の箱・取消線・∧・矢印の先端）。取消線と∧は文字にスナップします',
   pan: 'ドラッグで表示を移動',
   freetext: 'クリックで配置（ドラッグで幅を指定）',
   callout: '指示する箇所から余白へドラッグして入力',
@@ -107,6 +108,7 @@ const INS_HINT = {
 // アイコン（20×20 の線画）
 const ICONS = {
   select: '<path d="M5 3l11 7-5 1.3L8.2 16z"/>',
+  direct: '<path d="M7 6l9 5-4.2 1.1L9.4 17z"/><rect x="3" y="3" width="3.4" height="3.4" rx=".6"/>',
   pan: '<path d="M7 11V5.5a1.3 1.3 0 012.6 0V10M9.6 9.5V4.3a1.3 1.3 0 012.6 0V10M12.2 9.6V5.3a1.3 1.3 0 012.6 0v6.2c0 3.3-2 5.5-5 5.5-2.2 0-3.5-1-4.7-3l-1.8-3a1.2 1.2 0 012-1.3L7 11.4"/>',
   text: '<path d="M4 5V3.5h12V5M10 3.5v13M7.5 16.5h5"/>',
   line: '<path d="M4 16L16 4"/>',
@@ -625,9 +627,9 @@ function el(tag, attrs = {}, parent) {
 function drawPage(p) {
   const svg = p.svg;
   svg.textContent = '';
-  svg.classList.toggle('drawing', S.tool !== 'select');
+  svg.classList.toggle('drawing', !isSelTool(S.tool));
   svg.classList.toggle('marking', ['highlight', 'strike', 'replace', 'del'].includes(S.tool));
-  p.el.classList.toggle('drawing', S.tool !== 'select');
+  p.el.classList.toggle('drawing', !isSelTool(S.tool));
   const sc = p.viewport.scale;
   const selA = byId(S.selected), selG = selA && !S.single ? selA.gid : null; // 選択中のグループ
   for (const a of S.annots) {
@@ -704,6 +706,11 @@ function drawPage(p) {
         }
         break;
       }
+    }
+    // ダイレクト選択：引出し線の先端は、選ばなくても直接つかめるように印を出す
+    if (S.tool === 'direct' && a.type === 'callout' && S.selected !== a.id) {
+      const q = toScreen(p, a.anchor);
+      el('rect', { class: 'handle h-anchor', x: q[0] - 4.5, y: q[1] - 4.5, width: 9, height: 9, 'data-handle': 'anchor', 'data-id': a.id }, svg);
     }
     if (S.selected === a.id) drawSelection(p, a, svg);
     else if ((selG && a.gid === selG) || S.picks.has(a.id)) {
@@ -958,12 +965,12 @@ function onDown(e, p) {
     const ci = nearestChar(p, pt, 16);
     if (ci >= 0) return startTextSel(e, p, pt, ci, markTool, tool === 'replace' || tool === 'del' ? tool : null);
   }
-  if (tool === 'select' || hEl || hit) {
+  if (isSelTool(tool) || hEl || hit) {
     const aEl = hEl || hit;
     if (!aEl) {
       // 注釈のない所：PDFの文字の上ならドラッグで文字を選択
       const ci = nearestChar(p, pt, 3);
-      if (ci >= 0 && tool === 'select') return startTextSel(e, p, pt, ci, null, null);
+      if (ci >= 0 && isSelTool(tool)) return startTextSel(e, p, pt, ci, null, null);
       if (S.selected || hadSel) select(null);
       return;
     }
@@ -975,14 +982,20 @@ function onDown(e, p) {
     S.lastDown = { id: a.id, t: now, x: e.clientX, y: e.clientY };
     if (!hEl && ld && ld.id === a.id && now - ld.t < 450 && Math.hypot(e.clientX - ld.x, e.clientY - ld.y) < 6 && canEditText(a)) {
       S.lastDown = null;
-      select(a.id);
+      select(a.id, true, tool === 'direct');
       openEditor(a, false);
       return;
     }
-    select(a.id);
-    S.drag = { mode: hEl ? hEl.dataset.handle : 'move', p, start: pt, a, orig: JSON.parse(JSON.stringify(a)), box: shapeBox(p, a), moved: false };
-    // グループの移動：引出し線の箱だけは単独で動かす（先端と取消線は固定）。それ以外はグループ全体
-    if (S.drag.mode === 'move' && a.gid) {
+    const direct = tool === 'direct'; // ダイレクト選択：グループの中の1つだけを選ぶ
+    select(a.id, true, direct);
+    S.drag = { mode: hEl ? hEl.dataset.handle : 'move', p, start: pt, a, orig: JSON.parse(JSON.stringify(a)), box: shapeBox(p, a), moved: false, direct };
+    if (direct && S.drag.mode === 'move') {
+      // 引出し線の箱は箱だけ（先端は固定）。取消線・∧は文字にスナップし、結び付いた引出し線の先端と挿入文字は付いてくる
+      if (a.type === 'callout') S.drag.boxOnly = true;
+      else if ((a.type === 'strike' || a.type === 'caret') && a.gid) {
+        S.drag.group = membersOf(a).filter((m) => m !== a && m.page === a.page).map((m) => [m, JSON.parse(JSON.stringify(m))]);
+      }
+    } else if (S.drag.mode === 'move' && a.gid) {
       if (a.type === 'callout') S.drag.boxOnly = true;
       else S.drag.group = membersOf(a).filter((m) => m !== a && m.page === a.page).map((m) => [m, JSON.parse(JSON.stringify(m))]);
     }
@@ -1024,7 +1037,7 @@ function onDown(e, p) {
     const a = newAnnot(tool, p, { rect: pdfRect(p, pt, pt) });
     S.drag = { mode: 'create', p, start: pt, a, creating: true };
   }
-  select(S.drag?.a.id ?? null, false);
+  select(S.drag?.a.id ?? null, false, !!S.drag?.direct);
   p.svg.setPointerCapture(e.pointerId);
   drawPage(p);
 }
@@ -1074,13 +1087,21 @@ function onMove(e) {
       if (!d.moved) return;
       const s0 = toPdf(p, d.start);
       moveAnnot(a, d.orig, cur[0] - s0[0], cur[1] - s0[1], d.boxOnly);
-      for (const [m, o] of d.group || []) moveAnnot(m, o, cur[0] - s0[0], cur[1] - s0[1]);
+      if (d.direct) {
+        snapToText(p, a, d.orig);
+        // 付いてくるもの：引出し線の先端（箱は固定）、横置きの挿入文字は丸ごと
+        const o = d.orig, dx = a.type === 'caret' ? a.pt[0] - o.pt[0] : a.rect[0] - o.rect[0], dy = a.type === 'caret' ? a.pt[1] - o.pt[1] : a.rect[1] - o.rect[1];
+        for (const [m, mo] of d.group || []) {
+          if (m.type === 'callout') m.anchor = [mo.anchor[0] + dx, mo.anchor[1] + dy];
+          else moveAnnot(m, mo, dx, dy);
+        }
+      } else for (const [m, o] of d.group || []) moveAnnot(m, o, cur[0] - s0[0], cur[1] - s0[1]);
       break;
     }
     case 'create': a.rect = pdfRect(p, d.start, pt); break;
     case 'ink': a.strokes[a.strokes.length - 1].push(cur); break;
     case 'p0': case 'p1': a.points[+d.mode[1]] = cur; break;
-    case 'anchor': a.anchor = cur; break;
+    case 'anchor': a.anchor = d.direct ? snapAnchor(p, a, pt, cur) : cur; break;
     case 'calloutbox': {
       // 画面上で、アンカーより左へドラッグしたら枠の右端を、右なら左端をポインタに合わせる
       const r = scrRect(p, a.rect);
@@ -1157,6 +1178,39 @@ function shiftScreen(p, a, dx, dy) {
   moveAnnot(a, JSON.parse(JSON.stringify(a)), p1[0] - p0[0], p1[1] - p0[1]);
 }
 
+// ダイレクト選択での移動：取消線は行の中心・文字の境目へ、∧は文字の境目へスナップ（文字がなければそのまま）
+function snapToText(p, a, o) {
+  const sc = p.viewport.scale;
+  if (a.type === 'caret') {
+    const gap = gapAt(p, toScreen(p, a.pt));
+    if (gap) a.pt = [gap.x, a.down ? gap.y2 : gap.y1];
+    return;
+  }
+  if (a.type !== 'strike' || a.quads || !p.chars?.length) return;
+  const [x0, y0, x1, y1] = a.rect, cy = (y0 + y1) / 2;
+  const ci = nearestChar(p, toScreen(p, [(x0 + x1) / 2, cy]), 24);
+  if (ci < 0) return;
+  const c = p.chars[ci], mid = (c.y1 + c.y2) / 2;
+  // 同じ行（縦の位置が近い）の文字の左右の境目のうち、枠の左端・右端に近いものへ
+  const row = p.chars.filter((q) => !q.v && Math.abs((q.y1 + q.y2) / 2 - mid) < (c.y2 - c.y1) * 0.5);
+  let best = 0, bd = Infinity;
+  for (const q of row) for (const bx of [q.x1, q.x2]) {
+    for (const edge of [x0, x1]) { const dd = Math.abs(bx - edge); if (dd < bd) { bd = dd; best = bx - edge; } }
+  }
+  const dx = bd * sc < 12 ? best : 0, dy = mid - cy;
+  a.rect = [x0 + dx, y0 + dy, x1 + dx, y1 + dy];
+}
+// 引出し線の先端：同じグループの取消線の上辺中央・∧の先端が近ければそこへ
+function snapAnchor(p, a, pt, cur) {
+  for (const m of membersOf(a)) {
+    if (m === a) continue;
+    const t = m.type === 'caret' ? m.pt : m.type === 'strike' ? [(m.rect[0] + m.rect[2]) / 2, m.rect[3]] : null;
+    if (!t) continue;
+    const q = toScreen(p, t);
+    if (Math.hypot(q[0] - pt[0], q[1] - pt[1]) < 10) return t;
+  }
+  return cur;
+}
 function moveAnnot(a, o, dx, dy, boxOnly = false) {
   const mv = (q) => [q[0] + dx, q[1] + dy];
   const mr = (r) => [r[0] + dx, r[1] + dy, r[2] + dx, r[3] + dy];
@@ -1739,13 +1793,15 @@ function setTool(t) {
   saveUi();
   if (STYLE_DEFAULTS[t]) S.lastDrawTool = t;
   $('#viewer').classList.toggle('pan', t === 'pan' || S.space);
-  if (t !== 'select' && !sel) S.selected = null;
+  if (!isSelTool(t) && !sel) S.selected = null;
   closeFlyout();
   renderToolbar();
   refreshAll();
 }
 
 // ---------------------------------------------------------------- 縦型ツールバー
+// 選択系のツール（選択・ダイレクト選択）
+const isSelTool = (t) => t === 'select' || t === 'direct';
 const itemTool = (g, id) => (id === 'text' ? S.textForm : id === 'fix' ? S.fixMode : id);
 function groupItem(g) { return g.items.find((x) => x[0] === S.groupSel[g.id]) || g.items[0]; }
 // 保存した並び（S.toolOrder）の順。知らないグループは元の位置の順で後ろへ
@@ -1823,7 +1879,7 @@ function closeFlyout() { $('#flyout').hidden = true; }
 function renderPanel() {
   const t = S.tool, g = GROUP_OF[t];
   const a = byId(S.selected);
-  $('#panelTitle').textContent = t === 'select' && a ? `選択中：${SUBJ[a.type]}` : TOOL_NAME[t] || '';
+  $('#panelTitle').textContent = isSelTool(t) && a ? `選択中：${SUBJ[a.type]}` : TOOL_NAME[t] || '';
   const show = (id, on) => { $(id).hidden = !on; };
   show('#secPan', t === 'pan');
   show('#secTextForm', g === 'text');
@@ -1832,8 +1888,8 @@ function renderPanel() {
   show('#secSym', g === 'sym');
   show('#secMark', g === 'mark');
   show('#secNote', g === 'note');
-  show('#propPanel', t === 'select');
-  const styled = t === 'select' ? !!(a && STYLE_DEFAULTS[a.type]) : !!(STYLE_DEFAULTS[t] || TRACE_TOOLS.includes(t));
+  show('#propPanel', isSelTool(t));
+  const styled = isSelTool(t) ? !!(a && STYLE_DEFAULTS[a.type]) : !!(STYLE_DEFAULTS[t] || TRACE_TOOLS.includes(t));
   show('#secStyle', styled);
   const seg = (id, v) => $(id).querySelectorAll('button').forEach((b) => b.classList.toggle('sel', b.dataset.v === v));
   seg('#segTextForm', S.textForm);
