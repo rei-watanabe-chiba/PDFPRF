@@ -218,10 +218,10 @@ aside h2 #annotCount { font-size: 11px; font-weight: normal; color: #888; }
 #symGrid { margin-top: 8px; }
 /* 指示の一覧：左に分類の縦タブ、右に指示 */
 .symside { display: flex; gap: 6px; margin-top: 10px; }
-.symcats { display: flex; flex-direction: column; gap: 1px; width: 62px; flex: none; }
-.symcats button { border: 0; border-left: 3px solid transparent; background: none; padding: 4px 4px; font-size: 11px; color: #555; text-align: left; cursor: pointer; white-space: nowrap; }
+.symcats { display: flex; flex-direction: column; gap: 1px; width: 66px; flex: none; }
+.symcats button { border: 0; background: none; padding: 5px 14px 5px 6px; font-size: 11px; color: #555; text-align: left; cursor: pointer; white-space: nowrap; }
 .symcats button:hover { background: #f2f5f9; }
-.symcats button.sel { border-left-color: #1d5fd1; background: #eef3fb; color: #1d5fd1; font-weight: bold; }
+.symcats button.sel { background: #dbe7fb; color: #1d5fd1; font-weight: bold; clip-path: polygon(0 0, calc(100% - 9px) 0, 100% 50%, calc(100% - 9px) 100%, 0 100%); } /* 選んだ分類は薄い青の矢印で右の一覧を指す */
 .symbody { flex: 1; min-width: 0; }
 .symside .symgrid { grid-template-columns: repeat(2, 1fr); }
 

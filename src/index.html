@@ -60,7 +60,7 @@
           <button data-v="leader" title="引出し線で余白へ"><svg viewBox="0 0 24 24"><text x="9" y="19" text-anchor="middle" font-size="10">字</text><line x1="2" y1="15.5" x2="16" y2="15.5" class="r"/><path d="M9 12 L16 6" class="r"/><text x="19.5" y="7.5" text-anchor="middle" font-size="6" class="rt">トル</text></svg></button>
           <button data-v="inline" title="引出し線なし：印の真下（行間）に直接書く"><svg viewBox="0 0 24 24"><text x="12" y="14" text-anchor="middle" font-size="11">字</text><line x1="3" y1="10" x2="21" y2="10" class="r"/><text x="12" y="22" text-anchor="middle" font-size="7" class="rt">トル</text></svg></button>
         </div>
-        <div class="prow" id="rowFixInlineH" title="*文字認識なしのPDF（スキャンなど）で、印の下端から指示の文字の上端までの高さ。文字が読み取れる所では行の下端のすぐ下に書きます"><span>*文字認識なしの高さ</span><span><input type="number" id="fixInlineH" min="0" max="40" step="1"> pt</span></div>
+        <div class="prow" id="rowFixInlineH" title="*文字認識なしのPDF（スキャンなど）で、印（クリック位置）から指示の文字の上端までの距離。赤字修正と校正指示の直書きで共通の設定です。文字が読み取れる所では行の下端のすぐ下に書きます"><span>*文字認識なしの距離</span><span><input type="number" id="fixInlineH" min="0" max="40" step="1"> pt</span></div>
       </div>
       <div id="delTextBox">
         <div class="lbl">指示の文字</div>
@@ -96,7 +96,7 @@
         <button data-v="leader" title="引出し線付きで置く"><svg viewBox="0 0 24 24"><text x="9" y="19" text-anchor="middle" font-size="10">字</text><line x1="2" y1="15.5" x2="16" y2="15.5" class="r"/><path d="M9 12 L16 6" class="r"/><text x="19.5" y="7.5" text-anchor="middle" font-size="6" class="rt">指示</text></svg></button>
         <button data-v="inline" title="引出し線なし：クリックした位置の真下（行間）に直接書く（ドラッグで引出し線付き）"><svg viewBox="0 0 24 24"><text x="12" y="14" text-anchor="middle" font-size="11">字</text><line x1="3" y1="10" x2="21" y2="10" class="r"/><text x="12" y="22" text-anchor="middle" font-size="7" class="rt">指示</text></svg></button>
       </div>
-      <div class="prow" id="rowFixSymH" title="*文字認識なしのPDF（スキャンなど）で、クリック位置から指示の文字の上端までの高さ。文字が読み取れる所では行の下端のすぐ下に書きます"><span>*文字認識なしの高さ</span><span><input type="number" id="fixSymH" min="0" max="40" step="1"> pt</span></div>
+      <div class="prow" id="rowFixSymH" title="*文字認識なしのPDF（スキャンなど）で、印（クリック位置）から指示の文字の上端までの距離。赤字修正と校正指示の直書きで共通の設定です。文字が読み取れる所では行の下端のすぐ下に書きます"><span>*文字認識なしの距離</span><span><input type="number" id="fixSymH" min="0" max="40" step="1"> pt</span></div>
       <div id="symGrid"></div>
     </section>
 
