@@ -43,6 +43,15 @@
   クラウドでは dist をコミットしない。dist が競合したら src をマージしてから `node build.mjs` で作り直す
 - 作業の終わりにはビルド・コミット・push まで行う（クラウドは GitHub の main から始まるため）
 
+## デザインモック（クラウド・ローカル共通で見る場所）
+- アーティファクト「PDF校正ツール デザインモック」（slug `6b56013d-e028-485f-b34e-fedea4fd0feb`、https://claude.ai/artifact/EFkUGuWXCWd7PSKQ91uwGE）。
+  左パネルは src/index.html・src/style.css・src/app.js（ヒント文）から作り、各ツールの選択肢ごとの全パターンを並べる（他のツールと比べられる）。ボタン構成を変えたら build-mock.mjs の TOOLS の状態一覧も直す
+- 案を変えるとき: `tools/build-mock.mjs` の PROPOSALS などを書き換え → `node tools/build-mock.mjs`（mock/index.html を作る。git管理外）
+  → publish_files で同じ slug に上書き（base_version は get_artifact で確認）。案が決まって実装したら、その案はモックから外す
+- モックは**新しく作らず**、必ず上の既存アーティファクトを更新する（モックの依頼でもこの slug。別に作った場合は削除する）
+- モックは作業中のブランチの src から作る。`origin/claude/*` に未取り込みの画面変更があると、その分が古い表示で上書きされる。
+  更新の前に `git log HEAD..origin/<他ブランチ> -- src/index.html src/app.js` で確認し、あれば先にそのブランチを取り込むか、ユーザーに確認する
+
 ## 守ること
 - 対象ブラウザは Chrome/Edge 87 相当（esbuild の target）。外部への通信・CDN は使わない
 - 注釈は標準のPDF注釈として書き出す（独自の項目は /ProofLayer など補助的なものだけ）
