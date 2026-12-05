@@ -160,17 +160,10 @@
     <div id="annotList"></div>
     <p class="hint">目：表示の切り替え　行のクリック：描画先にする（✎）　名前：ダブルクリックで変更　色：そのレイヤーの線・文字の色をまとめて変更<br>注釈はほかのレイヤーの行へドラッグで移動</p>
     </div>
-    <!-- ページ：PDF本体だけの縮小表示を2枚横並びで。クリックでそのページへ移動 -->
+    <!-- ページ：PDF本体だけの縮小表示を1ページずつ縦に。クリックでそのページへ移動 -->
     <div id="rtabPages" class="rbody" hidden>
-      <div class="tstart">
-        <div class="lbl">最初のページの位置</div>
-        <div class="seg" id="segThumbStart">
-          <button data-v="left" title="1行目に 1・2 ページ">左始まり</button>
-          <button data-v="right" title="1行目は左を空けて 1ページ目を右に">右始まり</button>
-        </div>
-      </div>
       <div id="thumbs"></div>
-      <p class="hint">PDF本体のみ表示（注釈は反映しません）。クリックでそのページへ移動</p>
+      <p class="hint">PDF本体のみ表示（注釈なし）。クリックで移動</p>
     </div>
   </aside>
 </main>

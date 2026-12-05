@@ -149,10 +149,10 @@ function loadUi() {
     insMode: ['std', 'top', 'leader'].includes(u.insMode) ? u.insMode : u.insLeader ? 'leader' : 'std',
     fixMode: ['del', 'replace', 'strike'].includes(u.fixMode) ? u.fixMode : 'del',
     toolOrder: Array.isArray(u.toolOrder) ? u.toolOrder : [],
-    rightTab: u.rightTab === 'pages' ? 'pages' : 'layer', thumbStart: u.thumbStart === 'right' ? 'right' : 'left',
+    rightTab: u.rightTab === 'pages' ? 'pages' : 'layer',
   };
 }
-const saveUi = () => localStorage.setItem('proof.ui', JSON.stringify({ textForm: S.textForm, delText: S.delText, groupSel: S.groupSel, propTab: S.propTab, symTab: S.symTab, symLeader: S.symLeader, insMode: S.insMode, fixMode: S.fixMode, toolOrder: S.toolOrder, rightTab: S.rightTab, thumbStart: S.thumbStart }));
+const saveUi = () => localStorage.setItem('proof.ui', JSON.stringify({ textForm: S.textForm, delText: S.delText, groupSel: S.groupSel, propTab: S.propTab, symTab: S.symTab, symLeader: S.symLeader, insMode: S.insMode, fixMode: S.fixMode, toolOrder: S.toolOrder, rightTab: S.rightTab }));
 const saveMySymbols = () => localStorage.setItem('proof.mySymbols', JSON.stringify(S.mySymbols));
 // ---- 線・塗りの既定値（ツールごと。変更すると localStorage に保存され、次回以降も使われる）
 const RED = '#e60012';
@@ -1779,7 +1779,7 @@ async function doExport() {
 
 // ---------------------------------------------------------------- ページサムネイル（右パネルのタブ）
 // PDF本体だけを小さく描く（注釈は描かない）。見える範囲のものだけを1枚ずつ描き、離れたものは画像を捨てる
-const THUMB_W = 108;
+const THUMB_W = 112;
 const TH = { cells: [], q: [], busy: false, gen: 0, io: null, task: null, cur: -1 };
 function cancelThumbs() {
   TH.gen++; TH.q = []; TH.busy = false; TH.io?.disconnect(); TH.io = null;
@@ -1811,15 +1811,7 @@ function buildThumbs() {
     box.append(b);
     TH.io.observe(b);
   });
-  layoutThumbs();
   updateCurPage();
-}
-// 左始まり：1行目が 1・2。右始まり：1行目は左を空けて 1ページ目を右に
-function layoutThumbs() {
-  const box = $('#thumbs');
-  box.querySelector('.tblank')?.remove();
-  if (S.thumbStart === 'right' && TH.cells.length) { const bl = document.createElement('span'); bl.className = 'tblank'; box.prepend(bl); }
-  $('#segThumbStart').querySelectorAll('button').forEach((b) => b.classList.toggle('sel', b.dataset.v === S.thumbStart));
 }
 async function runThumbs() {
   if (TH.busy) return;
@@ -1861,15 +1853,15 @@ function updateCurPage() {
 function applyRightTab() {
   $('#rtabLayer').hidden = S.rightTab !== 'layer';
   $('#rtabPages').hidden = S.rightTab !== 'pages';
+  $('#right').classList.toggle('pages-tab', S.rightTab === 'pages'); // ページタブは幅を狭く
   $('#rtabs').querySelectorAll('button').forEach((b) => { const on = b.dataset.t === S.rightTab; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); });
   if (S.rightTab === 'pages') TH.cells[TH.cur]?.b.scrollIntoView({ block: 'nearest' });
 }
 function initThumbs() {
   $('#rtabs').querySelectorAll('button').forEach((b) => { b.onclick = () => { S.rightTab = b.dataset.t; saveUi(); applyRightTab(); }; });
-  $('#segThumbStart').querySelectorAll('button').forEach((b) => { b.onclick = () => { S.thumbStart = b.dataset.v; saveUi(); layoutThumbs(); }; });
   let raf = 0;
   $('#viewer').addEventListener('scroll', () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; updateCurPage(); }); }, { passive: true });
-  applyRightTab(); layoutThumbs();
+  applyRightTab();
 }
 
 // ---------------------------------------------------------------- 初期化
