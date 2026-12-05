@@ -48,18 +48,22 @@ npm run build      # dist/PDF校正ツール.html を作成
 
 ### クラウド（claude.ai/code）で開発する
 
-ソースは GitHub の [rei-watanabe-chiba/PDFPRF](https://github.com/rei-watanabe-chiba/PDFPRF) にあります。`node_modules/` と `dist/` はリポジトリに入れていません。
+ソースは GitHub の [rei-watanabe-chiba/PDFPRF](https://github.com/rei-watanabe-chiba/PDFPRF) にあります。`node_modules/` はリポジトリに入れていません。配布版 `dist/PDF校正ツール.html` はリポジトリに入れていますが、作り直してコミットするのは手元のPCだけです。
 
 1. claude.ai/code を開き、リポジトリに `rei-watanabe-chiba/PDFPRF` を選んでセッションを始める（初回は Claude の GitHub アプリにこのリポジトリへのアクセスを許可する）
 2. 最初に `npm install` を実行してもらう
-3. ソースを直したら `npm run build` で `dist/PDF校正ツール.html` を作り直す（構文チェックなどの手順は CLAUDE.md のとおり）
-4. 作業はブランチに push してもらい、GitHub でプルリクエストを確認して main にマージする
+3. ソースを直したら `npm run build` で動作を確かめる（構文チェックなどの手順は CLAUDE.md のとおり）。`dist/` の変更はコミットしない
+4. 作業は `claude/...` ブランチに push してもらう
+
+クラウドで作業を始める前に、手元の変更を `git push` しておいてください（クラウドは GitHub の main から始まります）。
 
 クラウドの環境は Linux です。次の点が手元のPCと違います。
 - `.claude/launch.json` の開発サーバー（Windows の python とパス）はそのまま使えません。必要なら `python3 -m http.server 8766` などで代わりに起動します
 - `tools/cdp-test.mjs` は既定で Windows の Edge を探します。Chromium 系のブラウザがある場合は、環境変数 `EDGE` にその実行ファイルのパスを入れて実行します
 
-クラウドで入った変更を手元のPCに取り込むには、プロジェクトのフォルダで `git pull` を実行し、`npm run build` で配布用HTMLを作り直してください。
+クラウドで入った変更を手元のPCに取り込む方法：
+- 手元で Claude Code のセッションを始めると、`tools/sync-check.sh` が自動で GitHub との差分を表示します。未取り込みのブランチがあれば Claude が取り込みを提案します（自分で確認するときは `bash tools/sync-check.sh`）
+- 取り込みは早送り（`git merge --ff-only`）か通常のマージだけで行い、履歴を消す操作はしません。取り込んだら `npm run build` で配布版を作り直し、コミットして `git push` します
 
 同梱ライブラリ：pdf.js 4.10.38（Apache-2.0）、pdf-lib 1.17.1（MIT）、pdf.js 同梱の Foxit / Liberation フォント（各ライセンス）
 

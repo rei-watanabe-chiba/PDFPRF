@@ -32,6 +32,17 @@
 - 単一HTML（4.8MB の file://）はブラウザペインで開けない → tools/cdp-test.mjs を使う
 - テストで変えた localStorage は最後に戻す: proof.styles / proof.ui / proof.recentColors / proof.symUse / proof.mySymbols
 
+## 同期（ローカル ⇔ クラウド）
+- GitHub の main が正本。クラウドの作業は `claude/...` ブランチに上がるので、ローカルで main に取り込む
+- セッション開始時に `.claude/settings.json` のフックが `tools/sync-check.sh` を実行し、差分を表示する（書き換えはしない）。
+  未取り込みのブランチや遅れがあれば、作業の前にユーザーに取り込みを提案する
+- 取り込み手順: 未コミットの変更を先にコミット → `git merge --ff-only <ブランチ>`（分岐していれば通常の `git merge`）
+  → `node build.mjs` → コミット → `git push origin main` → 取り込み済みのリモートブランチは確認してから削除
+- `reset --hard`・`push --force`・`rebase`・`checkout -- .` などデータが消える操作はしない
+- dist/PDF校正ツール.html は git 管理する（ビルドは決定的）。ビルドとそのコミットはローカルで行う。
+  クラウドでは dist をコミットしない。dist が競合したら src をマージしてから `node build.mjs` で作り直す
+- 作業の終わりにはビルド・コミット・push まで行う（クラウドは GitHub の main から始まるため）
+
 ## 守ること
 - 対象ブラウザは Chrome/Edge 87 相当（esbuild の target）。外部への通信・CDN は使わない
 - 注釈は標準のPDF注釈として書き出す（独自の項目は /ProofLayer など補助的なものだけ）
