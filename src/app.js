@@ -1,7 +1,7 @@
 // pdf.js は古いブラウザにも対応した legacy 版を同梱して使う（ネット接続不要）
 import * as pdfjsLib from '../node_modules/pdfjs-dist/legacy/build/pdf.mjs';
 import {
-  importPdf, exportPdf, layoutText, fitText, calloutJoint, arrowHead, strikeLine, TEXT_TYPES, SUBJ, fillOf, dashArray, strokeW, DEFAULT_LAYER, DEFAULT_COLOR,
+  importPdf, exportPdf, layoutText, fitText, calloutJoint, calloutDotR, arrowHead, strikeLine, TEXT_TYPES, SUBJ, fillOf, dashArray, strokeW, DEFAULT_LAYER, DEFAULT_COLOR,
 } from './pdfio.js';
 
 // ---------------------------------------------------------------- pdf.js の準備
@@ -701,7 +701,8 @@ function drawPage(p) {
           const j = calloutJoint(a.rect, a.anchor), lw = Math.max(a.width ?? 1, 0.75);
           const d = path([toScreen(p, j), toScreen(p, a.anchor)]);
           el('path', { d, ...stroke, 'stroke-width': Math.max(1, lw * sc) }, g); hit(d);
-          el('path', { d: path(arrowHead(j, a.anchor, lw).map((q) => toScreen(p, q))), ...stroke, 'stroke-width': Math.max(1, lw * sc) }, g);
+          const [ax, ay] = toScreen(p, a.anchor);
+          el('circle', { cx: ax, cy: ay, r: calloutDotR(lw) * sc, fill: a.color, stroke: 'none' }, g); // 先端は丸（矢印は校正記号と紛れる）
         }
         const r = scrRect(p, a.rect), bw = strokeW(a) * sc;
         el('rect', { x: r.x + bw / 2, y: r.y + bw / 2, width: Math.max(0, r.w - bw), height: Math.max(0, r.h - bw), fill: fc || 'rgba(0,0,0,0)', stroke: bw > 0 ? a.color : 'none', 'stroke-width': bw, ...(da && bw > 0 ? { 'stroke-dasharray': da.map((v) => v * sc).join(' ') } : {}), 'pointer-events': 'all' }, g);
