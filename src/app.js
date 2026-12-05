@@ -947,6 +947,15 @@ function onDown(e, p) {
       return;
     }
     const a = byId(aEl.dataset.id);
+    // ダブルクリック：押した時点で注釈を描き直すため、ブラウザの dblclick が来ないことがある。ここで自前で判定する
+    const now = Date.now(), ld = S.lastDown;
+    S.lastDown = { id: a.id, t: now, x: e.clientX, y: e.clientY };
+    if (!hEl && ld && ld.id === a.id && now - ld.t < 450 && Math.hypot(e.clientX - ld.x, e.clientY - ld.y) < 6 && canEditText(a)) {
+      S.lastDown = null;
+      select(a.id);
+      openEditor(a, false);
+      return;
+    }
     select(a.id);
     S.drag = { mode: hEl ? hEl.dataset.handle : 'move', p, start: pt, a, orig: JSON.parse(JSON.stringify(a)), box: shapeBox(p, a), moved: false };
   } else if (tool === 'note' || tool === 'caret') {
@@ -1127,10 +1136,12 @@ function moveAnnot(a, o, dx, dy) {
   if (o.anchor) a.anchor = mv(o.anchor);
 }
 
+// 画面上で文字を編集できる注釈（ダブルクリック・Enter）
+const canEditText = (a) => TEXT_TYPES.includes(a.type) || ['note', 'caret', 'rect', 'ellipse', 'strike', 'highlight', 'underline'].includes(a.type);
 function onDbl(e, p) {
   const a = hitAnnot(p, localPt(e, p));
-  if (!a) return;
-  if (a && (TEXT_TYPES.includes(a.type) || a.type === 'note' || a.type === 'caret' || a.type === 'rect' || a.type === 'ellipse' || a.type === 'strike' || a.type === 'highlight' || a.type === 'underline')) openEditor(a, false);
+  if (!a || !canEditText(a) || S.editor?.id === a.id) return;
+  openEditor(a, false);
 }
 
 // ---------------------------------------------------------------- テキスト編集
