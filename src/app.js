@@ -1794,8 +1794,8 @@ async function doExport() {
 
 // ---------------------------------------------------------------- ページサムネイル（右パネルのタブ）
 // PDF本体だけを小さく描く（注釈は描かない）。見える範囲のものだけを1枚ずつ描く。描いたものは上限（THUMB_KEEP枚）まで保持する
-const THUMB_H = 120;     // サムネイルの高さは固定（縦長・横長・見開きでも一覧で見える枚数がそろう）
-const THUMB_MAXW = 176;  // 横長すぎるページは、幅がパネルからはみ出さないよう幅を上限にする
+const THUMB_BW = 176; // サムネイルを収める枠（幅×高さ）。縦長・横長・見開きとも、この枠の中に縦横比を保って収める
+const THUMB_BH = 130; // 高さ130pxだと、通常の画面で縦に約5枚見える
 const THUMB_KEEP = 200; // 描き終えたサムネイルを保持する最大枚数（超えたら、最後に見た時刻が古いものから捨てる）
 const TH = { cells: [], q: [], busy: false, gen: 0, io: null, task: null, cur: -1, tick: 0 };
 // 保持枚数が上限を超えたら、見えていないもののうち最後に見たのが最も古いものから画像を捨てる
@@ -1831,8 +1831,8 @@ function buildThumbs() {
     b.innerHTML = '<span class="im"></span><span class="no"></span>';
     b.lastChild.textContent = i + 1;
     const im = b.firstChild;
-    const w = Math.min(THUMB_MAXW, Math.round(THUMB_H * vp.width / vp.height));
-    im.style.width = w + 'px'; im.style.height = Math.round(w * vp.height / vp.width) + 'px';
+    const sc = Math.min(THUMB_BW / vp.width, THUMB_BH / vp.height), w = Math.round(vp.width * sc);
+    im.style.width = w + 'px'; im.style.height = Math.round(vp.height * sc) + 'px';
     c_w[i] = w;
     b.onclick = () => { setCurPage(i); p.el.scrollIntoView({ block: 'start' }); };
     TH.cells.push({ i, b, im, vp, w: c_w[i], done: false, queued: false, vis: false, t: 0 });
