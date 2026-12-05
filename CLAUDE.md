@@ -1,0 +1,39 @@
+# PDF校正ツール — 開発メモ
+
+元のPDFは変更せず、校正指示を標準のPDF注釈（Acrobatで編集できる）として重ねるブラウザアプリ。
+配布物は単一HTML（ネット接続・Python・.bat なしの役所PCで動かす前提）。UI・コメント・README・ユーザーへの返答は日本語。
+
+## 構成
+- src/app.js   … UI全体（約1700行）。区切り行 `// ------...------ 見出し` で分かれている
+- src/pdfio.js … 注釈モデル ⇔ PDF の読み込み・書き出し（pdf-lib）、文字レイアウト
+- src/index.html / src/style.css
+- build.mjs → dist/PDF校正ツール.html（約4.8MB。pdf.js・ワーカー・CMap・フォントを埋め込み）
+- samples/sample.pdf（「入力と署名」の文字 "test" 入り）、samples/sample_form.pdf（フォーム）
+- tools/cdp-test.mjs（配布版の自動確認）、tools/smoke.js（その既定テスト）
+
+## 読み方（トークン節約）
+- node_modules/、dist/、package-lock.json は読まない
+- app.js は全体を読まない。`grep -n "^// -----" src/app.js` で見出しを出し、必要な範囲だけ読む
+- 関数は `grep -n "function 名前"` で探す
+
+## コマンド
+- 構文チェック（app.js の変更後に毎回）:
+  `(echo "var PDFLib={};"; cat src/app.js) | sed 's#\.\./node_modules#./node_modules#' > "$TEMP/c.mjs"; node --check "$TEMP/c.mjs"`
+- ビルド: `node build.mjs`（機能を変えたら最後に必ず実行して dist を更新）
+- 配布版の確認: `node tools/cdp-test.mjs [テストJS]`（headless Edge で file:// を開き `RESULT ...` を表示）
+
+## 動作確認
+- 開発サーバー: preview_start name "pdfediter"（.claude/launch.json、ポート8766）
+  URL: http://localhost:8766/src/index.html?src=../samples/sample.pdf
+- テスト用フック: `window.__proof = { S, exportPdf, importPdf, openBytes, setTool }`
+  - 書き出し: `exportPdf(S.baseBytes, S.annots, S.layers, { fields: S.fields })` → `{ bytes }`
+  - PDF上の操作は `S.pages[i].svg` への PointerEvent（pointerdown は svg、move/up は window）
+  - 既存の注釈の上を押すと選択になるので、新規作成のテストは空いている位置で行う
+- 単一HTML（4.8MB の file://）はブラウザペインで開けない → tools/cdp-test.mjs を使う
+- テストで変えた localStorage は最後に戻す: proof.styles / proof.ui / proof.recentColors / proof.symUse / proof.mySymbols
+
+## 守ること
+- 対象ブラウザは Chrome/Edge 87 相当（esbuild の target）。外部への通信・CDN は使わない
+- 注釈は標準のPDF注釈として書き出す（独自の項目は /ProofLayer など補助的なものだけ）
+- pdf.js のドキュメントは使い終わったら destroy する（しないと単一HTML版でワーカーのエラーになる）
+- ユーザー向けの機能を変えたら README.md も更新する

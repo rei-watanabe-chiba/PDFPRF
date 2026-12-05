@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>PDF校正ツール</title>
+<link rel="stylesheet" href="style.css">
+<script src="../node_modules/pdf-lib/dist/pdf-lib.min.js"></script>
+<script type="module" src="app.js"></script>
+</head>
+<body>
+<main>
+  <!-- 縦型ツールバー（右下に▸のあるボタンは長押し・右クリックで候補を切り替え） -->
+  <nav id="toolbox">
+    <div id="toolGroups"></div>
+    <div class="tb-sep"></div>
+    <button id="btnOpen" class="tb" title="PDFを開く (Ctrl+O)"></button>
+    <button id="btnExport" class="tb" disabled title="注釈付きPDFを書き出す (Ctrl+S)"></button>
+    <button id="btnUndo" class="tb" title="元に戻す (Ctrl+Z)"></button>
+    <button id="btnRedo" class="tb" title="やり直し (Ctrl+Y)"></button>
+    <input id="fileInput" type="file" accept="application/pdf" hidden>
+  </nav>
+  <div id="flyout" hidden></div>
+  <div id="exportPop" hidden>
+    <h3>注釈付きPDFを書き出す</h3>
+    <label class="prow">作成者 <input class="authorInput" type="text" placeholder="注釈の作成者名"></label>
+    <label class="prow chk" title="オン：レイヤーをPDFのレイヤーとして書き出し、Acrobatのレイヤーパネルで切り替え可能にします（Acrobatでは注釈の選択・文字編集ができなくなる場合があります）&#10;オフ：通常のコメントとして書き出し、Acrobatで自由に編集できます（非表示レイヤーの注釈は書き出しません）"><input type="checkbox" id="ocgExport"> PDFレイヤー化</label>
+    <p class="hint">オフ（推奨）：Acrobatで自由に編集できる通常のコメント。非表示レイヤーは書き出しません</p>
+    <div class="prow end"><button id="btnExportCancel">キャンセル</button><button id="btnDoExport" class="primary">書き出す</button></div>
+  </div>
+
+  <!-- 左パネル：選んだツールに応じて中身が切り替わる -->
+  <aside id="left">
+    <h2 id="panelTitle">選択</h2>
+
+    <section id="secPan" class="ctx">
+      <p class="hint">ドラッグで表示を移動します。どのツールでも Space を押しながらドラッグ、またはマウス中ボタンのドラッグで同じ操作ができます。</p>
+    </section>
+
+    <section id="secTextForm" class="ctx">
+      <div class="seg" id="segTextForm">
+        <button data-v="freetext" title="テキストボックス (T)">ボックス</button>
+        <button data-v="callout" title="引出し線付きのテキストボックス (C)">引出し線</button>
+      </div>
+      <p class="hint" id="textFormHint"></p>
+    </section>
+
+    <!-- 赤字修正：上部のアイコンで トル・修正・線のみ を選ぶ -->
+    <section id="secFix" class="ctx">
+      <div class="seg tools" id="segFix">
+        <button data-v="del" title="消す文字をなぞる → 取消線＋トル／トルツメ (D)"><svg viewBox="0 0 24 24"><text x="9" y="19" text-anchor="middle" font-size="10">字</text><line x1="2" y1="15.5" x2="16" y2="15.5" class="r"/><path d="M9 12 L16 6" class="r"/><text x="19.5" y="7.5" text-anchor="middle" font-size="6" class="rt">トル</text></svg><span>トル</span></button>
+        <button data-v="replace" title="直す文字をなぞる → 取消線＋入力欄 (K)"><svg viewBox="0 0 24 24"><text x="9" y="19" text-anchor="middle" font-size="10">字</text><line x1="2" y1="15.5" x2="16" y2="15.5" class="r"/><path d="M9 12 L16 7" class="r"/><text x="19" y="9" text-anchor="middle" font-size="8" class="rt">字</text></svg><span>修正</span></button>
+        <button data-v="strike" title="消す文字をなぞる → 取消線のみ (X)"><svg viewBox="0 0 24 24"><text x="12" y="17" text-anchor="middle" font-size="11">字</text><line x1="3" y1="13.5" x2="21" y2="13.5" class="r"/></svg><span>線のみ</span></button>
+      </div>
+      <div id="delTextBox">
+        <div class="lbl">指示の文字</div>
+        <div class="seg" id="segDelText"><button data-v="トル" title="文字を削除し、空きはそのまま">トル</button><button data-v="トルツメ" title="文字を削除し、後ろを詰める">トルツメ</button></div>
+      </div>
+      <p class="hint" id="fixHint"></p>
+    </section>
+
+    <!-- 挿入：標準（行の下に∧）・上（行の上に∨）・引出し線 -->
+    <section id="secIns" class="ctx">
+      <div class="seg tools" id="segIns">
+        <button data-v="std" title="行の下に∧、その上に文字"><svg viewBox="0 0 24 24"><text x="12" y="9" text-anchor="middle" font-size="8" class="rt">あ</text><path d="M3 15.5h7M14 15.5h7" stroke-width="1"/><path d="M9 21 L12 16.5 L15 21" class="r"/></svg><span>標準</span></button>
+        <button data-v="top" title="行の上に∨、その上に文字"><svg viewBox="0 0 24 24"><text x="12" y="8" text-anchor="middle" font-size="8" class="rt">あ</text><path d="M9 10 L12 14.5 L15 10" class="r"/><path d="M3 15.5h7M14 15.5h7" stroke-width="1"/></svg><span>上</span></button>
+        <button data-v="leader" title="∧＋引出し線の先に文字"><svg viewBox="0 0 24 24"><path d="M3 15.5h7M14 15.5h7" stroke-width="1"/><path d="M9 21 L12 16.5 L15 21" class="r"/><path d="M12 16.5 L17 9" class="r"/><text x="19.5" y="8" text-anchor="middle" font-size="7" class="rt">あ</text></svg><span>引出し線</span></button>
+      </div>
+      <p class="hint" id="insHint"></p>
+    </section>
+
+    <!-- 校正指示：記号のみ／引出し線を選び、下の一覧（左に分類の縦タブ）から指示を選ぶ -->
+    <section id="secSym" class="ctx">
+      <div class="seg" id="segSymLeader">
+        <button data-v="0" title="クリックした位置に指示だけを置く（ドラッグで引出し線付き）">記号のみ</button>
+        <button data-v="1" title="クリックした位置を指す引出し線付きで置く">引出し線</button>
+      </div>
+      <p class="hint" id="symHint"></p>
+      <div id="symGrid"></div>
+    </section>
+
+    <section id="secMark" class="ctx">
+      <p class="hint" id="markHint"></p>
+    </section>
+
+    <section id="secNote" class="ctx">
+      <p class="hint">クリックで付箋を置いてコメントを入力します。</p>
+      <label class="prow">作成者 <input class="authorInput" type="text" placeholder="注釈の作成者名"></label>
+    </section>
+
+    <!-- 下部：線・塗りなどの設定（選択中の注釈、またはこれから描く注釈。変えた値はその種類の既定値として保存） -->
+    <section id="secStyle" class="ctx">
+      <!-- 設定の要約：左に見本、右に項目ごとの1行。行をクリックすると下の詳細がその項目に切り替わる -->
+      <div class="psum" id="propSum">
+        <div class="pv" id="propPreview" title="見本"></div>
+        <div class="prows">
+          <button data-t="color" title="色・不透明度"><svg viewBox="0 0 20 20"><path d="M10 3a7 7 0 100 14c1 0 1.5-.7 1.5-1.4 0-1.1-.9-1.4-.9-2.3 0-.8.6-1.3 1.4-1.3h1.6A3.4 3.4 0 0017 8.6C17 5.5 13.9 3 10 3z"/><circle cx="6.5" cy="9" r=".9"/><circle cx="9" cy="6.3" r=".9"/><circle cx="12.6" cy="6.8" r=".9"/></svg><span class="v"></span></button>
+          <button data-t="text" title="文字サイズ・フォント"><svg viewBox="0 0 20 20"><path d="M3 15.5L7 4.5l4 11M4.4 12h5.2M13 9.3c.6-.6 1.3-.8 2-.8 1.3 0 2 .7 2 2v5M17 12.3c-.6-.3-1.3-.4-2-.4-1.3 0-2.2.7-2.2 1.8s.8 1.8 1.9 1.8c1 0 1.8-.6 2.3-1.3"/></svg><span class="v"></span></button>
+          <button data-t="line" title="線・塗り"><svg viewBox="0 0 20 20"><path d="M3 5h14" stroke-width="1"/><path d="M3 10h14" stroke-width="2"/><path d="M3 15.5h14" stroke-width="3.2"/></svg><span class="v"></span></button>
+        </div>
+      </div>
+      <div class="ptab" data-t="color">
+        <div class="lbl" id="lblColor">色</div>
+        <div class="palette" id="palColor"></div>
+        <div class="srow"><span>不透明度</span><span class="ctl"><input id="stOpacity" type="number" min="10" max="100" step="5"></span><span class="unit">%</span></div>
+      </div>
+      <div class="ptab" data-t="text">
+        <div class="srow"><span>文字サイズ</span><span class="ctl"><input id="stFont" type="number" min="4" max="72" step="0.5"></span><span class="unit">pt</span></div>
+        <div class="srow"><span>フォント</span><span class="ctl"><select id="stFontFamily"><option value="gothic">小塚ゴシック</option><option value="mincho">小塚明朝</option></select></span><span class="unit"></span></div>
+        <p class="hint">どちらも Acrobat の標準フォントなので、受け取った側でも同じ表示になります</p>
+      </div>
+      <div class="ptab" data-t="line">
+        <div class="st srow" id="rowWidth"><span>線</span><span class="ctl"><input id="stStrokeOn" type="checkbox" title="線（枠）あり／なし"><input id="stWidth" type="number" min="0" max="20" step="0.25" title="線の太さ"></span><span class="unit">pt</span></div>
+        <div class="st srow" id="rowDash"><span>線種</span><span class="ctl"><span class="seg icons" id="stDash">
+          <button data-v="solid" title="実線"><svg viewBox="0 0 28 10"><line x1="2" y1="5" x2="26" y2="5"/></svg></button>
+          <button data-v="dashed" title="破線"><svg viewBox="0 0 28 10"><line x1="2" y1="5" x2="26" y2="5" stroke-dasharray="5 3"/></svg></button>
+          <button data-v="dotted" title="点線"><svg viewBox="0 0 28 10"><line x1="2.5" y1="5" x2="26" y2="5" stroke-dasharray="0.1 3.6" stroke-linecap="round"/></svg></button>
+        </span></span><span class="unit"></span></div>
+        <div class="st srow" id="rowFill"><span>塗り</span><span class="ctl"><input id="stFillOn" type="checkbox" title="塗りあり／なし"><span class="fillsw" id="fillSwatch"></span></span><span class="unit"></span></div>
+        <div class="palette" id="palFill"></div>
+      </div>
+      <div class="prow end"><button id="stReset" class="small" title="この種類の既定スタイルを初期値に戻す">初期値に戻す</button></div>
+      <input id="stColorCustom" type="color" hidden><input id="stFillCustom" type="color" hidden>
+    </section>
+
+    <section id="propPanel" class="ctx">
+      <div id="propBody"></div>
+    </section>
+
+  </aside>
+
+  <section id="center">
+    <section id="viewer">
+      <div id="dropHint">
+        <p>PDFをここにドロップ、または左下の「開く」</p>
+        <p class="hint">元のPDFは変更せず、校正指示を注釈（Acrobatで編集可能）として重ねて書き出します</p>
+      </div>
+      <div id="pages"></div>
+    </section>
+    <footer id="statusbar">
+      <span id="toolHint"></span>
+      <span class="sp"></span>
+      <span id="docInfo"></span>
+      <button id="btnZoomOut" class="small" title="縮小 (Ctrl+- / Ctrl・Shift+ホイール)">－</button>
+      <select id="zoomSelect" title="表示倍率 (Ctrl+0 で100%)">
+        <option value="0.5">50%</option><option value="0.75">75%</option><option value="1" selected>100%</option>
+        <option value="1.25">125%</option><option value="1.5">150%</option><option value="2">200%</option><option value="3">300%</option>
+      </select>
+      <button id="btnZoomIn" class="small" title="拡大 (Ctrl++ / Ctrl・Shift+ホイール)">＋</button>
+    </footer>
+  </section>
+
+  <aside id="right">
+    <h2>レイヤー <span id="annotCount"></span><span class="sp"></span><button id="btnAddLayer" class="small" title="レイヤーを追加">＋</button></h2>
+    <div id="annotList"></div>
+    <p class="hint">目：表示の切り替え　行のクリック：描画先にする（✎）　名前：ダブルクリックで変更　色：そのレイヤーの線・文字の色をまとめて変更<br>注釈はほかのレイヤーの行へドラッグで移動</p>
+  </aside>
+</main>
+<div id="status"></div>
+</body>
+</html>

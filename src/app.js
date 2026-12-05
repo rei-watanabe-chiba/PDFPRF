@@ -1,0 +1,1926 @@
+// pdf.js は古いブラウザにも対応した legacy 版を同梱して使う（ネット接続不要）
+import * as pdfjsLib from '../node_modules/pdfjs-dist/legacy/build/pdf.mjs';
+import {
+  importPdf, exportPdf, layoutText, fitText, calloutJoint, arrowHead, strikeLine, TEXT_TYPES, SUBJ, fillOf, dashArray, strokeW, DEFAULT_LAYER, DEFAULT_COLOR,
+} from './pdfio.js';
+
+// ---------------------------------------------------------------- pdf.js の準備
+// 単一HTML版（build.mjs で作成）では、ワーカーと日本語用の CMap・標準フォントをHTMLに埋め込んである。
+// 開発時（src/index.html をサーバーで開く）は node_modules から読み込む。
+const PDFJS = '../node_modules/pdfjs-dist/';
+const EMB = globalThis.PROOF_EMBED || null;
+const b64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+class EmbeddedCMapReaderFactory {
+  async fetch({ name }) {
+    const d = EMB.cmaps[name];
+    if (!d) throw new Error('CMap がありません: ' + name);
+    return { cMapData: b64(d), isCompressed: true };
+  }
+}
+class EmbeddedStandardFontDataFactory {
+  async fetch({ filename }) {
+    const d = EMB.fonts[filename];
+    if (!d) throw new Error('標準フォントがありません: ' + filename);
+    return b64(d);
+  }
+}
+// ワーカー：Blob から作る。作れない・動かない環境では画面側のスレッドで処理する（遅くなるが動く）
+function setupWorker() {
+  if (!EMB) { pdfjsLib.GlobalWorkerOptions.workerSrc = PDFJS + 'legacy/build/pdf.worker.mjs'; return Promise.resolve(); }
+  const fallback = (why) => {
+    console.warn('pdf.js ワーカーを使えないため、画面側で処理します', why || '');
+    if (!globalThis.pdfjsWorker) (0, eval)(globalThis.PROOF_WORKER_SRC);
+    pdfjsLib.GlobalWorkerOptions.workerPort = null;
+  };
+  return new Promise((resolve) => {
+    let w;
+    try {
+      w = new Worker(URL.createObjectURL(new Blob([globalThis.PROOF_WORKER_SRC], { type: 'text/javascript' })));
+    } catch (err) { fallback(err); resolve(); return; }
+    // 起動したワーカーは最初に "ready" を送ってくる。来なければ使わない
+    let settled = false;
+    const done = (ok, why) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      if (ok) pdfjsLib.GlobalWorkerOptions.workerPort = w;
+      else { w.terminate(); fallback(why); }
+      resolve();
+    };
+    const timer = setTimeout(() => done(false, 'timeout'), 8000);
+    w.addEventListener('message', () => done(true), { once: true });
+    w.addEventListener('error', (e) => done(false, e.message), { once: true });
+  });
+}
+const workerReady = setupWorker();
+const docParams = (bytes) => (EMB
+  ? { data: bytes.slice(), CMapReaderFactory: EmbeddedCMapReaderFactory, StandardFontDataFactory: EmbeddedStandardFontDataFactory, useWorkerFetch: false, isEvalSupported: false }
+  : { data: bytes.slice(), cMapUrl: PDFJS + 'cmaps/', cMapPacked: true, standardFontDataUrl: PDFJS + 'standard_fonts/' });
+
+// ---------------------------------------------------------------- 定義
+// 縦型ツールバーのグループ（右下に▸のあるボタンは長押しで候補を切り替え）。[ツール, 名前, キー]
+// 「テキスト」は左パネルの切り替えで実際のツールが変わる（S.textForm）
+// 「赤字修正」は左パネル上部のアイコンで トル・修正・線のみ を選ぶ（S.fixMode）。「挿入」は標準・上・引出し線（S.insMode）
+// ツールバーの並びはドラッグで変えられる（S.toolOrder）
+const GROUPS = [
+  { id: 'sel', items: [['select', '選択', 'v'], ['pan', '手のひら', 'h']] },
+  { id: 'text', items: [['text', 'テキスト', 't']] },
+  { id: 'line', items: [['line', '線', 'l'], ['rect', '矩形', 'r'], ['ellipse', '楕円', 'e'], ['arrow', '矢印', 'a'], ['ink', '手書き', 'p']] },
+  { id: 'fix', items: [['fix', '赤字修正', 'd']] },
+  { id: 'ins', items: [['insert', '挿入', 'i']] },
+  { id: 'sym', items: [['symbol', '校正指示', 's']] },
+  { id: 'mark', items: [['highlight', 'マーカー', 'm']] },
+  { id: 'note', items: [['note', '付箋', 'n']] },
+];
+// 実際のツール → グループ
+const GROUP_OF = {
+  select: 'sel', pan: 'sel', freetext: 'text', callout: 'text', line: 'line', rect: 'line', ellipse: 'line', arrow: 'line', ink: 'line',
+  del: 'fix', replace: 'fix', strike: 'fix', insert: 'ins',
+  symbol: 'sym', highlight: 'mark', underline: 'mark', note: 'note', caret: 'note',
+};
+// 追加のショートカット（左パネルの切り替え先へ直接）
+const EXTRA_KEYS = { c: 'callout', d: 'del', k: 'replace', x: 'strike' };
+const TOOL_NAME = {
+  select: '選択', pan: '手のひら', freetext: 'テキスト', callout: 'テキスト（引出し線）', line: '線', rect: '矩形', ellipse: '楕円', arrow: '矢印', ink: '手書き',
+  del: '赤字修正', replace: '赤字修正', strike: '赤字修正', insert: '挿入',
+  symbol: '校正指示', highlight: 'マーカー', underline: '下線', note: '付箋', caret: '挿入',
+};
+const TOOL_HINT = {
+  select: 'クリックで選択・ドラッグで移動、Enter/ダブルクリックで文字を編集。PDFの文字はドラッグで選択（Ctrl+C でコピー）',
+  pan: 'ドラッグで表示を移動',
+  freetext: 'クリックで配置（ドラッグで幅を指定）',
+  callout: '指示する箇所から余白へドラッグして入力',
+  line: 'ドラッグで描画', rect: 'ドラッグで描画', ellipse: 'ドラッグで描画', arrow: '始点から先端へドラッグ', ink: 'ドラッグで手書き',
+  symbol: '校正指示を選んでクリックで配置、ドラッグで引出し線付き',
+  replace: '直す文字をなぞる → 取消線＋入力欄（空で確定すると取消線のみ）',
+  del: '消す文字をなぞる → 取消線＋「トル」または「トルツメ」',
+  strike: '消す文字をなぞる → 取消線のみ。文字のない所は Alt＋ドラッグで範囲',
+  insert: 'クリック：∧＋行の上に文字　ドラッグ：∧＋引出し線の先に文字',
+};
+const INS_HINT = {
+  std: 'クリック：行の下に∧、その上に文字　ドラッグ：引出し線の先に文字',
+  top: 'クリック：行の上に∨、その上に文字　ドラッグ：引出し線の先に文字',
+  leader: 'クリック：∧＋引出し線の先に文字（ドラッグで文字の位置を指定）',
+  highlight: 'PDFの文字をドラッグで選択して塗る。文字のない所は Alt＋ドラッグで範囲',
+  note: 'クリックで付箋',
+};
+// アイコン（20×20 の線画）
+const ICONS = {
+  select: '<path d="M5 3l11 7-5 1.3L8.2 16z"/>',
+  pan: '<path d="M7 11V5.5a1.3 1.3 0 012.6 0V10M9.6 9.5V4.3a1.3 1.3 0 012.6 0V10M12.2 9.6V5.3a1.3 1.3 0 012.6 0v6.2c0 3.3-2 5.5-5 5.5-2.2 0-3.5-1-4.7-3l-1.8-3a1.2 1.2 0 012-1.3L7 11.4"/>',
+  text: '<path d="M4 5V3.5h12V5M10 3.5v13M7.5 16.5h5"/>',
+  line: '<path d="M4 16L16 4"/>',
+  rect: '<rect x="3.5" y="5" width="13" height="10" rx="1"/>',
+  ellipse: '<ellipse cx="10" cy="10" rx="7" ry="5.5"/>',
+  arrow: '<path d="M4 16L16 4M9 4h7v7"/>',
+  ink: '<path d="M3 14c2-5 4-7 5-5s-1 6 1 6 3-7 5-7 1 5 3 4"/>',
+  symbol: '<circle cx="4.5" cy="15.5" r="1.3" style="fill:currentColor;stroke:none"/><path d="M5.5 14.5L10 10"/><rect x="9" y="3" width="9" height="7" rx="1.2"/><path d="M11.5 6.5h4"/>',
+  fix: '<text x="10" y="15" font-size="13" text-anchor="middle" font-family="Yu Gothic UI,Meiryo,sans-serif" style="fill:currentColor;stroke:none">字</text><path d="M2 10.5h16" stroke-width="1.8"/>',
+  insert: '<path d="M5 17.5l5-6.5 5 6.5"/><rect x="6" y="2.5" width="8" height="5" rx="1"/>',
+  highlight: '<path d="M12.5 3.5l4 4-6.5 6.5H6v-4z"/><path d="M3 17h14" stroke-width="2.6" opacity=".55"/>',
+  strike: '<path d="M14 5.5c-.8-1.3-2.2-2-4-2-2.3 0-4 1.2-4 3 0 3.8 8 2.3 8 6.3 0 1.9-1.8 3.2-4.2 3.2-2 0-3.5-.8-4.3-2.3M3 10h14"/>',
+  note: '<path d="M4 4h12v9l-3.5 3.5H4z"/><path d="M16 13h-3.5v3.5M7 8h6M7 11h4"/>',
+  open: '<path d="M3 6V4.5h5l1.5 2H17V16H3zM3 8.5h14"/>',
+  export: '<path d="M11 3H5v14h10V7zM11 3v4h4M10 9v6M7.5 12.5L10 15l2.5-2.5"/>',
+  undo: '<path d="M7 5L3.5 8.5 7 12M3.5 8.5H12a4.5 4.5 0 010 9H9"/>',
+  redo: '<path d="M13 5l3.5 3.5L13 12M16.5 8.5H8a4.5 4.5 0 000 9h3"/>',
+};
+const icon = (k) => `<svg viewBox="0 0 20 20">${ICONS[k] || ''}</svg>`;
+// なぞって指示のツールは引出し指示のスタイルを使う
+const TRACE_TOOLS = ['replace', 'del', 'insert'];
+// 校正記号パレット（汎用）
+const SYMBOL_GROUPS = [
+  ['削除', ['トル', 'トルツメ', 'トルアキ']],
+  ['空き・体裁', ['全角アキ', '半角アキ', 'ベタ', 'ツメ', '改行', '追込', '１字下げ', '１字ツメ']],
+  ['文字種', ['大文字', '小文字', '全角', '半角', '上ツキ', '下ツキ']],
+  ['書体', ['ゴシック', '明朝', '太字', 'イタリック']],
+];
+const loadMySymbols = () => { try { return JSON.parse(localStorage.getItem('proof.mySymbols') || '[]'); } catch { return []; } };
+function loadUi() {
+  let u = {};
+  try { u = JSON.parse(localStorage.getItem('proof.ui') || '{}'); } catch { /* 既定値 */ }
+  return {
+    textForm: u.textForm || 'callout', delText: u.delText === 'トルツメ' ? 'トルツメ' : 'トル',
+    groupSel: { sel: 'select', text: 'text', line: 'line', fix: 'del', sym: 'symbol', mark: 'highlight', note: 'note', ...(u.groupSel || {}) },
+    propTab: u.propTab || 'color', symTab: u.symTab || SYMBOL_GROUPS[0][0], symLeader: !!u.symLeader,
+    insMode: ['std', 'top', 'leader'].includes(u.insMode) ? u.insMode : u.insLeader ? 'leader' : 'std',
+    fixMode: ['del', 'replace', 'strike'].includes(u.fixMode) ? u.fixMode : 'del',
+    toolOrder: Array.isArray(u.toolOrder) ? u.toolOrder : [],
+  };
+}
+const saveUi = () => localStorage.setItem('proof.ui', JSON.stringify({ textForm: S.textForm, delText: S.delText, groupSel: S.groupSel, propTab: S.propTab, symTab: S.symTab, symLeader: S.symLeader, insMode: S.insMode, fixMode: S.fixMode, toolOrder: S.toolOrder }));
+const saveMySymbols = () => localStorage.setItem('proof.mySymbols', JSON.stringify(S.mySymbols));
+// ---- 線・塗りの既定値（ツールごと。変更すると localStorage に保存され、次回以降も使われる）
+const RED = '#e60012';
+const STYLE_DEFAULTS = {
+  callout: { color: RED, width: 1, dash: 'solid', fill: '#ffffff', opacity: 1, font: 'gothic', fontSize: 10 },
+  freetext: { color: RED, width: 1, dash: 'solid', fill: '#ffffff', opacity: 1, font: 'gothic', fontSize: 10 },
+  symbol: { color: RED, width: 1, dash: 'solid', fill: '#ffffff', opacity: 1, font: 'gothic', fontSize: 11 },
+  note: { color: '#f6c600', opacity: 1 },
+  caret: { color: RED, width: 1.5, opacity: 1 },
+  strike: { color: RED, width: 1.2, opacity: 1 },
+  underline: { color: RED, width: 1.2, opacity: 1 },
+  highlight: { color: '#ffe600', width: 0, opacity: 1 },
+  rect: { color: RED, width: 1.5, dash: 'solid', fill: null, opacity: 1 },
+  ellipse: { color: RED, width: 1.5, dash: 'solid', fill: null, opacity: 1 },
+  arrow: { color: RED, width: 1.5, dash: 'solid', opacity: 1 },
+  line: { color: RED, width: 1.5, dash: 'solid', opacity: 1 },
+  ink: { color: RED, width: 1.5, dash: 'solid', opacity: 1 },
+};
+// 種類ごとに設定できる項目
+const CAN = {
+  width: (t) => !['note', 'highlight'].includes(t),
+  dash: (t) => ['rect', 'ellipse', 'line', 'arrow', 'ink', 'freetext', 'callout', 'symbol'].includes(t),
+  fill: (t) => ['rect', 'ellipse', 'freetext', 'callout', 'symbol'].includes(t),
+  // 線（枠）のあり・なし。引出し指示は引出し線と枠が同じ線なので対象外
+  stroke: (t) => ['rect', 'ellipse', 'freetext', 'symbol'].includes(t),
+  fontSize: (t) => ['freetext', 'callout', 'symbol'].includes(t),
+  font: (t) => ['freetext', 'callout', 'symbol'].includes(t),
+};
+function loadStyles() {
+  let saved = {};
+  try { saved = JSON.parse(localStorage.getItem('proof.styles') || '{}'); } catch { /* 壊れていたら既定値 */ }
+  const out = {};
+  for (const t in STYLE_DEFAULTS) out[t] = { ...STYLE_DEFAULTS[t], ...(saved[t] || {}) };
+  return out;
+}
+const saveStyles = () => localStorage.setItem('proof.styles', JSON.stringify(S.styles));
+
+const SCREEN_FONT = '"Yu Gothic", "YuGothic", "Meiryo", sans-serif';
+const SCREEN_FONTS = { gothic: SCREEN_FONT, mincho: '"Yu Mincho", "YuMincho", "MS Mincho", "Hiragino Mincho ProN", serif' };
+const screenFont = (a) => SCREEN_FONTS[a.font] || SCREEN_FONT;
+// 色パレット（2行×8：15色＋末尾の「＋」で自由な色）
+const PALETTE = ['#e60012', '#f39800', '#ffe600', '#8fc31f', '#009944', '#00a0e9', '#0068b7', '#1d2088',
+  '#920783', '#e85298', '#000000', '#595959', '#a0a0a0', '#ffffff', '#a0522d'];
+const loadRecent = () => { try { return JSON.parse(localStorage.getItem('proof.recentColors') || '[]'); } catch { return []; } };
+function pushRecent(c) {
+  c = c.toLowerCase();
+  if (PALETTE.includes(c)) return;
+  S.recentColors = [c, ...S.recentColors.filter((x) => x !== c)].slice(0, 8);
+  localStorage.setItem('proof.recentColors', JSON.stringify(S.recentColors));
+}
+const SVGNS = 'http://www.w3.org/2000/svg';
+
+const S = {
+  fileName: '', baseBytes: null, pdf: null, pages: [], annots: [], layers: [], activeLayer: null,
+  tool: 'select', selected: null, zoom: 1, undo: [], redo: [], drag: null, editor: null, dirty: false,
+  fields: new Map(), // 編集したフォームフィールドの値（フィールド名 → { kind, value }）
+  styles: loadStyles(), lastDrawTool: 'callout', space: false,
+  symbolText: 'トル', mySymbols: loadMySymbols(),
+  textSel: null, // PDFの文字の選択 { page, i0, i1 }
+  ...loadUi(),
+  recentColors: loadRecent(),
+};
+const $ = (s) => document.querySelector(s);
+const uid = () => 'proof-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+const byId = (id) => S.annots.find((a) => a.id === id);
+const layerOf = (a) => S.layers.find((l) => l.id === a.layer);
+const author = () => (localStorage.getItem('proof.author') || '').trim();
+
+function status(msg, ms = 2500) {
+  const el = $('#status'); el.textContent = msg; el.classList.add('show');
+  clearTimeout(status.t); status.t = setTimeout(() => el.classList.remove('show'), ms);
+}
+
+// ---------------------------------------------------------------- 履歴
+function pushUndo() {
+  S.undo.push(JSON.stringify({ a: S.annots, l: S.layers }));
+  if (S.undo.length > 200) S.undo.shift();
+  S.redo = []; S.dirty = true;
+}
+function restore(from, to) {
+  if (!from.length) return;
+  to.push(JSON.stringify({ a: S.annots, l: S.layers }));
+  const st = JSON.parse(from.pop());
+  S.annots = st.a; S.layers = st.l;
+  if (!S.layers.some((l) => l.id === S.activeLayer)) S.activeLayer = S.layers[0]?.id;
+  if (S.selected && !byId(S.selected)) S.selected = null;
+  S.dirty = true; refreshAll();
+}
+
+// ---------------------------------------------------------------- 座標変換
+const toScreen = (p, pt) => p.viewport.convertToViewportPoint(pt[0], pt[1]);
+const toPdf = (p, pt) => p.viewport.convertToPdfPoint(pt[0], pt[1]);
+function scrRect(p, r) {
+  const a = toScreen(p, [r[0], r[1]]), b = toScreen(p, [r[2], r[3]]);
+  return { x: Math.min(a[0], b[0]), y: Math.min(a[1], b[1]), w: Math.abs(a[0] - b[0]), h: Math.abs(a[1] - b[1]) };
+}
+function pdfRect(p, s0, s1) {
+  const a = toPdf(p, s0), b = toPdf(p, s1);
+  return [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1])];
+}
+function localPt(e, p) { const r = p.svg.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; }
+
+// ---------------------------------------------------------------- 開く
+async function openBytes(bytes, name) {
+  if (S.dirty && S.annots.length && !confirm('未書き出しの注釈があります。破棄して開きますか？')) return;
+  status('読み込み中…', 60000);
+  await workerReady;
+  let res;
+  try { res = await importPdf(bytes, { readText: (pages) => readFillSignText(bytes, pages) }); } catch (err) {
+    console.error(err);
+    status(/encrypt/i.test(err.message) ? '暗号化（パスワード保護）されたPDFは扱えません' : 'PDFを読み込めませんでした: ' + err.message, 6000);
+    return;
+  }
+  S.fileName = name.replace(/\.pdf$/i, '');
+  S.baseBytes = res.baseBytes;
+  S.annots = res.annots;
+  S.layers = res.layers.length ? res.layers : [];
+  // 基本は1レイヤー（必要ならレイヤー一覧の＋で追加）
+  if (!S.layers.length) S.layers.push({ id: 'Lp1', name: DEFAULT_LAYER, color: DEFAULT_COLOR, visible: true });
+  S.activeLayer = S.layers[0].id;
+  S.undo = []; S.redo = []; S.selected = null; S.dirty = false; S.fields = new Map();
+  await S.pdf?.destroy();
+  S.pdf = await pdfjsLib.getDocument(docParams(S.baseBytes)).promise;
+  $('#dropHint').hidden = true;
+  $('#btnExport').disabled = false;
+  document.title = `${S.fileName} - PDF校正ツール`;
+  $('#docInfo').textContent = `${name}・${S.pdf.numPages}ページ`;
+  await buildPages();
+  refreshAll();
+  const nfs = res.fillSign?.boxes.length || 0;
+  const msg = [];
+  if (res.annots.length - nfs) msg.push(`既存の注釈 ${res.annots.length - nfs}件`);
+  if (nfs) msg.push(`「入力と署名」の文字 ${nfs}件`);
+  status(`${S.pdf.numPages}ページ読み込みました` + (msg.length ? `（${msg.join('・')}を編集できる注釈として取り込み）` : '') +
+    (res.fillSign?.skippedPages ? `　※チェックマーク・署名などを含む「入力と署名」は ${res.fillSign.skippedPages}ページ分そのまま残しています` : ''), 6000);
+}
+
+// 「入力と署名」の文字を pdf.js で読み取る（日本語フォントの解読を pdf.js に任せる）
+// ページ内容の /ADBE_FillSign マーク内にある文字を、位置付きで返す
+async function readFillSignText(bytes, pages) {
+  const doc = await pdfjsLib.getDocument(docParams(bytes)).promise;
+  const out = [];
+  try {
+    for (const pi of pages) {
+      const page = await doc.getPage(pi + 1);
+      const tc = await page.getTextContent({ includeMarkedContent: true });
+      let depth = 0;
+      for (const it of tc.items) {
+        if (it.type === 'beginMarkedContent' || it.type === 'beginMarkedContentProps') { if (depth || it.tag === 'ADBE_FillSign') depth++; continue; }
+        if (it.type === 'endMarkedContent') { if (depth) depth--; continue; }
+        if (depth && typeof it.str === 'string' && it.str) out.push({ page: pi, str: it.str, x: it.transform[4], y: it.transform[5] });
+      }
+    }
+  } finally { await doc.destroy(); }
+  return out;
+}
+
+let observer;
+async function buildPages() {
+  const host = $('#pages');
+  host.innerHTML = '';
+  observer?.disconnect();
+  observer = new IntersectionObserver((ents) => ents.forEach((e) => e.isIntersecting && renderCanvas(+e.target.dataset.i)), { root: $('#viewer'), rootMargin: '600px' });
+  S.pages = [];
+  for (let i = 0; i < S.pdf.numPages; i++) {
+    const page = await S.pdf.getPage(i + 1);
+    const viewport = page.getViewport({ scale: S.zoom * 96 / 72 });
+    const el = document.createElement('div');
+    el.className = 'page'; el.dataset.i = i;
+    el.style.width = viewport.width + 'px'; el.style.height = viewport.height + 'px';
+    el.innerHTML = `<span class="pageno">${i + 1}</span>`;
+    const canvas = document.createElement('canvas');
+    const svg = document.createElementNS(SVGNS, 'svg');
+    svg.classList.add('overlay');
+    el.append(canvas, svg);
+    host.append(el);
+    const p = { i, page, viewport, el, canvas, svg, rendered: false };
+    S.pages.push(p);
+    svg.addEventListener('pointerdown', (e) => onDown(e, p));
+    svg.addEventListener('dblclick', (e) => onDbl(e, p));
+    svg.addEventListener('pointermove', (e) => onHover(e, p));
+    svg.addEventListener('pointerleave', () => { setHover(null); showGap(p, null); });
+    observer.observe(el);
+    p.chars = null;
+    page.getTextContent().then((tc) => { p.chars = buildChars(tc); }).catch(() => { p.chars = []; });
+  }
+  await Promise.all(S.pages.map(buildFields));
+}
+
+// ---------------------------------------------------------------- フォームフィールド（Acrobatで入力した文字など）
+// キャンバスにはフィールドを描かず（ENABLE_FORMS）、HTMLの入力欄として重ねて編集可能にする
+async function buildFields(p) {
+  let anns = [];
+  try { anns = await p.page.getAnnotations(); } catch { return; }
+  const list = anns.filter((f) => f.subtype === 'Widget' && f.fieldName && !(f.annotationFlags & 2) &&
+    (f.fieldType === 'Tx' || f.fieldType === 'Ch' || (f.fieldType === 'Btn' && (f.checkBox || f.radioButton))));
+  p.fieldEls = [];
+  if (!list.length) return;
+  const layer = document.createElement('div');
+  layer.className = 'formlayer';
+  p.el.append(layer);
+  for (const f of list) {
+    const name = f.fieldName;
+    const saved = S.fields.get(name)?.value;
+    let el, kind;
+    if (f.fieldType === 'Tx') {
+      kind = 'text';
+      el = document.createElement(f.multiLine ? 'textarea' : 'input');
+      if (!f.multiLine) el.type = 'text';
+      el.value = saved ?? (Array.isArray(f.fieldValue) ? f.fieldValue.join('') : f.fieldValue ?? '');
+      if (f.maxLen) el.maxLength = f.maxLen;
+      el.style.textAlign = ['left', 'center', 'right'][f.textAlignment || 0];
+    } else if (f.fieldType === 'Ch') {
+      kind = 'choice';
+      el = document.createElement('select');
+      el.multiple = !!f.multiSelect;
+      for (const o of f.options || []) el.append(new Option(o.displayValue ?? o.exportValue, o.exportValue));
+      const v = saved ?? f.fieldValue;
+      const vals = Array.isArray(v) ? v : [v];
+      [...el.options].forEach((o) => { o.selected = vals.includes(o.value); });
+    } else {
+      kind = f.checkBox ? 'checkbox' : 'radio';
+      el = document.createElement('input');
+      el.type = kind;
+      el.name = 'fld-' + name;
+      const on = f.checkBox ? f.exportValue : f.buttonValue;
+      el.dataset.on = on;
+      const v = saved !== undefined ? saved : f.fieldValue;
+      el.checked = v != null && v !== 'Off' && v === on;
+    }
+    el.dataset.field = name;
+    el.title = name;
+    if (f.readOnly) el.disabled = true;
+    el.addEventListener(kind === 'text' ? 'input' : 'change', () => onFieldEdit(kind, name, el));
+    el.addEventListener('pointerdown', (e) => e.stopPropagation());
+    layer.append(el);
+    p.fieldEls.push({ f, el, kind });
+  }
+  layoutFields(p);
+}
+
+function fieldValueOf(kind, el) {
+  if (kind === 'text') return el.value;
+  if (kind === 'choice') return el.multiple ? [...el.selectedOptions].map((o) => o.value) : el.value;
+  if (kind === 'checkbox') return el.checked ? el.dataset.on : 'Off';
+  return el.checked ? el.dataset.on : null; // radio: 選んだボタンの値
+}
+
+function onFieldEdit(kind, name, src) {
+  const value = fieldValueOf(kind, src);
+  if (kind === 'radio' && value === null) return;
+  S.fields.set(name, { kind, value });
+  S.dirty = true;
+  // 同じ名前のフィールド（別ページ・別ウィジェット）にも反映
+  for (const p of S.pages) for (const { el } of p.fieldEls || []) {
+    if (el === src || el.dataset.field !== name) continue;
+    if (kind === 'text') el.value = value;
+    else if (kind === 'checkbox' || kind === 'radio') el.checked = value === el.dataset.on;
+    else [...el.options].forEach((o) => { o.selected = [].concat(value).includes(o.value); });
+  }
+}
+
+function layoutFields(p) {
+  const sc = p.viewport.scale;
+  for (const { f, el, kind } of p.fieldEls || []) {
+    const r = scrRect(p, f.rect);
+    Object.assign(el.style, { left: r.x + 'px', top: r.y + 'px', width: r.w + 'px', height: r.h + 'px' });
+    if (kind === 'text' || kind === 'choice') {
+      const fs = f.defaultAppearanceData?.fontSize;
+      el.style.fontSize = (fs ? fs * sc : Math.max(8, Math.min(r.h * 0.7, 12 * sc))) + 'px';
+      const c = f.defaultAppearanceData?.fontColor;
+      if (c) el.style.color = `rgb(${c[0]},${c[1]},${c[2]})`;
+    }
+  }
+}
+
+// ---------------------------------------------------------------- PDFの文字の選択
+// pdf.js のテキスト情報から、1文字ずつの枠（PDF座標）を作る。文字幅は項目の幅を文字数で等分した近似
+function buildChars(tc) {
+  const out = [];
+  for (const it of tc.items) {
+    const chs = [...(it.str || '')];
+    if (!chs.length) { if (it.hasEOL && out.length) out[out.length - 1].eol = true; continue; }
+    const [a, b, c, d, e, f] = it.transform;
+    const fs = Math.hypot(c, d) || Math.hypot(a, b) || 10;
+    const len = Math.hypot(a, b) || 1;
+    const u = [a / len, b / len], v = [-u[1], u[0]]; // 文字の進む向き・上向き
+    const w = it.width || fs * chs.length * 0.5;
+    const h = it.height || fs;
+    chs.forEach((ch, k) => {
+      const s0 = (w * k) / chs.length, s1 = (w * (k + 1)) / chs.length;
+      const pts = [[s0, -0.22 * h], [s1, -0.22 * h], [s1, 0.88 * h], [s0, 0.88 * h]].map(([x, y]) => [e + u[0] * x + v[0] * y, f + u[1] * x + v[1] * y]);
+      const xs = pts.map((q) => q[0]), ys = pts.map((q) => q[1]);
+      // v：縦書き（文字の進む向きが縦）
+      out.push({ ch, x1: Math.min(...xs), y1: Math.min(...ys), x2: Math.max(...xs), y2: Math.max(...ys), eol: false, v: Math.abs(u[1]) > Math.abs(u[0]) });
+    });
+    if (it.hasEOL) out[out.length - 1].eol = true;
+  }
+  return out;
+}
+// 挿入・校正指示の位置合わせ：点の近く（画面16px以内）の文字の境目（文字の左右の近い方の端）。
+// 返り値は PDF座標 { x：境目, y1：行の下端, y2：行の上端 }。文字がない・縦書きなら null（クリック位置のまま）
+function gapAt(p, pt) {
+  const ci = nearestChar(p, pt, 16);
+  if (ci < 0) return null;
+  const c = p.chars[ci];
+  if (c.v) return null;
+  const [x] = toPdf(p, pt);
+  return { x: x < (c.x1 + c.x2) / 2 ? c.x1 : c.x2, y1: c.y1, y2: c.y2 };
+}
+// 挿入・校正指示ツールで、文字の上にマウスがあるとき、置かれる位置（文字の境目）を赤い縦線で示す
+function showGap(p, gap) {
+  let ln = p.svg.querySelector('line.gaphint');
+  p.svg.classList.toggle('ongap', !!gap);
+  if (!gap) { ln?.remove(); return; }
+  if (!ln) ln = el('line', { class: 'gaphint' }, p.svg);
+  const [x, y1] = toScreen(p, [gap.x, gap.y1]), [, y2] = toScreen(p, [gap.x, gap.y2]);
+  Object.entries({ x1: x, x2: x, y1, y2 }).forEach(([k, v]) => ln.setAttribute(k, v));
+}
+// 画面上の点に最も近い文字（縦のずれを重く見る）。tol（画面px）より遠ければ -1
+function nearestChar(p, pt, tol = Infinity) {
+  if (!p.chars?.length) return -1;
+  const [x, y] = toPdf(p, pt), sc = p.viewport.scale;
+  let best = -1, bd = Infinity;
+  p.chars.forEach((c, i) => {
+    const dx = x < c.x1 ? c.x1 - x : x > c.x2 ? x - c.x2 : 0;
+    const dy = y < c.y1 ? c.y1 - y : y > c.y2 ? y - c.y2 : 0;
+    const dd = Math.hypot(dx, dy * 3);
+    if (dd < bd) { bd = dd; best = i; }
+  });
+  return bd * sc <= tol ? best : -1;
+}
+// 選択範囲を行ごとの枠（PDF座標 [x1,y1,x2,y2]）にまとめる
+function selLines(p, sel) {
+  const i0 = Math.min(sel.i0, sel.i1), i1 = Math.max(sel.i0, sel.i1);
+  const lines = [];
+  let cur = null, prev = null;
+  for (let i = i0; i <= i1; i++) {
+    const c = p.chars[i];
+    const h = c.y2 - c.y1, cy = (c.y1 + c.y2) / 2;
+    const newLine = !cur || Math.abs(cy - (prev.y1 + prev.y2) / 2) > h * 0.5 || c.x1 < prev.x1 - h * 0.3;
+    if (newLine) { cur = { r: [c.x1, c.y1, c.x2, c.y2], text: '' }; lines.push(cur); }
+    else cur.r = [Math.min(cur.r[0], c.x1), Math.min(cur.r[1], c.y1), Math.max(cur.r[2], c.x2), Math.max(cur.r[3], c.y2)];
+    cur.text += c.ch;
+    prev = c;
+  }
+  // 空白だけの行は除く
+  return lines.filter((l) => l.text.trim());
+}
+const selText = (p, sel) => selLines(p, sel).map((l) => l.text).join('\n');
+function copySelection() {
+  const sel = S.textSel;
+  if (!sel) return false;
+  const t = selText(S.pages[sel.page], sel);
+  navigator.clipboard?.writeText(t).then(() => status('コピーしました'), () => status('コピーできませんでした'));
+  return true;
+}
+const unionRect = (rs) => [Math.min(...rs.map((r) => r[0])), Math.min(...rs.map((r) => r[1])), Math.max(...rs.map((r) => r[2])), Math.max(...rs.map((r) => r[3]))];
+
+// 選択した文字にマーカー・取消線を付ける。trace があれば引出し指示も付ける
+function markSelection(type, p, sel, trace) {
+  const lines = selLines(p, sel);
+  if (!lines.length) return null;
+  const quads = lines.map((l) => l.r);
+  const a = newAnnot(type, p, { rect: unionRect(quads), ...(quads.length > 1 ? { quads } : {}) });
+  if (type === 'strike' && trace && trace !== 'none') {
+    const r = scrRect(p, quads[0]);
+    const c = addTraceCallout(p, a, [r.x + r.w / 2, r.y], trace === 'del' ? S.delText : '');
+    select(c.id, false);
+    refreshAll();
+    if (trace === 'replace') openEditor(c, true);
+    return a;
+  }
+  select(a.id, false);
+  refreshAll();
+  return a;
+}
+
+async function renderCanvas(i) {
+  const p = S.pages[i];
+  if (!p || p.rendered) return;
+  p.rendered = true;
+  p.task?.cancel();
+  // 高倍率でもキャンバスが巨大になりすぎないよう解像度を抑える
+  let dpr = window.devicePixelRatio || 1;
+  const MAXPX = 24e6;
+  if (p.viewport.width * p.viewport.height * dpr * dpr > MAXPX) dpr = Math.sqrt(MAXPX / (p.viewport.width * p.viewport.height));
+  const c = document.createElement('canvas');
+  c.width = Math.floor(p.viewport.width * dpr);
+  c.height = Math.floor(p.viewport.height * dpr);
+  const task = p.page.render({ canvasContext: c.getContext('2d'), viewport: p.viewport, transform: dpr !== 1 ? [dpr, 0, 0, dpr, 0, 0] : null, annotationMode: pdfjsLib.AnnotationMode.ENABLE_FORMS });
+  p.task = task;
+  try { await task.promise; } catch { return; } // 拡大縮小で中断された
+  if (p.task !== task) return;
+  p.canvas.replaceWith(c); // 描き終わってから差し替え（拡大中は古い画像を引き伸ばして表示）
+  p.canvas = c;
+}
+
+// ---------------------------------------------------------------- 拡大縮小（PDF表示部分のみ）
+const ZOOM_MIN = 0.25, ZOOM_MAX = 5;
+function setZoom(z, ev) {
+  z = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, Math.round(z * 100) / 100));
+  if (z === S.zoom) return;
+  commitEditor();
+  S.zoom = z;
+  updateZoomUI();
+  if (!S.pdf) return;
+  const v = $('#viewer'), vr = v.getBoundingClientRect();
+  const cx = ev ? ev.clientX : vr.left + v.clientWidth / 2, cy = ev ? ev.clientY : vr.top + v.clientHeight / 2;
+  // マウス位置（またはビュー中央）にあるページ上の点が、拡大後も同じ位置に来るようにする
+  let anchor = null;
+  for (const p of S.pages) {
+    const r = p.el.getBoundingClientRect();
+    if (cy >= r.top - 8 && cy <= r.bottom + 8) { anchor = { p, fx: (cx - r.left) / r.width, fy: (cy - r.top) / r.height }; break; }
+  }
+  for (const p of S.pages) {
+    p.viewport = p.page.getViewport({ scale: z * 96 / 72 });
+    p.el.style.width = p.viewport.width + 'px';
+    p.el.style.height = p.viewport.height + 'px';
+    p.rendered = false;
+    layoutFields(p);
+  }
+  drawAll();
+  if (anchor) {
+    const r = anchor.p.el.getBoundingClientRect();
+    v.scrollLeft += r.left + anchor.fx * r.width - cx;
+    v.scrollTop += r.top + anchor.fy * r.height - cy;
+  }
+  clearTimeout(setZoom.t);
+  setZoom.t = setTimeout(renderVisible, 150);
+}
+function renderVisible() {
+  const vr = $('#viewer').getBoundingClientRect();
+  for (const p of S.pages) {
+    const r = p.el.getBoundingClientRect();
+    if (r.bottom > vr.top - 600 && r.top < vr.bottom + 600) renderCanvas(p.i);
+  }
+}
+function updateZoomUI() {
+  const sel = $('#zoomSelect');
+  const v = String(S.zoom);
+  let opt = [...sel.options].find((o) => o.value === v);
+  if (!opt) {
+    opt = sel.querySelector('option[data-custom]') || sel.appendChild(Object.assign(document.createElement('option'), { hidden: true }));
+    opt.dataset.custom = '1'; opt.value = v;
+  }
+  opt.textContent = Math.round(S.zoom * 100) + '%';
+  sel.value = v;
+}
+
+// ---------------------------------------------------------------- 描画（SVGオーバーレイ）
+function el(tag, attrs = {}, parent) {
+  const e = document.createElementNS(SVGNS, tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  parent?.append(e);
+  return e;
+}
+
+function drawPage(p) {
+  const svg = p.svg;
+  svg.textContent = '';
+  svg.classList.toggle('drawing', S.tool !== 'select');
+  svg.classList.toggle('marking', ['highlight', 'strike', 'replace', 'del'].includes(S.tool));
+  p.el.classList.toggle('drawing', S.tool !== 'select');
+  const sc = p.viewport.scale;
+  for (const a of S.annots) {
+    if (a.page !== p.i || !layerOf(a)?.visible) continue;
+    const g = el('g', { class: 'annot', 'data-id': a.id, opacity: a.opacity ?? 1 }, svg);
+    const sw = Math.max(1, (a.width ?? 1) * sc);
+    const da = dashArray(a);
+    const stroke = { stroke: a.color, 'stroke-width': sw, fill: 'none', 'stroke-linecap': a.dash === 'dotted' ? 'butt' : 'round', 'stroke-linejoin': 'round', ...(da ? { 'stroke-dasharray': da.map((v) => v * sc).join(' ') } : {}) };
+    const fc = fillOf(a);
+    const hit = (d) => el('path', { d, stroke: 'transparent', 'stroke-width': Math.max(10, sw + 8), fill: 'none' }, g);
+    const path = (pts) => pts.map((q, k) => (k ? 'L' : 'M') + q[0].toFixed(1) + ' ' + q[1].toFixed(1)).join(' ');
+    switch (a.type) {
+      case 'rect': case 'ellipse': case 'highlight': case 'strike': case 'underline': {
+        const r = scrRect(p, a.rect);
+        const sk = strokeW(a) > 0 ? stroke : { ...stroke, stroke: 'none' };
+        if (a.type === 'rect') el('rect', { x: r.x, y: r.y, width: r.w, height: r.h, ...sk, fill: fc || 'rgba(0,0,0,0)', 'pointer-events': 'all' }, g);
+        else if (a.type === 'ellipse') el('ellipse', { cx: r.x + r.w / 2, cy: r.y + r.h / 2, rx: r.w / 2, ry: r.h / 2, ...sk, fill: fc || 'rgba(0,0,0,0)', 'pointer-events': 'all' }, g);
+        else {
+          // 文字の選択から作ったものは行ごとの枠（quads）を持つ
+          for (const q of a.quads || [a.rect]) {
+            const rq = scrRect(p, q);
+            if (a.type === 'highlight') el('rect', { x: rq.x, y: rq.y, width: rq.w, height: rq.h, fill: a.color, class: 'hl', 'fill-opacity': 0.4 }, g);
+            else {
+              el('rect', { x: rq.x, y: rq.y, width: rq.w, height: rq.h, fill: 'transparent' }, g);
+              el('path', { d: path(strikeLine({ ...a, rect: q }).map((pt) => toScreen(p, pt))), ...stroke }, g);
+            }
+          }
+        }
+        break;
+      }
+      case 'line': case 'arrow': {
+        const pts = a.points.map((q) => toScreen(p, q));
+        el('path', { d: path(pts), ...stroke }, g);
+        if (a.type === 'arrow') el('path', { d: path(arrowHead(a.points[0], a.points[1], a.width ?? 1).map((q) => toScreen(p, q))), ...stroke, 'stroke-dasharray': 'none', 'stroke-linecap': 'round' }, g);
+        hit(path(pts));
+        break;
+      }
+      case 'ink':
+        for (const s of a.strokes) {
+          const d = path(s.map((q) => toScreen(p, q)));
+          el('path', { d, ...stroke }, g); hit(d);
+        }
+        break;
+      case 'caret': {
+        const [x, y] = a.pt, s = 5, k = a.down ? -1 : 1; // down：行の上に付ける∨（挿入の「上」）
+        const d = path([[x - s, y - k * s * 1.4], [x, y], [x + s, y - k * s * 1.4]].map((q) => toScreen(p, q)));
+        el('path', { d, ...stroke }, g); hit(d);
+        const [tx, ty] = toScreen(p, [x + s + 2, y - k * s * 1.4]);
+        // 挿入指示（文字枠と結び付いた∧）は文字を描かない：文字は枠の1か所だけ（Acrobat でも∧の文字はポップアップのみ）
+        if (a.text && !(a.link && byId(a.link))) el('text', { x: tx, y: ty, 'font-size': 9 * sc, fill: a.color, 'font-family': SCREEN_FONT, opacity: 0.75 }, g).textContent = a.text.split('\n')[0];
+        break;
+      }
+      case 'note': {
+        const r = scrRect(p, [a.pt[0], a.pt[1] - 18, a.pt[0] + 18, a.pt[1]]);
+        el('rect', { x: r.x + 1, y: r.y, width: r.w - 2, height: r.h * 0.78, rx: 2, fill: a.color, stroke: '#333', 'stroke-width': 0.6 }, g);
+        el('path', { d: `M${r.x + r.w * 0.22} ${r.y + r.h * 0.78} l${-r.w * 0.06} ${r.h * 0.22} l${r.w * 0.3} ${-r.h * 0.22}z`, fill: a.color }, g);
+        for (const k of [0.28, 0.5]) el('line', { x1: r.x + r.w * 0.22, x2: r.x + r.w * 0.78, y1: r.y + r.h * k, y2: r.y + r.h * k, stroke: '#fff', 'stroke-width': 1.2 }, g);
+        break;
+      }
+      case 'freetext': case 'symbol': case 'callout': {
+        if (a.type === 'callout') {
+          const j = calloutJoint(a.rect, a.anchor), lw = Math.max(a.width ?? 1, 0.75);
+          const d = path([toScreen(p, j), toScreen(p, a.anchor)]);
+          el('path', { d, ...stroke, 'stroke-width': Math.max(1, lw * sc) }, g); hit(d);
+          el('path', { d: path(arrowHead(j, a.anchor, lw).map((q) => toScreen(p, q))), ...stroke, 'stroke-width': Math.max(1, lw * sc) }, g);
+        }
+        const r = scrRect(p, a.rect), bw = strokeW(a) * sc;
+        el('rect', { x: r.x + bw / 2, y: r.y + bw / 2, width: Math.max(0, r.w - bw), height: Math.max(0, r.h - bw), fill: fc || 'rgba(0,0,0,0)', stroke: bw > 0 ? a.color : 'none', 'stroke-width': bw, ...(da && bw > 0 ? { 'stroke-dasharray': da.map((v) => v * sc).join(' ') } : {}), 'pointer-events': 'all' }, g);
+        if (S.editor?.id !== a.id) {
+          const t = el('text', { 'font-size': a.fontSize * sc, fill: a.color, 'font-family': screenFont(a), 'pointer-events': 'none' }, g);
+          for (const ln of layoutText(a)) {
+            el('tspan', { x: r.x + ln.x * sc, y: r.y + ln.yTop * sc }, t).textContent = ln.s;
+          }
+        }
+        break;
+      }
+    }
+    if (S.selected === a.id) drawSelection(p, a, svg);
+  }
+  const hv = S.hover?.page === p.i && S.hover.id !== S.selected ? svg.querySelector(`[data-id="${S.hover.id}"]`) : null;
+  if (hv) { const bb = hv.getBBox(); el('rect', { class: 'hoverbox', x: bb.x - 3, y: bb.y - 3, width: bb.width + 6, height: bb.height + 6 }, svg); }
+  svg.classList.toggle('hovering', S.hover?.page === p.i);
+  if (S.textSel?.page === p.i && p.chars?.length) {
+    for (const l of selLines(p, S.textSel)) { const r = scrRect(p, l.r); el('rect', { class: 'tsel', x: r.x, y: r.y, width: r.w, height: r.h }, svg); }
+  }
+}
+
+// 変形用の枠（画面座標）。矩形系は rect、手書きは全点の外接矩形
+function shapeBox(p, a) {
+  if (a.type === 'ink') {
+    const pts = a.strokes.flat().map((q) => toScreen(p, q));
+    const xs = pts.map((q) => q[0]), ys = pts.map((q) => q[1]);
+    const x = Math.min(...xs), y = Math.min(...ys);
+    return { x, y, w: Math.max(...xs) - x, h: Math.max(...ys) - y };
+  }
+  return a.rect ? scrRect(p, a.rect) : null;
+}
+const BOX_HANDLES = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'];
+function handlesFor(a) {
+  if (a.type === 'line' || a.type === 'arrow' || a.type === 'note' || a.type === 'caret' || a.type === 'symbol') return [];
+  if (TEXT_TYPES.includes(a.type)) return ['w', 'e']; // 高さは文章量で自動
+  return BOX_HANDLES;
+}
+
+function drawSelection(p, a, svg) {
+  const bb = svg.querySelector(`[data-id="${a.id}"]`)?.getBBox();
+  if (bb) el('rect', { class: 'selbox', x: bb.x - 3, y: bb.y - 3, width: bb.width + 6, height: bb.height + 6 }, svg);
+  const handle = (pt, name) => el('rect', { class: 'handle h-' + name, x: pt[0] - 4.5, y: pt[1] - 4.5, width: 9, height: 9, 'data-handle': name, 'data-id': a.id }, svg);
+  if (a.type === 'line' || a.type === 'arrow') a.points.forEach((q, k) => handle(toScreen(p, q), 'p' + k));
+  const b = shapeBox(p, a);
+  if (b) {
+    const pos = { nw: [0, 0], n: [0.5, 0], ne: [1, 0], e: [1, 0.5], se: [1, 1], s: [0.5, 1], sw: [0, 1], w: [0, 0.5] };
+    for (const h of handlesFor(a)) handle([b.x + b.w * pos[h][0], b.y + b.h * pos[h][1]], h);
+  }
+  if (a.type === 'callout') handle(toScreen(p, a.anchor), 'anchor');
+}
+
+// 枠ハンドルのドラッグ：元の形を新しい枠へ拡大縮小する（画面座標で計算）
+function resizeBox(d, pt) {
+  const { p, a, orig: o, box: ob } = d, h = d.mode;
+  let x1 = ob.x, y1 = ob.y, x2 = ob.x + ob.w, y2 = ob.y + ob.h;
+  const min = 6;
+  if (h.includes('w')) x1 = Math.min(pt[0], x2 - min);
+  if (h.includes('e')) x2 = Math.max(pt[0], x1 + min);
+  if (h.includes('n')) y1 = Math.min(pt[1], y2 - min);
+  if (h.includes('s')) y2 = Math.max(pt[1], y1 + min);
+  const map = (q) => [
+    x1 + (ob.w ? (q[0] - ob.x) / ob.w : 0.5) * (x2 - x1),
+    y1 + (ob.h ? (q[1] - ob.y) / ob.h : 0.5) * (y2 - y1),
+  ];
+  const mapR = (rr) => { const r = scrRect(p, rr); return pdfRect(p, map([r.x, r.y]), map([r.x + r.w, r.y + r.h])); };
+  if (o.rect) a.rect = mapR(o.rect);
+  if (o.quads) a.quads = o.quads.map(mapR);
+  if (o.strokes) a.strokes = o.strokes.map((st) => st.map((q) => toPdf(p, map(toScreen(p, q)))));
+  if (TEXT_TYPES.includes(a.type)) fitText(a);
+}
+
+function drawAll() { S.pages.forEach(drawPage); }
+
+// ---------------------------------------------------------------- ポインタ操作
+function newAnnot(type, p, extra, opts = {}) {
+  const ly = S.layers.find((l) => l.id === S.activeLayer) || S.layers[0];
+  if (!ly.visible) { ly.visible = true; renderList(); }
+  const now = Date.now();
+  const a = {
+    id: type === 'symbol' ? 'proof-sym-' + uid().slice(6) : uid(), type, page: p.i, layer: ly.id,
+    width: 1, dash: 'solid', fill: null, ...S.styles[type],
+    author: author(), text: '', created: now, modified: now, rot: p.viewport.rotation, ...extra,
+  };
+  if (TEXT_TYPES.includes(type) && a.align == null) a.align = type === 'symbol' ? 1 : 0;
+  if (!opts.noUndo) pushUndo(); // 複合操作の2つ目以降は同じ「元に戻す」1回分にまとめる
+  S.annots.push(a);
+  return a;
+}
+
+// クリック位置を中心に校正記号を置く
+// gap（文字の境目）があれば、記号のみはその行のすぐ上に、境目を中心にして置く
+function placeSymbol(p, pt, txt, gap = null) {
+    if (S.symLeader) { // 「クリックで：引出し線」：クリック位置を指す引出し線付きで、右上に置く
+    const sc = p.viewport.scale;
+    const c = newAnnot('callout', p, {
+      anchor: toPdf(p, pt), text: txt, autoW: true, align: 1, fontSize: S.styles.symbol.fontSize,
+      rect: pdfRect(p, [pt[0] + 20 * sc, pt[1] - 45 * sc], [pt[0] + 60 * sc, pt[1] - 25 * sc]),
+    });
+    fitText(c);
+    return c;
+  }
+  const a = newAnnot('symbol', p, { text: txt, rect: pdfRect(p, pt, [pt[0] + 40, pt[1] + 20]) });
+  fitText(a);
+  const r = scrRect(p, a.rect);
+  if (gap) {
+    const top = toScreen(p, [gap.x, gap.y2])[1] - 1 * p.viewport.scale;
+    shiftScreen(p, a, pt[0] - (r.x + r.w / 2), top - (r.y + r.h));
+  } else shiftScreen(p, a, pt[0] - (r.x + r.w / 2), pt[1] - (r.y + r.h / 2));
+  return a;
+}
+
+// なぞって指示：対象（取消線・∧）に結び付いた引出し指示を、アンカーの右上（はみ出すなら左・下）に作る
+function addTraceCallout(p, target, anchor, text) {
+  const sc = p.viewport.scale;
+  const w = (text ? 40 : 130) * sc, h = 20 * sc;
+  let x = anchor[0] + 20 * sc, y = anchor[1] - 25 * sc - h;
+  if (x + w > p.viewport.width - 2) x = Math.max(2, anchor[0] - 20 * sc - w);
+  if (y < 2) y = anchor[1] + 25 * sc;
+  const c = newAnnot('callout', p, {
+    anchor: toPdf(p, anchor), rect: pdfRect(p, [x, y], [x + w, y + h]), text, link: target.id,
+    ...(text ? { autoW: true, align: 1 } : {}),
+  }, { noUndo: true });
+  target.link = c.id;
+  fitText(c);
+  return c;
+}
+
+// 挿入指示（横置き）：∧の行の上に、線・塗りのない文字枠を中央そろえで置く
+function addInsertBeside(p, caret, text) {
+  const sc = p.viewport.scale, at = toScreen(p, caret.pt);
+  const fs = S.styles.freetext.fontSize || 10;
+  // ∧の位置の文字の上端（PDFの文字が読めなければ∧の先端）の少し上
+  // ∧の先端と同じ行の文字（縦方向は文字の高さの6割まで外れていてよい）のうち、横に一番近いもの
+  const [x, y] = caret.pt;
+  let best = null, bd = Infinity;
+  for (const c of p.chars || []) {
+    const hh = (c.y2 - c.y1) * 0.6;
+    if (y < c.y1 - hh || y > c.y2 + hh) continue;
+    const dx = x < c.x1 ? c.x1 - x : x > c.x2 ? x - c.x2 : 0;
+    if (dx < bd) { bd = dx; best = c; }
+  }
+  // 上の∨：∨の開いた側（上端）の上。標準の∧：∧の位置の文字の上端（読めなければ∧の先端）の上
+  const top = caret.down ? at[1] - 7 * sc : best && bd * sc < 40 ? Math.min(at[1], toScreen(p, [best.x1, best.y2])[1]) : at[1];
+  const w = 40 * sc, h = fs * 1.4 * sc;
+  const t = newAnnot('freetext', p, {
+    rect: pdfRect(p, [at[0] - w / 2, top - 1 * sc - h], [at[0] + w / 2, top - 1 * sc]),
+    text, link: caret.id, autoW: true, align: 1, stroke: false, width: 0, fill: null,
+  }, { noUndo: true });
+  caret.link = t.id;
+  fitText(t);
+  return t;
+}
+// 挿入指示の文字を「横に置く」⇔「引出し線」で切り替える
+function convertInsert(a) {
+  const caret = a.link && byId(a.link), p = S.pages[a.page];
+  if (!caret || caret.type !== 'caret' || !p) return;
+  pushUndo();
+  S.annots.splice(S.annots.indexOf(a), 1);
+  const n = a.type === 'callout' ? addInsertBeside(p, caret, a.text) : addTraceCallout(p, caret, toScreen(p, caret.pt), a.text);
+  n.layer = a.layer;
+  select(n.id, false);
+  refreshAll();
+}
+
+// ---------------------------------------------------------------- 当たり判定
+// 画面上のpxで判定するので、拡大するほどPDF上の判定範囲は狭くなり、隣に描きやすくなる
+const HIT_TOL = 6;
+const MARK_TOOLS = ['highlight', 'strike', 'replace', 'del'];
+function segDist(q, a, b) {
+  const dx = b[0] - a[0], dy = b[1] - a[1], L = dx * dx + dy * dy;
+  const t = L ? Math.max(0, Math.min(1, ((q[0] - a[0]) * dx + (q[1] - a[1]) * dy) / L)) : 0;
+  return Math.hypot(q[0] - (a[0] + t * dx), q[1] - (a[1] + t * dy));
+}
+function rectDist(q, r) { // 枠の外なら外側までの距離、内側なら0
+  const dx = Math.max(r.x - q[0], 0, q[0] - (r.x + r.w)), dy = Math.max(r.y - q[1], 0, q[1] - (r.y + r.h));
+  return Math.hypot(dx, dy);
+}
+// 種類ごとの「注釈からの距離」（画面px）。線状のものは線から、塗り・文字の枠は内側を0とする
+function annotDist(p, a, q) {
+  const sc = p.viewport.scale, hw = Math.max(1, (a.width ?? 1) * sc) / 2;
+  const polyDist = (pts) => { let d = Infinity; for (let i = 1; i < pts.length; i++) d = Math.min(d, segDist(q, pts[i - 1], pts[i])); return pts.length === 1 ? Math.hypot(q[0] - pts[0][0], q[1] - pts[0][1]) : d; };
+  switch (a.type) {
+    case 'line': case 'arrow': return polyDist(a.points.map((x) => toScreen(p, x))) - hw;
+    case 'ink': return Math.min(...a.strokes.map((s) => polyDist(s.map((x) => toScreen(p, x))))) - hw;
+    case 'highlight': case 'strike': case 'underline': return Math.min(...(a.quads || [a.rect]).map((x) => rectDist(q, scrRect(p, x))));
+    case 'caret': { const [x, y] = a.pt; return rectDist(q, scrRect(p, a.down ? [x - 5, y, x + 5, y + 7] : [x - 5, y - 7, x + 5, y])); }
+    case 'note': return rectDist(q, scrRect(p, [a.pt[0], a.pt[1] - 18, a.pt[0] + 18, a.pt[1]]));
+    case 'rect': case 'ellipse': {
+      const r = scrRect(p, a.rect);
+      const filled = !!fillOf(a);
+      if (a.type === 'rect') {
+        const out = rectDist(q, r);
+        if (out > 0 || filled) return out - (out > 0 ? hw : 0);
+        return Math.min(q[0] - r.x, r.x + r.w - q[0], q[1] - r.y, r.y + r.h - q[1]) - hw; // 塗りなし：枠線の近くだけ
+      }
+      const rx = r.w / 2, ry = r.h / 2, cx = r.x + rx, cy = r.y + ry;
+      const k = Math.hypot((q[0] - cx) / (rx || 1), (q[1] - cy) / (ry || 1)); // 1 が楕円の線上
+      if (filled && k <= 1) return 0;
+      return Math.abs(k - 1) * Math.min(rx, ry) - hw;
+    }
+    case 'freetext': case 'symbol': case 'callout': {
+      let d = rectDist(q, scrRect(p, a.rect));
+      if (a.type === 'callout') d = Math.min(d, segDist(q, toScreen(p, calloutJoint(a.rect, a.anchor)), toScreen(p, a.anchor)));
+      return d;
+    }
+  }
+  return Infinity;
+}
+// 点 q（画面座標）の近くにある注釈。重なっていれば上（後から描いたもの）・近いものを優先
+function hitAnnot(p, q) {
+  let best = null, bd = HIT_TOL + 0.001;
+  for (let i = S.annots.length - 1; i >= 0; i--) {
+    const a = S.annots[i];
+    if (a.page !== p.i || !layerOf(a)?.visible) continue;
+    const d = Math.max(0, annotDist(p, a, q));
+    // マーカー系ツールでは、隣に続けて引けるよう既存のマーカー・取消線は真上のときだけ
+    if (d > 0 && MARK_TOOLS.includes(S.tool) && ['highlight', 'strike', 'underline'].includes(a.type)) continue;
+    if (d < bd - 0.5) { bd = d; best = a; }
+  }
+  return best;
+}
+
+// マウスを重ねた時点で、クリックすると選択される注釈を枠で示す（カーソルも移動用に変わる）
+function onHover(e, p) {
+  if (S.drag || e.buttons) return;
+  if (S.editor || S.tool === 'pan' || S.space || e.altKey || e.target.closest('[data-handle]')) { setHover(null); showGap(p, null); return; }
+  const pt = localPt(e, p);
+  const a = hitAnnot(p, pt);
+  setHover(a ? { page: p.i, id: a.id } : null);
+  showGap(p, !a && (S.tool === 'insert' || S.tool === 'symbol') ? gapAt(p, pt) : null);
+}
+function setHover(h) {
+  const old = S.hover;
+  if (old?.id === h?.id && old?.page === h?.page) return;
+  S.hover = h;
+  for (const i of new Set([old?.page, h?.page])) if (i != null && S.pages[i]) drawPage(S.pages[i]);
+}
+
+function onDown(e, p) {
+  if (e.button !== 0) return;
+  e.preventDefault(); // 既定のフォーカス移動で編集中のテキスト欄が閉じないように
+  // 入力中に外側をクリックしたら、入力を終えるだけ（未入力なら取り消し、入力済みなら確定）。新しくは作らない
+  if (S.editor) { commitEditor(); setHover(null); return; }
+  const pt = localPt(e, p);
+  const pdfPt = toPdf(p, pt);
+  const tool = S.tool;
+  const hEl = e.target.closest('[data-handle]');
+  const hadSel = !!S.textSel;
+  if (S.textSel) { S.textSel = null; drawAll(); }
+  // 既存の注釈の近く（画面で6px以内）なら、どのツールでも選択に切り替わる。Alt を押していれば必ず新しく描く
+  const hitA = !hEl && !e.altKey ? hitAnnot(p, pt) : null;
+  const hit = hitA ? { dataset: { id: hitA.id } } : null;
+  // マーカー・取消線・赤字・トル：PDFの文字の近くならドラッグで文字を選ぶ（Alt で従来の範囲指定）
+  const markTool = { highlight: 'highlight', strike: 'strike', replace: 'strike', del: 'strike' }[tool];
+  if (markTool && !hEl && !hit && !e.altKey) {
+    const ci = nearestChar(p, pt, 16);
+    if (ci >= 0) return startTextSel(e, p, pt, ci, markTool, tool === 'replace' || tool === 'del' ? tool : null);
+  }
+  if (tool === 'select' || hEl || hit) {
+    const aEl = hEl || hit;
+    if (!aEl) {
+      // 注釈のない所：PDFの文字の上ならドラッグで文字を選択
+      const ci = nearestChar(p, pt, 3);
+      if (ci >= 0 && tool === 'select') return startTextSel(e, p, pt, ci, null, null);
+      if (S.selected || hadSel) select(null);
+      return;
+    }
+    const a = byId(aEl.dataset.id);
+    select(a.id);
+    S.drag = { mode: hEl ? hEl.dataset.handle : 'move', p, start: pt, a, orig: JSON.parse(JSON.stringify(a)), box: shapeBox(p, a), moved: false };
+  } else if (tool === 'note' || tool === 'caret') {
+    const a = newAnnot(tool, p, { pt: pdfPt });
+    select(a.id); openEditor(a, true);
+    return;
+  } else if (tool === 'insert') {
+    // クリック：∧＋行の上に文字（線なし）。ドラッグ：∧＋引出し線の先に文字（判定は onMove / onUp）
+    // 「上」は行の上に∨。「引出し線」はクリックでも引出し線の先に文字
+    // PDFの文字の近くなら、文字の境目に合わせる（標準・引出し線は行の下端、上は行の上端）
+    const top = S.insMode === 'top', gap = gapAt(p, pt);
+    const start = gap ? toScreen(p, [gap.x, top ? gap.y2 : gap.y1]) : pt;
+    S.drag = { mode: 'insdown', p, start, a: null, top };
+    try { p.svg.setPointerCapture(e.pointerId); } catch { /* 合成イベント */ }
+    return;
+  } else if (tool === 'symbol') {
+    // クリックなら記号を置く。ドラッグしたら引出し線付きにする（判定は onMove / onUp）
+    if (!S.symbolText) return;
+    // PDFの文字の近くなら、文字の境目（行の高さの中央）を指す
+    const gap = gapAt(p, pt);
+    S.drag = { mode: 'symdown', p, start: gap ? toScreen(p, [gap.x, (gap.y1 + gap.y2) / 2]) : pt, a: null, gap };
+    try { p.svg.setPointerCapture(e.pointerId); } catch { /* 合成イベント */ }
+    return;
+  } else if (tool === 'replace' || tool === 'del' || tool === 'strike') {
+    const a = newAnnot('strike', p, { rect: pdfRect(p, pt, pt) });
+    S.drag = { mode: 'create', p, start: pt, a, creating: true, trace: tool === 'strike' ? null : tool };
+  } else if (tool === 'ink') {
+    const a = newAnnot('ink', p, { strokes: [[pdfPt]] });
+    S.drag = { mode: 'ink', p, start: pt, a };
+  } else if (tool === 'line' || tool === 'arrow') {
+    const a = newAnnot(tool, p, { points: [pdfPt, pdfPt.slice()] });
+    S.drag = { mode: 'p1', p, start: pt, a, creating: true };
+  } else if (tool === 'callout') {
+    const sc = p.viewport.scale;
+    const a = newAnnot('callout', p, { anchor: pdfPt, rect: pdfRect(p, pt, [pt[0] + 130 * sc, pt[1] + 20 * sc]) });
+    S.drag = { mode: 'calloutbox', p, start: pt, a, creating: true };
+  } else {
+    const a = newAnnot(tool, p, { rect: pdfRect(p, pt, pt) });
+    S.drag = { mode: 'create', p, start: pt, a, creating: true };
+  }
+  select(S.drag?.a.id ?? null, false);
+  p.svg.setPointerCapture(e.pointerId);
+  drawPage(p);
+}
+
+function startTextSel(e, p, pt, ci, apply, trace) {
+  S.selected = null;
+  S.textSel = { page: p.i, i0: ci, i1: ci };
+  S.drag = { mode: 'textsel', p, start: pt, apply, trace };
+  try { p.svg.setPointerCapture(e.pointerId); } catch { /* 合成イベント */ }
+  drawAll(); renderProps();
+}
+
+function onMove(e) {
+  const d = S.drag;
+  if (!d) return;
+  const pt = localPt(e, d.p), p = d.p;
+  if (d.mode === 'textsel') {
+    const ci = nearestChar(p, pt);
+    if (ci >= 0 && ci !== S.textSel.i1) { S.textSel.i1 = ci; d.moved = true; drawPage(p); }
+    return;
+  }
+  const dist = Math.hypot(pt[0] - d.start[0], pt[1] - d.start[1]);
+  if (dist > 3) d.moved = true;
+  if (d.mode === 'insdown') {
+    if (dist <= 6) return;
+    const caret = newAnnot('caret', p, { pt: toPdf(p, d.start), ...(d.top ? { down: true } : {}) });
+    d.a = addTraceCallout(p, caret, d.start, '');
+    Object.assign(d, { mode: 'calloutbox', creating: true });
+    select(d.a.id, false);
+  }
+  if (d.mode === 'symdown') {
+    if (dist <= 6) return;
+    // 記号をドラッグ：始点を指す引出し線付きの記号にする
+    const sc = p.viewport.scale;
+    d.a = newAnnot('callout', p, {
+      anchor: toPdf(p, d.start), text: S.symbolText, autoW: true, align: 1, fontSize: S.styles.symbol.fontSize,
+      rect: pdfRect(p, pt, [pt[0] + 40 * sc, pt[1] + 20 * sc]),
+    });
+    fitText(d.a);
+    Object.assign(d, { mode: 'calloutbox', creating: true, symbol: true });
+    select(d.a.id, false);
+  }
+  const a = d.a;
+  const cur = toPdf(p, pt);
+  switch (d.mode) {
+    case 'move': {
+      if (!d.moved) return;
+      const s0 = toPdf(p, d.start);
+      moveAnnot(a, d.orig, cur[0] - s0[0], cur[1] - s0[1]);
+      break;
+    }
+    case 'create': a.rect = pdfRect(p, d.start, pt); break;
+    case 'ink': a.strokes[a.strokes.length - 1].push(cur); break;
+    case 'p0': case 'p1': a.points[+d.mode[1]] = cur; break;
+    case 'anchor': a.anchor = cur; break;
+    case 'calloutbox': {
+      // 画面上で、アンカーより左へドラッグしたら枠の右端を、右なら左端をポインタに合わせる
+      const r = scrRect(p, a.rect);
+      const x0 = pt[0] < d.start[0] - 10 ? pt[0] - r.w : pt[0];
+      a.rect = pdfRect(p, [x0, pt[1] - r.h], [x0 + r.w, pt[1]]);
+      break;
+    }
+    default:
+      if (BOX_HANDLES.includes(d.mode) && d.box) resizeBox(d, pt);
+  }
+  drawPage(p);
+}
+
+function onUp() {
+  const d = S.drag;
+  if (!d) return;
+  S.drag = null;
+  const a = d.a, p = d.p;
+  if (d.mode === 'textsel') {
+    const sel = S.textSel;
+    if (!sel || !d.moved) { S.textSel = null; drawPage(p); renderProps(); return; }
+    if (d.apply) { S.textSel = null; markSelection(d.apply, p, sel, d.trace); return; }
+    renderProps(); // 選択中の文字の操作をパネルに出す
+    status('文字を選択しました：Ctrl+C でコピー。マーカー／赤字ツールを選ぶと、この文字に付けます');
+    return;
+  }
+  if (d.mode === 'insdown') {
+    const caret = newAnnot('caret', p, { pt: toPdf(p, d.start), ...(d.top ? { down: true } : {}) });
+    const t = S.insMode === 'leader' ? addTraceCallout(p, caret, d.start, '') : addInsertBeside(p, caret, '');
+    select(t.id, false); refreshAll(); openEditor(t, true);
+    return;
+  }
+  if (d.mode === 'symdown') { select(placeSymbol(p, d.start, S.symbolText, d.gap).id, false); refreshAll(); return; }
+  if (!d.creating && d.mode !== 'ink' && !d.moved) return;
+  if (!d.creating && d.mode !== 'ink') {
+    // 移動・変形の確定：変更前の状態を履歴へ
+    const cur = JSON.parse(JSON.stringify(a));
+    Object.assign(a, d.orig); pushUndo(); Object.assign(a, cur);
+  }
+  a.modified = Date.now();
+  if (d.creating) {
+    const r = a.rect && scrRect(p, a.rect);
+    if (d.mode === 'calloutbox') {
+      if (!d.moved) { const sc = p.viewport.scale, s = d.start; a.rect = pdfRect(p, [s[0] + 25 * sc, s[1] - 30 * sc], [s[0] + 155 * sc, s[1] - 10 * sc]); }
+      fitText(a);
+      if (!d.symbol) openEditor(a, true);
+    } else if (a.type === 'freetext') {
+      if (!d.moved || r.w < 20) { const sc = p.viewport.scale; a.rect = pdfRect(p, [r.x, r.y], [r.x + 150 * sc, r.y + 20 * sc]); }
+      fitText(a); openEditor(a, true);
+    } else if (['strike', 'underline'].includes(a.type) && r.w >= 3 && r.h < 6) {
+      // 横になぞっただけの場合は、なぞった位置を中心に高さ10ptの範囲とする
+      const cy = r.y + r.h / 2, hh = 5 * p.viewport.scale;
+      a.rect = pdfRect(p, [r.x, cy - hh], [r.x + r.w, cy + hh]);
+    } else if ((r && (r.w < 3 || r.h < 3)) || (a.points && !d.moved)) {
+      S.annots.splice(S.annots.indexOf(a), 1); S.undo.pop(); S.selected = null;
+    }
+    if (d.trace && S.annots.includes(a)) {
+      // なぞって指示：取消線の上辺中央から引出し指示を出す
+      const r2 = scrRect(p, a.rect);
+      const c = addTraceCallout(p, a, [r2.x + r2.w / 2, r2.y], d.trace === 'del' ? S.delText : '');
+      select(c.id, false);
+      if (d.trace === 'replace') { refreshAll(); openEditor(c, true); return; }
+    }
+  }
+  if (d.mode === 'ink' && a.strokes[0].length < 2) a.strokes[0].push(a.strokes[0][0].slice());
+  refreshAll();
+}
+
+function shiftScreen(p, a, dx, dy) {
+  const p0 = toPdf(p, [0, 0]), p1 = toPdf(p, [dx, dy]);
+  moveAnnot(a, JSON.parse(JSON.stringify(a)), p1[0] - p0[0], p1[1] - p0[1]);
+}
+
+function moveAnnot(a, o, dx, dy) {
+  const mv = (q) => [q[0] + dx, q[1] + dy];
+  const mr = (r) => [r[0] + dx, r[1] + dy, r[2] + dx, r[3] + dy];
+  if (o.rect) a.rect = mr(o.rect);
+  if (o.quads) a.quads = o.quads.map(mr);
+  if (o.points) a.points = o.points.map(mv);
+  if (o.strokes) a.strokes = o.strokes.map((s) => s.map(mv));
+  if (o.pt) a.pt = mv(o.pt);
+  if (o.anchor) a.anchor = mv(o.anchor);
+}
+
+function onDbl(e, p) {
+  const a = hitAnnot(p, localPt(e, p));
+  if (!a) return;
+  if (a && (TEXT_TYPES.includes(a.type) || a.type === 'note' || a.type === 'caret' || a.type === 'rect' || a.type === 'ellipse' || a.type === 'strike' || a.type === 'highlight' || a.type === 'underline')) openEditor(a, false);
+}
+
+// ---------------------------------------------------------------- テキスト編集
+function openEditor(a, isNew) {
+  commitEditor();
+  const p = S.pages[a.page];
+  const sc = p.viewport.scale;
+  const ta = document.createElement('textarea');
+  ta.className = 'editor';
+  if (TEXT_TYPES.includes(a.type)) {
+    const r = scrRect(p, a.rect);
+    Object.assign(ta.style, { left: r.x + 'px', top: r.y + 'px', width: Math.max(80, r.w + 8) + 'px', height: Math.max(r.h + 8, 40) + 'px', fontSize: a.fontSize * sc + 'px', color: a.color, fontFamily: screenFont(a) });
+  } else {
+    const anchor = a.pt ? toScreen(p, a.pt) : (() => { const r = scrRect(p, a.rect); return [r.x, r.y + r.h]; })();
+    Object.assign(ta.style, { left: anchor[0] + 10 + 'px', top: anchor[1] + 4 + 'px', width: '220px', height: '80px', fontSize: '13px' });
+    ta.placeholder = a.type === 'caret' ? '挿入する文字' : 'コメント';
+  }
+  ta.value = a.text || '';
+  p.el.append(ta);
+  S.editor = { id: a.id, ta, isNew, a };
+  drawPage(p);
+  ta.focus();
+  ta.addEventListener('keydown', (e) => {
+    e.stopPropagation();
+    if (e.key === 'Escape') { e.preventDefault(); cancelEditor(); }
+    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); commitEditor(); }
+  });
+  ta.addEventListener('input', () => {
+    if (!TEXT_TYPES.includes(a.type)) return;
+    const tmp = { ...a, rect: a.rect.slice(), text: ta.value };
+    fitText(tmp);
+    ta.style.height = Math.max(40, scrRect(p, tmp.rect).h + 8) + 'px';
+  });
+  ta.addEventListener('blur', () => setTimeout(commitEditor, 0));
+}
+
+function commitEditor() {
+  const ed = S.editor;
+  if (!ed) return;
+  S.editor = null;
+  ed.ta.remove();
+  const a = byId(ed.id);
+  if (!a) return refreshAll();
+  const t = ed.ta.value.replace(/\s+$/, '');
+  const linked = a.link ? byId(a.link) : null;
+  if (!t && (TEXT_TYPES.includes(a.type) || a.type === 'note')) {
+    const remove = (x) => S.annots.splice(S.annots.indexOf(x), 1);
+    if (ed.isNew) {
+      remove(a);
+      if (linked?.type === 'caret') { remove(linked); S.undo.pop(); } // 挿入指示：∧ごと取り消す
+      else if (linked) delete linked.link; // 赤字：取消線だけ残す
+      else S.undo.pop();
+    } else { pushUndo(); remove(a); if (linked) delete linked.link; }
+    S.selected = null;
+  } else if (t !== a.text) {
+    if (!ed.isNew) pushUndo();
+    a.text = t; a.modified = Date.now(); fitText(a);
+  }
+  // 挿入指示：引出し指示と∧の文字をそろえる（Acrobat の挿入テキストにも入る）
+  if (t && linked && (linked.type === 'caret' || a.type === 'caret') && linked.text !== t) {
+    linked.text = t; linked.modified = Date.now(); fitText(linked);
+  }
+  refreshAll();
+}
+function cancelEditor() {
+  const ed = S.editor;
+  if (!ed) return;
+  ed.ta.value = ed.isNew ? '' : ed.a.text;
+  commitEditor();
+}
+
+// ---------------------------------------------------------------- 選択・削除
+function select(id, redraw = true) {
+  S.selected = id;
+  if (redraw) { drawAll(); renderProps(); renderList(); }
+}
+function deleteSelected() {
+  const a = byId(S.selected);
+  if (!a) return;
+  pushUndo();
+  S.annots.splice(S.annots.indexOf(a), 1);
+  S.selected = null;
+  refreshAll();
+}
+
+// ---------------------------------------------------------------- パネル
+const insertOf = (a) => (a.link && byId(a.link)?.type === 'caret' ? byId(a.link) : null);
+function renderProps() {
+  const box = $('#propBody');
+  const a = byId(S.selected);
+  if (!a) {
+    const sel = S.textSel, p = sel && S.pages[sel.page];
+    if (sel && p) {
+      // PDFの文字を選択中：その文字への操作
+      const txt = selText(p, sel);
+      box.innerHTML = `<div class="lbl">選択中の文字</div><div class="seltext"></div>
+        <div class="prow"><button data-act="highlight">マーカー</button><button data-act="strike">線のみ</button><button data-act="replace">修正</button><button data-act="del">${S.delText}</button></div>
+        <div class="prow end"><button data-act="copy">コピー (Ctrl+C)</button></div>`;
+      box.querySelector('.seltext').textContent = txt.length > 200 ? txt.slice(0, 200) + '…' : txt;
+      box.querySelectorAll('[data-act]').forEach((b) => {
+        b.onclick = () => {
+          const act = b.dataset.act;
+          if (act === 'copy') return copySelection();
+          S.textSel = null;
+          markSelection(act === 'highlight' ? 'highlight' : 'strike', p, sel, act === 'replace' || act === 'del' ? act : null);
+        };
+      });
+      return;
+    }
+    box.innerHTML = '<p class="hint">注釈をクリックで選択すると、ここで文字・レイヤー・線や塗りを変更できます。<br>PDFの文字はドラッグで選択できます。</p>';
+    return;
+  }
+  const isText = TEXT_TYPES.includes(a.type);
+  box.innerHTML = `
+    <div class="hint">${SUBJ[a.type]}・p.${a.page + 1}${a.author ? '・' + esc(a.author) : ''}</div>
+    <label>レイヤー <select data-k="layer">${S.layers.map((l) => `<option value="${l.id}" ${l.id === a.layer ? 'selected' : ''}>${esc(l.name)}</option>`).join('')}</select></label>
+    <div class="hint">${isText ? 'テキスト' : 'コメント（Acrobatのポップアップに表示）'}</div>
+    <textarea data-k="text">${esc(a.text || '')}</textarea>
+    ${insertOf(a) ? `<div class="prow"><span class="hint">挿入指示の文字</span><button id="btnInsConv">${a.type !== 'callout' ? '引出し線にする' : insertOf(a).down ? '∨の上に置く' : '∧の上（行の上）に置く'}</button></div>` : ''}
+    <div class="row"><button id="btnDel">削除 (Del)</button></div>`;
+  if ($('#btnInsConv')) $('#btnInsConv').onclick = () => convertInsert(a);
+  box.querySelectorAll('[data-k]').forEach((inp) => {
+    inp.addEventListener('change', () => {
+      const k = inp.dataset.k;
+      const v = inp.type === 'checkbox' ? inp.checked : inp.type === 'number' ? +inp.value : inp.value;
+      if (a[k] === v) return;
+      pushUndo();
+      a[k] = v; a.modified = Date.now();
+      if (k === 'text') a.text = String(v).replace(/\s+$/, '');
+      fitText(a);
+      refreshAll();
+    });
+  });
+  $('#btnDel').onclick = deleteSelected;
+}
+
+// ---- レイヤー名をパネル上で変更
+function renameLayerInline(ly, span) {
+  const inp = document.createElement('input');
+  inp.type = 'text'; inp.className = 'rename'; inp.value = ly.name;
+  span.replaceWith(inp);
+  inp.focus(); inp.select();
+  let done = false;
+  const finish = (ok) => {
+    if (done) return;
+    done = true;
+    const nm = inp.value.trim();
+    if (ok && nm && nm !== ly.name) { pushUndo(); ly.name = nm; }
+    renderList();
+  };
+  inp.addEventListener('keydown', (e) => {
+    e.stopPropagation();
+    if (e.key === 'Enter') { e.preventDefault(); finish(true); }
+    if (e.key === 'Escape') { e.preventDefault(); finish(false); }
+  });
+  inp.addEventListener('blur', () => finish(true));
+}
+
+// ---- レイヤー色：中の注釈の線・文字の色をそろえる（1回で元に戻せる）
+function recolorLayer(ly, color) {
+  const n = S.annots.filter((a) => a.layer === ly.id && a.type !== 'highlight').length;
+  pushUndo();
+  ly.color = color;
+  for (const a of S.annots) {
+    if (a.layer !== ly.id || a.type === 'highlight') continue; // マーカーは塗りなので個別のまま
+    a.color = color; a.modified = Date.now();
+  }
+  refreshAll();
+  if (n) status(`「${ly.name}」の注釈 ${n}件の線・文字の色を変えました（塗り・マーカーはそのまま）`);
+}
+
+// ---- 注釈を別のレイヤーへ移す（一覧からドラッグ）
+function moveToLayer(id, layerId) {
+  const a = byId(id), ly = S.layers.find((l) => l.id === layerId);
+  if (!a || !ly || a.layer === layerId) return;
+  pushUndo();
+  a.layer = layerId; a.modified = Date.now();
+  if (!ly.visible && S.selected === a.id) S.selected = null;
+  refreshAll();
+  status(`「${ly.name}」へ移しました` + (ly.visible ? '' : '（非表示のレイヤーです）'));
+}
+function acceptAnnotDrop(target, ly) {
+  target.addEventListener('dragover', (e) => {
+    if (!e.dataTransfer.types.includes('application/x-proof-annot')) return;
+    e.preventDefault(); e.dataTransfer.dropEffect = 'move';
+    target.classList.add('dropover');
+  });
+  target.addEventListener('dragleave', (e) => { if (!target.contains(e.relatedTarget)) target.classList.remove('dropover'); });
+  target.addEventListener('drop', (e) => {
+    e.preventDefault(); target.classList.remove('dropover');
+    const id = e.dataTransfer.getData('application/x-proof-annot');
+    if (id) moveToLayer(id, ly.id);
+  });
+}
+
+// ---- 右パネル：レイヤー＋注釈一覧。
+// 行：▾折りたたみ／目（表示）／色／名前（ダブルクリックで変更）／✎（描画先）／件数／×。
+// 行のクリックで描画先にする。注釈項目はほかのレイヤーの行へドラッグで移動。
+const EYE_ON = '<svg viewBox="0 0 20 14"><path d="M1 7c2.5-4 5.5-6 9-6s6.5 2 9 6c-2.5 4-5.5 6-9 6s-6.5-2-9-6z"/><circle cx="10" cy="7" r="2.6"/></svg>';
+const EYE_OFF = '<svg viewBox="0 0 20 14"><path d="M1 7c2.5-4 5.5-6 9-6s6.5 2 9 6c-2.5 4-5.5 6-9 6s-6.5-2-9-6z"/><line x1="3" y1="13" x2="17" y2="1"/></svg>';
+function renderList() {
+  const box = $('#annotList');
+  box.innerHTML = '';
+  S.collapsed ||= new Set();
+  const key = (a) => (a.rect ? a.rect[3] : a.pt ? a.pt[1] : a.anchor ? a.anchor[1] : a.points ? a.points[0][1] : a.strokes[0][0][1]);
+  $('#annotCount').textContent = `注釈 ${S.annots.length}`;
+  for (const ly of S.layers) {
+    const items = S.annots.filter((a) => a.layer === ly.id).sort((x, y) => x.page - y.page || key(y) - key(x));
+    const active = ly.id === S.activeLayer;
+    const sec = document.createElement('section');
+    sec.className = 'lgroup' + (ly.visible ? '' : ' hiddenly') + (S.collapsed.has(ly.id) ? ' closed' : '') + (active ? ' active' : '');
+    sec.dataset.layer = ly.id;
+    sec.innerHTML = `<h3 title="クリックで描画先にする"><span class="tw" title="折りたたむ／開く"></span>
+      <button class="eye" title="表示／非表示">${ly.visible ? EYE_ON : EYE_OFF}</button>
+      <input type="color" class="lcol" value="${ly.color}" title="レイヤー色：変えると、このレイヤーの注釈の線・文字の色をまとめて変更（塗りはそのまま）">
+      <span class="nm" title="ダブルクリックで名前を変更"></span><span class="pen" title="描画先">${active ? '✎' : ''}</span>
+      <span class="cnt">${items.length}</span><button class="del" title="レイヤーを削除">×</button></h3><ul></ul>`;
+    sec.querySelector('.nm').textContent = ly.name;
+    const h3 = sec.querySelector('h3');
+    h3.onclick = (e) => {
+      if (e.target.closest('.tw')) { S.collapsed.has(ly.id) ? S.collapsed.delete(ly.id) : S.collapsed.add(ly.id); return renderList(); }
+      if (e.target.closest('button, input')) return;
+      // 描き直さずに印だけ付け替える（描き直すと名前のダブルクリックが効かなくなるため）
+      S.activeLayer = ly.id;
+      box.querySelectorAll('section.lgroup').forEach((g) => {
+        const on = g.dataset.layer === ly.id;
+        g.classList.toggle('active', on);
+        g.querySelector('.pen').textContent = on ? '✎' : '';
+      });
+    };
+    h3.querySelector('.nm').ondblclick = (e) => { e.stopPropagation(); renameLayerInline(ly, e.currentTarget); };
+    h3.querySelector('.eye').onclick = () => { pushUndo(); ly.visible = !ly.visible; if (!ly.visible && byId(S.selected)?.layer === ly.id) S.selected = null; refreshAll(); };
+    const col = h3.querySelector('.lcol');
+    col.onchange = () => recolorLayer(ly, col.value);
+    h3.querySelector('.del').onclick = () => {
+      const n = items.length;
+      if (S.layers.length <= 1) return status('最後のレイヤーは削除できません');
+      if (n && !confirm(`レイヤー「${ly.name}」と注釈${n}件を削除しますか？`)) return;
+      pushUndo();
+      S.annots = S.annots.filter((a) => a.layer !== ly.id);
+      S.layers = S.layers.filter((l) => l !== ly);
+      if (S.activeLayer === ly.id) S.activeLayer = S.layers[0].id;
+      refreshAll();
+    };
+    const ul = sec.querySelector('ul');
+    if (!items.length) ul.innerHTML = '<li class="empty">注釈なし（ここへドラッグで移動）</li>';
+    for (const a of items) {
+      const li = document.createElement('li');
+      li.className = 'item' + (a.id === S.selected ? ' sel' : '');
+      li.style.borderLeftColor = a.color;
+      li.draggable = true;
+      li.title = 'クリックで選択、ダブルクリックで編集。ほかのレイヤーへドラッグで移動';
+      li.innerHTML = `<div class="meta">p.${a.page + 1}・${SUBJ[a.type]}${a.author ? '・' + esc(a.author) : ''}</div>${a.text ? `<div class="txt">${esc(a.text)}</div>` : ''}`;
+      li.onclick = () => {
+        if (!ly.visible) { status('非表示のレイヤーです。表示すると選択できます'); return; }
+        select(a.id);
+        const p = S.pages[a.page];
+        const node = p.svg.querySelector(`[data-id="${a.id}"]`);
+        (node || p.el).scrollIntoView({ block: 'center', behavior: 'smooth' });
+      };
+      li.ondblclick = () => { if (ly.visible) openEditor(a, false); };
+      li.addEventListener('dragstart', (e) => {
+        e.dataTransfer.setData('application/x-proof-annot', a.id);
+        e.dataTransfer.effectAllowed = 'move';
+        li.classList.add('dragging');
+        document.body.classList.add('annot-dragging');
+      });
+      li.addEventListener('dragend', () => { li.classList.remove('dragging'); document.body.classList.remove('annot-dragging'); });
+      ul.append(li);
+    }
+    acceptAnnotDrop(sec, ly);
+    box.append(sec);
+  }
+}
+
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+
+function refreshAll() { drawAll(); renderProps(); renderList(); renderStyleBar(); renderPanel(); }
+
+// ---------------------------------------------------------------- スタイル（線・塗り）
+// 選択中の注釈があればその注釈を、なければ現在の描画ツールの既定値を表示・変更する。
+// どちらの場合も、その種類の既定値として保存する（次に描く注釈・次回起動時にも使われる）。
+function styleTarget() {
+  const a = byId(S.selected);
+  if (a && STYLE_DEFAULTS[a.type]) return { a, type: a.type };
+  const t = STYLE_DEFAULTS[S.tool] ? S.tool : TRACE_TOOLS.includes(S.tool) ? 'callout' : S.lastDrawTool;
+  return { a: null, type: t };
+}
+// パレット：15色＋「＋」（標準の色ダイアログ）、その下に最近使った色
+function renderPalette(box, current, onPick, customInput, disabled) {
+  const cur = (current || '').toLowerCase();
+  const sw = (c, cls = '') => `<button class="sw ${cls}${c === cur ? ' sel' : ''}" data-c="${c}" style="background:${c}" title="${c}"></button>`;
+  box.innerHTML = `<div class="prow-pal">${PALETTE.map((c) => sw(c)).join('')}<button class="sw plus${cur && !PALETTE.includes(cur) ? ' sel' : ''}" data-plus="1" title="自由な色を指定"${cur && !PALETTE.includes(cur) ? ` style="background:${cur}"` : ''}>＋</button></div>`
+    + (S.recentColors.length ? `<div class="recent"><span>最近使った色</span>${S.recentColors.map((c) => sw(c, 'sm')).join('')}</div>` : '');
+  box.classList.toggle('dim', !!disabled);
+  box.onclick = (e) => {
+    const b = e.target.closest('button');
+    if (!b || disabled) return;
+    if (b.dataset.plus) { customInput.value = /^#[0-9a-f]{6}$/.test(cur) ? cur : '#e60012'; customInput.click(); return; }
+    onPick(b.dataset.c);
+  };
+}
+const tabsFor = (type) => ['color', ...(CAN.fontSize(type) ? ['text'] : []), ...(CAN.width(type) || CAN.fill(type) ? ['line'] : [])];
+function renderStyleBar() {
+  const { a, type } = styleTarget();
+  const st = a
+    ? { ...S.styles[type], color: a.color, width: a.width, dash: a.dash || 'solid', fill: fillOf(a), opacity: a.opacity ?? 1, fontSize: a.fontSize, font: a.font || 'gothic', stroke: strokeW(a) > 0 }
+    : { ...S.styles[type], stroke: strokeW(S.styles[type]) > 0 };
+  const canStroke = CAN.stroke(type);
+  // 要約行：その種類で設定できる項目だけ。クリックした項目の詳細を下に出す（既定は先頭の「色」）
+  const tabs = tabsFor(type);
+  const tab = tabs.includes(S.propTab) ? S.propTab : 'color';
+  $('#propSum').querySelectorAll('.prows button').forEach((b) => { b.hidden = !tabs.includes(b.dataset.t); b.classList.toggle('sel', b.dataset.t === tab); });
+  $('#secStyle').querySelectorAll('.ptab').forEach((d) => { d.hidden = d.dataset.t !== tab; });
+  renderStyleSummary(type, st);
+  // 色
+  $('#lblColor').textContent = TEXT_TYPES.includes(type) ? '色（文字と枠線）' : type === 'highlight' || type === 'note' ? '色' : '線の色';
+  renderPalette($('#palColor'), st.color, (c) => onStyleInput('color', c), $('#stColorCustom'));
+  $('#stOpacity').value = Math.round((st.opacity ?? 1) * 100);
+  // 文字
+  $('#stFont').value = st.fontSize ?? 10;
+  $('#stFontFamily').value = st.font || 'gothic';
+  // 線・塗り
+  $('#stStrokeOn').hidden = !canStroke;
+  $('#stStrokeOn').checked = !canStroke || st.stroke;
+  $('#stWidth').value = st.width ?? 1;
+  $('#stDash').querySelectorAll('button').forEach((b) => b.classList.toggle('sel', b.dataset.v === (st.dash || 'solid')));
+  $('#rowWidth').classList.toggle('off', !CAN.width(type));
+  $('#rowDash').classList.toggle('off', !CAN.dash(type));
+  $('#rowFill').classList.toggle('off', !CAN.fill(type));
+  $('#palFill').hidden = !CAN.fill(type);
+  $('#stFillOn').checked = !!st.fill;
+  $('#fillSwatch').style.background = st.fill || 'transparent';
+  $('#fillSwatch').classList.toggle('none', !st.fill);
+  if (CAN.fill(type)) renderPalette($('#palFill'), st.fill, (c) => onStyleInput('fill', c), $('#stFillCustom'), !st.fill);
+  // 線なしのときは太さ・線種を薄く
+  const noLine = canStroke && !st.stroke;
+  $('#stWidth').disabled = noLine;
+  $('#stDash').classList.toggle('dim', noLine);
+}
+// 要約行の中身と見本（色名はパレットの色だけ。それ以外はコード）
+const COLOR_NAMES = ['赤', '橙', '黄', '黄緑', '緑', '水色', '青', '紺', '紫', 'ピンク', '黒', '濃灰', '灰', '白', '茶'];
+const colorName = (c) => COLOR_NAMES[PALETTE.indexOf((c || '').toLowerCase())] || { '#f6c600': '山吹' }[(c || '').toLowerCase()] || (c || '').toUpperCase();
+const DASH_NAME = { solid: '実線', dashed: '破線', dotted: '点線' };
+function renderStyleSummary(type, st) {
+  const sw = (c) => (c ? `<span class="k" style="background:${esc(c)}"></span>` : '<span class="k none"></span>');
+  const lineOn = !CAN.stroke(type) || st.stroke;
+  const da = st.dash === 'dashed' ? ' stroke-dasharray="5 3"' : st.dash === 'dotted' ? ' stroke-dasharray="0.1 3.5" stroke-linecap="round"' : '';
+  const v = (t) => $(`#propSum button[data-t="${t}"] .v`);
+  v('color').innerHTML = `${sw(st.color)}<span>${esc(colorName(st.color))}</span><span class="m">${Math.round((st.opacity ?? 1) * 100)}%</span>`;
+  v('text').innerHTML = `<span>${st.fontSize ?? 10}pt</span><span class="m">${st.font === 'mincho' ? '明朝' : 'ゴシック'}</span>`;
+  const line = !CAN.width(type) ? '' : lineOn
+    ? `<svg viewBox="0 0 30 10"><title>${DASH_NAME[st.dash || 'solid']}</title><line x1="1" y1="5" x2="29" y2="5" stroke="${esc(st.color)}" stroke-width="${Math.min(4, Math.max(1, (st.width ?? 1) * 1.2))}"${da}/></svg><span>${st.width ?? 1}pt</span>`
+    : '<span class="m">線なし</span>';
+  v('line').innerHTML = line + (CAN.fill(type) ? `${line ? '<span class="m">塗り</span>' : ''}${sw(st.fill)}` : '');
+  $('#propSum button[data-t="line"]').title = CAN.fill(type) ? '線・塗り' : '線';
+  $('#propPreview').innerHTML = stylePreview(type, st, lineOn);
+}
+// 見本（54×50 の枠に、その種類の注釈を今の設定で描く）
+function stylePreview(type, st, lineOn) {
+  const c = esc(st.color || RED), op = st.opacity ?? 1;
+  const w = lineOn ? Math.min(4, Math.max(0.6, st.width ?? 1)) : 0;
+  const dash = dashArray({ width: w, dash: st.dash });
+  const sa = `stroke="${lineOn ? c : 'none'}" stroke-width="${w}"${dash ? ` stroke-dasharray="${dash.join(' ')}"` : ''}`;
+  const fill = esc(st.fill || 'none');
+  const fs = Math.min(18, Math.max(7, (st.fontSize ?? 10) * 1.1));
+  const ff = st.font === 'mincho' ? SCREEN_FONTS.mincho : SCREEN_FONT;
+  const txt = (x, y, s, size = fs) => `<text x="${x}" y="${y}" font-size="${size}" font-family='${ff}' text-anchor="middle" dominant-baseline="central" fill="${c}">${s}</text>`;
+  const ink = '<text x="27" y="25" font-size="11" font-family=\'' + SCREEN_FONT + '\' text-anchor="middle" dominant-baseline="central" fill="#333">文字</text>';
+  const body = {
+    freetext: `<rect x="5" y="12" width="44" height="26" fill="${fill}" ${sa}/>${txt(27, 25, 'あア')}`,
+    callout: `<path d="M3 46L14 34" fill="none" ${sa}/><rect x="14" y="8" width="37" height="26" fill="${fill}" ${sa}/>${txt(32.5, 21, 'あア')}`,
+    symbol: `<rect x="7" y="14" width="40" height="22" rx="4" fill="${fill}" ${sa}/>${txt(27, 25, 'トル')}`,
+    rect: `<rect x="6" y="10" width="42" height="30" fill="${fill}" ${sa}/>`,
+    ellipse: `<ellipse cx="27" cy="25" rx="21" ry="15" fill="${fill}" ${sa}/>`,
+    line: `<path d="M6 42L48 8" fill="none" ${sa}/>`,
+    arrow: `<path d="M6 44L46 8" fill="none" ${sa}/><path d="M34 9L46 8 45 20" fill="none" stroke="${c}" stroke-width="${w}"/>`,
+    ink: `<path d="M5 34c5-14 10-20 13-14s-3 16 3 16 8-20 14-20 3 14 9 12" fill="none" ${sa} stroke-linecap="round" stroke-linejoin="round"/>`,
+    highlight: `<rect x="3" y="17" width="48" height="16" fill="${c}"/>`,
+    strike: `<line x1="5" y1="25" x2="49" y2="25" stroke="${c}" stroke-width="${w}"/>`,
+    underline: `<line x1="5" y1="34" x2="49" y2="34" stroke="${c}" stroke-width="${w}"/>`,
+    caret: `<path d="M17 40L27 22 37 40" fill="none" stroke="${c}" stroke-width="${w}"/>`,
+    note: `<path d="M12 8h30v24l-10 10H12z" fill="${c}" stroke="#00000055" stroke-width="1"/><path d="M42 32H32v10" fill="none" stroke="#00000055"/>`,
+  }[type] || '';
+  // マーカー・取消線・下線は下に「文字」を敷く（マーカーは乗算で重ねる）
+  const under = ['highlight', 'strike', 'underline'].includes(type) ? ink : '';
+  const hl = type === 'highlight';
+  return `<svg viewBox="0 0 54 50">${under}<g opacity="${op}"${hl ? ' style="mix-blend-mode:multiply"' : ''}>${body}</g></svg>`;
+}
+function onStyleInput(key, val) {
+  const { a, type } = styleTarget();
+  const lastFill = (a ? fillOf(a) : S.styles[type].fill) || S.lastFill || '#ffffff';
+  const v = val !== undefined ? val : {
+    width: Math.max(0, +$('#stWidth').value || 0),
+    fill: $('#stFillOn').checked ? lastFill : null,
+    opacity: Math.min(100, Math.max(10, +$('#stOpacity').value || 100)) / 100,
+    fontSize: Math.min(72, Math.max(4, +$('#stFont').value || 10)),
+    font: $('#stFontFamily').value,
+    stroke: $('#stStrokeOn').checked,
+  }[key];
+  if (key !== 'color' && key !== 'opacity' && !CAN[key](type)) return;
+  if (key === 'fill' && v) S.lastFill = v;
+  if ((key === 'color' || key === 'fill') && v) pushRecent(v);
+  // 線ありに戻したとき、太さが0なら1にする
+  const extra = key === 'stroke' && v && !((a ? a.width : S.styles[type].width) > 0) ? { width: 1 } : {};
+  S.styles[type] = { ...S.styles[type], [key]: v, ...extra };
+  saveStyles();
+  if (a && (a[key] !== v || extra.width)) {
+    pushUndo();
+    Object.assign(a, { [key]: v }, extra); a.modified = Date.now();
+    fitText(a);
+    drawAll(); renderList();
+  }
+  renderStyleBar();
+}
+
+// ---------------------------------------------------------------- 書き出し
+async function doExport() {
+  commitEditor();
+  if (!S.baseBytes) return;
+  status('書き出し中…', 60000);
+  try {
+    const ocg = $('#ocgExport').checked;
+    const { bytes, count, skipped } = await exportPdf(S.baseBytes, S.annots, S.layers, { ocg, fields: S.fields });
+    const note = skipped ? `（非表示レイヤーの${skipped}件は含めていません）` : '';
+    const name = `${S.fileName}_校正.pdf`;
+    if (window.showSaveFilePicker) {
+      try {
+        const h = await window.showSaveFilePicker({ suggestedName: name, types: [{ description: 'PDF', accept: { 'application/pdf': ['.pdf'] } }] });
+        const w = await h.createWritable(); await w.write(bytes); await w.close();
+        S.dirty = false; status(`保存しました：${h.name}・注釈${count}件${note}`, 5000); return;
+      } catch (err) { if (err.name === 'AbortError') { status('キャンセルしました'); return; } }
+    }
+    const url = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
+    Object.assign(document.createElement('a'), { href: url, download: name }).click();
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+    S.dirty = false; status(`書き出しました：${name}・注釈${count}件${note}`, 5000);
+  } catch (err) {
+    console.error(err); status('書き出しに失敗しました: ' + err.message, 6000);
+  }
+}
+
+// ---------------------------------------------------------------- 初期化
+function setTool(t) {
+  if (t === 'text') t = S.textForm;
+  commitEditor();
+  // 文字を選択した状態でマーカー・赤字を選んだら、その文字にすぐ付ける
+  const sel = S.textSel;
+  if (sel && ['highlight', 'strike', 'replace', 'del'].includes(t)) {
+    S.textSel = null;
+    S.tool = t;
+    markSelection(t === 'highlight' ? 'highlight' : 'strike', S.pages[sel.page], sel, t === 'replace' || t === 'del' ? t : null);
+  }
+  S.tool = t;
+  const g = GROUP_OF[t];
+  if (g === 'text') S.textForm = t;
+  else if (g === 'fix') S.fixMode = t;
+  else if (GROUPS.find((x) => x.id === g)?.items.some((x) => x[0] === t)) S.groupSel[g] = t;
+  saveUi();
+  if (STYLE_DEFAULTS[t]) S.lastDrawTool = t;
+  $('#viewer').classList.toggle('pan', t === 'pan' || S.space);
+  if (t !== 'select' && !sel) S.selected = null;
+  closeFlyout();
+  renderToolbar();
+  refreshAll();
+}
+
+// ---------------------------------------------------------------- 縦型ツールバー
+const itemTool = (g, id) => (id === 'text' ? S.textForm : id === 'fix' ? S.fixMode : id);
+function groupItem(g) { return g.items.find((x) => x[0] === S.groupSel[g.id]) || g.items[0]; }
+// 保存した並び（S.toolOrder）の順。知らないグループは元の位置の順で後ろへ
+function orderedGroups() {
+  const pos = (g) => { const i = S.toolOrder.indexOf(g.id); return i < 0 ? 1000 + GROUPS.indexOf(g) : i; };
+  return [...GROUPS].sort((x, y) => pos(x) - pos(y));
+}
+function renderToolbar() {
+  const box = $('#toolGroups');
+  box.innerHTML = '';
+  const curG = GROUP_OF[S.tool];
+  for (const g of orderedGroups()) {
+    const [id, label, key] = groupItem(g);
+    const b = document.createElement('button');
+    b.className = 'tb' + (g.id === curG ? ' on' : '') + (g.items.length > 1 ? ' grp' : '');
+    b.dataset.g = g.id;
+    b.innerHTML = icon(id);
+    b.title = `${label} (${key.toUpperCase()})` + (g.items.length > 1 ? '　長押し・右クリックで ' + g.items.map((x) => x[1]).join('／') : '') + '　ドラッグで並べ替え';
+    b.setAttribute('aria-label', label);
+    // クリック：ツールを選ぶ。長押し：候補（2つ以上あるとき）。上下にドラッグ：並べ替え
+    b.onpointerdown = (e) => {
+      if (e.button !== 0) return;
+      const y0 = e.clientY;
+      let dragging = false;
+      let timer = g.items.length > 1 ? setTimeout(() => { timer = null; openFlyout(g, b); }, 400) : null;
+      const mv = (ev) => {
+        if (!dragging) {
+          if (Math.abs(ev.clientY - y0) < 6) return;
+          dragging = true;
+          if (timer) { clearTimeout(timer); timer = null; }
+          closeFlyout();
+          b.classList.add('dragging');
+        }
+        // 指している位置のボタンの前後へ、その場で移動して見せる
+        const others = [...box.children].filter((x) => x !== b);
+        const next = others.find((x) => { const r = x.getBoundingClientRect(); return ev.clientY < r.top + r.height / 2; });
+        if (next) { if (b.nextSibling !== next) box.insertBefore(b, next); } else if (box.lastChild !== b) box.append(b);
+      };
+      const up = () => {
+        window.removeEventListener('pointermove', mv);
+        window.removeEventListener('pointerup', up);
+        if (dragging) {
+          b.classList.remove('dragging');
+          S.toolOrder = [...box.children].map((x) => x.dataset.g);
+          saveUi();
+          return;
+        }
+        if (timer !== null || g.items.length < 2) { clearTimeout(timer); setTool(itemTool(g, id)); }
+      };
+      window.addEventListener('pointermove', mv);
+      window.addEventListener('pointerup', up);
+    };
+    b.oncontextmenu = (e) => { e.preventDefault(); openFlyout(g, b); };
+    box.append(b);
+  }
+}
+function openFlyout(g, b) {
+  if (g.items.length < 2) return;
+  const fl = $('#flyout');
+  fl.innerHTML = '';
+  for (const [id, label, key] of g.items) {
+    const x = document.createElement('button');
+    x.className = S.groupSel[g.id] === id ? 'cur' : '';
+    x.innerHTML = `${icon(id)}<span></span><kbd>${key.toUpperCase()}</kbd>`;
+    x.querySelector('span').textContent = label;
+    x.onclick = () => setTool(id);
+    fl.append(x);
+  }
+  fl.style.top = b.getBoundingClientRect().top - $('main').getBoundingClientRect().top + 'px';
+  fl.hidden = false;
+}
+function closeFlyout() { $('#flyout').hidden = true; }
+
+// ---------------------------------------------------------------- 左パネル（ツールに応じて切り替え）
+function renderPanel() {
+  const t = S.tool, g = GROUP_OF[t];
+  const a = byId(S.selected);
+  $('#panelTitle').textContent = t === 'select' && a ? `選択中：${SUBJ[a.type]}` : TOOL_NAME[t] || '';
+  const show = (id, on) => { $(id).hidden = !on; };
+  show('#secPan', t === 'pan');
+  show('#secTextForm', g === 'text');
+  show('#secFix', g === 'fix');
+  show('#secIns', g === 'ins');
+  show('#secSym', g === 'sym');
+  show('#secMark', g === 'mark');
+  show('#secNote', g === 'note');
+  show('#propPanel', t === 'select');
+  const styled = t === 'select' ? !!(a && STYLE_DEFAULTS[a.type]) : !!(STYLE_DEFAULTS[t] || TRACE_TOOLS.includes(t));
+  show('#secStyle', styled);
+  const seg = (id, v) => $(id).querySelectorAll('button').forEach((b) => b.classList.toggle('sel', b.dataset.v === v));
+  seg('#segTextForm', S.textForm);
+  seg('#segFix', t);
+  seg('#segIns', S.insMode);
+  seg('#segDelText', S.delText);
+  seg('#segSymLeader', S.symLeader ? '1' : '0');
+  $('#delTextBox').hidden = t !== 'del';
+  $('#textFormHint').textContent = TOOL_HINT[S.textForm];
+  const fixHint = t === 'del' ? `消す文字をなぞる → 取消線＋「${S.delText}」`
+    : TOOL_HINT[t] || '';
+  $('#fixHint').textContent = fixHint;
+  $('#insHint').textContent = INS_HINT[S.insMode];
+  $('#symHint').textContent = S.symLeader ? 'クリックした位置を指す引出し線付きで置く' : 'クリックで指示だけを置く（ドラッグで引出し線付き）';
+  $('#markHint').textContent = TOOL_HINT[t] || '';
+  $('#toolHint').textContent = g === 'fix' ? fixHint : g === 'ins' ? INS_HINT[S.insMode] : TOOL_HINT[t] || '';
+  renderSymbols();
+}
+
+// ---------------------------------------------------------------- 指示（校正記号）パレット・マイ記号
+function armSymbol(txt) {
+  S.symbolText = txt;
+  setTool('symbol');
+  status(`校正指示「${txt}」：クリックで配置、ドラッグで引出し線付き`);
+}
+// 分類の一覧 [キー, 名前, 項目]。左に分類の縦タブ、右にその分類の指示を並べる
+const SYM_CATS = () => [...SYMBOL_GROUPS.map(([g, l]) => [g, g, l]), ['my', 'マイ', S.mySymbols]];
+function renderSymbols() {
+  const cats = SYM_CATS();
+  if (!cats.some(([k]) => k === S.symTab)) S.symTab = cats[0][0];
+  const on = (x) => S.tool === 'symbol' && S.symbolText === x;
+  const known = cats.some(([, , l]) => l.includes(S.symbolText));
+  const [k, , list] = cats.find(([c]) => c === S.symTab);
+  const btn = (x, i, my) => `<button class="sym${on(x) ? ' active' : ''}" data-sym="${encodeURIComponent(x)}"${my && i < 9 ? ` data-no="${i + 1}" title="${i + 1} キー"` : ''}></button>`;
+  const body = k !== 'my'
+    ? `<div class="symgrid">${list.map((x, i) => btn(x, i)).join('')}</div>`
+    : `<div class="symgrid">${list.map((x, i) => `<span class="mysym">${btn(x, i, true)}<button class="del" data-i="${i}" title="削除">×</button></span>`).join('')}</div>`
+      + (list.length ? '' : '<p class="hint">よく使う指示・定型文を登録できます（1〜9キーで呼び出し）</p>')
+      + `<div class="prow"><button id="btnAddMySym" class="small" title="選択中の注釈の文字、または任意の文字を登録">＋ 登録</button>
+         <button id="btnFreeSym" class="small sym free${S.tool === 'symbol' && !known ? ' active' : ''}" title="任意の文字を指示として置く">自由入力…</button></div>`;
+  const tabs = cats.map(([c, label]) => `<button data-k="${esc(c)}" class="${c === S.symTab ? 'sel' : ''}">${esc(label)}</button>`).join('');
+  const html = `<div class="symside"><div class="symcats">${tabs}</div><div class="symbody">${body}</div></div>`;
+  const grid = $('#symGrid');
+  grid.innerHTML = html;
+  for (const b of grid.querySelectorAll('button[data-sym]')) {
+    b.textContent = decodeURIComponent(b.dataset.sym);
+    b.onclick = () => armSymbol(decodeURIComponent(b.dataset.sym));
+  }
+  for (const b of grid.querySelectorAll('button.del')) {
+    b.onclick = () => { S.mySymbols.splice(+b.dataset.i, 1); saveMySymbols(); renderSymbols(); };
+  }
+  for (const b of grid.querySelectorAll('button[data-k]')) {
+    b.onclick = () => { S.symTab = b.dataset.k; saveUi(); renderSymbols(); };
+  }
+  if ($('#btnAddMySym')) $('#btnAddMySym').onclick = addMySymbol;
+  if ($('#btnFreeSym')) $('#btnFreeSym').onclick = () => {
+    const txt = prompt('指示のテキスト', known ? '' : S.symbolText);
+    if (txt) armSymbol(txt);
+  };
+}
+function addMySymbol() {
+  const a = byId(S.selected);
+  const txt = prompt('マイ記号に登録する文字（定型文も可）', a?.text || '');
+  if (!txt) return;
+  if (!S.mySymbols.includes(txt)) { S.mySymbols.push(txt); saveMySymbols(); }
+  renderSymbols();
+}
+
+function init() {
+  for (const [id, k] of [['#btnOpen', 'open'], ['#btnExport', 'export'], ['#btnUndo', 'undo'], ['#btnRedo', 'redo']]) $(id).innerHTML = icon(k);
+  // 左パネルの切り替えボタン
+  $('#segTextForm').onclick = (e) => { const v = e.target.closest('button')?.dataset.v; if (v) setTool(v); };
+  $('#segFix').onclick = (e) => { const v = e.target.closest('button')?.dataset.v; if (v) setTool(v); };
+  $('#segIns').onclick = (e) => { const v = e.target.closest('button')?.dataset.v; if (v) { S.insMode = v; saveUi(); renderPanel(); } };
+  $('#segDelText').onclick = (e) => { const v = e.target.closest('button')?.dataset.v; if (v) { S.delText = v; saveUi(); renderPanel(); } };
+  document.addEventListener('pointerdown', (e) => {
+    if (!e.target.closest('#flyout, #toolGroups')) closeFlyout();
+    if (!e.target.closest('#exportPop, #btnExport')) $('#exportPop').hidden = true;
+  });
+  $('#segSymLeader').onclick = (e) => { const v = e.target.closest('button')?.dataset.v; if (v) { S.symLeader = v === '1'; saveUi(); renderPanel(); } };
+  setTool('select');
+
+  // 作成者（付箋パネルと書き出し設定の両方にある）
+  const authors = document.querySelectorAll('.authorInput');
+  authors.forEach((inp) => {
+    inp.value = author();
+    inp.onchange = () => { localStorage.setItem('proof.author', inp.value.trim()); authors.forEach((x) => { x.value = inp.value.trim(); }); };
+  });
+
+  $('#btnOpen').onclick = () => $('#fileInput').click();
+  $('#fileInput').onchange = async (e) => {
+    const f = e.target.files[0];
+    if (f) await openBytes(new Uint8Array(await f.arrayBuffer()), f.name);
+    e.target.value = '';
+  };
+  $('#btnExport').onclick = () => { const pop = $('#exportPop'); pop.hidden = !pop.hidden; };
+  $('#btnExportCancel').onclick = () => { $('#exportPop').hidden = true; };
+  $('#btnDoExport').onclick = () => { $('#exportPop').hidden = true; doExport(); };
+  // スタイル（線・塗り）
+  [['#stStrokeOn', 'stroke'], ['#stWidth', 'width'], ['#stFillOn', 'fill'], ['#stOpacity', 'opacity'], ['#stFont', 'fontSize'], ['#stFontFamily', 'font']]
+    .forEach(([id, key]) => $(id).addEventListener('change', () => onStyleInput(key)));
+  $('#stColorCustom').addEventListener('change', (e) => onStyleInput('color', e.target.value));
+  $('#stFillCustom').addEventListener('change', (e) => onStyleInput('fill', e.target.value));
+  $('#propSum').onclick = (e) => { const t = e.target.closest('button')?.dataset.t; if (t) { S.propTab = t; saveUi(); renderStyleBar(); } };
+  $('#stDash').onclick = (e) => { const v = e.target.closest('button')?.dataset.v; if (v) onStyleInput('dash', v); };
+  $('#stReset').onclick = () => {
+    const { a, type } = styleTarget();
+    if (!confirm(`${SUBJ[type]}の既定スタイルを初期値に戻しますか？`)) return;
+    S.styles[type] = { ...STYLE_DEFAULTS[type] };
+    saveStyles();
+    if (a) { pushUndo(); Object.assign(a, { width: 1, dash: 'solid', fill: null, stroke: true, font: 'gothic' }, STYLE_DEFAULTS[type]); fitText(a); }
+    refreshAll();
+  };
+  $('#ocgExport').checked = localStorage.getItem('proof.ocg') === '1';
+  $('#ocgExport').onchange = () => localStorage.setItem('proof.ocg', $('#ocgExport').checked ? '1' : '0');
+  $('#btnUndo').onclick = () => restore(S.undo, S.redo);
+  $('#btnRedo').onclick = () => restore(S.redo, S.undo);
+  // レイヤー名のダブルクリックで、その場で名前を変更（クリックで一覧が描き直されても効くよう一覧側で受ける）
+  $('#btnAddLayer').onclick = () => {
+    pushUndo();
+    const nm = `レイヤー${S.layers.length + 1}`;
+    const id = 'L' + Date.now().toString(36);
+    const palette = ['#e60012', '#0068b7', '#009944', '#e85298', '#f39800', '#601986'];
+    S.layers.push({ id, name: nm, color: palette[S.layers.length % palette.length], visible: true });
+    S.activeLayer = id;
+    S.collapsed?.delete(id);
+    refreshAll();
+    // 追加した行の名前をすぐ変更できるようにする
+    const span = $(`#annotList section[data-layer="${id}"] .nm`);
+    if (span) { span.scrollIntoView({ block: 'nearest' }); renameLayerInline(S.layers.at(-1), span); }
+  };
+  $('#zoomSelect').onchange = () => setZoom(+$('#zoomSelect').value);
+  $('#btnZoomOut').onclick = () => setZoom(S.zoom / 1.2);
+  $('#btnZoomIn').onclick = () => setZoom(S.zoom * 1.2);
+
+  // Ctrl+ホイール（ピンチ含む）はどこでもPDFだけを拡大縮小し、ブラウザ全体の拡大は止める。
+  // Shift+ホイールはPDF表示部分の上でのみ拡大縮小。
+  window.addEventListener('wheel', (e) => {
+    const inViewer = e.target.closest?.('#viewer');
+    if (!(e.ctrlKey || e.metaKey) && !(e.shiftKey && inViewer)) return;
+    e.preventDefault();
+    const dy = Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? e.deltaY : e.deltaX; // Shift+ホイールは deltaX になる環境がある
+    const unit = e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? 400 : 1;
+    const f = Math.min(1.5, Math.max(1 / 1.5, Math.exp(-dy * unit * 0.0015)));
+    setZoom(S.zoom * f, inViewer ? e : null);
+  }, { passive: false });
+
+  window.addEventListener('pointermove', (e) => { document.body.classList.toggle('ctrl', e.ctrlKey || e.metaKey); onMove(e); });
+  window.addEventListener('pointerup', onUp);
+
+  const viewer = $('#viewer');
+  viewer.addEventListener('pointerdown', (e) => {
+    const pan = S.tool === 'pan' || S.space || e.button === 1;
+    if (!pan || (e.button !== 0 && e.button !== 1)) return;
+    e.preventDefault(); e.stopPropagation(); // 注釈の作成・選択や入力欄のフォーカスを止める
+    commitEditor();
+    const sx = viewer.scrollLeft, sy = viewer.scrollTop, x0 = e.clientX, y0 = e.clientY;
+    viewer.classList.add('panning');
+    try { viewer.setPointerCapture(e.pointerId); } catch { /* 取得できなくてもドラッグは続行 */ }
+    const mv = (ev) => { viewer.scrollLeft = sx - (ev.clientX - x0); viewer.scrollTop = sy - (ev.clientY - y0); };
+    const up = () => {
+      viewer.classList.remove('panning');
+      viewer.removeEventListener('pointermove', mv);
+      viewer.removeEventListener('pointerup', up);
+      viewer.removeEventListener('pointercancel', up);
+    };
+    viewer.addEventListener('pointermove', mv);
+    viewer.addEventListener('pointerup', up);
+    viewer.addEventListener('pointercancel', up);
+  }, true);
+  viewer.addEventListener('mousedown', (e) => { if (e.button === 1) e.preventDefault(); }); // 中ボタンの自動スクロールを止める
+  window.addEventListener('keyup', (e) => {
+    if (e.code === 'Space' && S.space) { S.space = false; viewer.classList.toggle('pan', S.tool === 'pan'); }
+  });
+  window.addEventListener('blur', () => { S.space = false; viewer.classList.toggle('pan', S.tool === 'pan'); });
+  viewer.addEventListener('dragover', (e) => { e.preventDefault(); viewer.classList.add('dragover'); });
+  viewer.addEventListener('dragleave', () => viewer.classList.remove('dragover'));
+  viewer.addEventListener('drop', async (e) => {
+    e.preventDefault(); viewer.classList.remove('dragover');
+    const f = [...e.dataTransfer.files].find((x) => /pdf$/i.test(x.type) || /\.pdf$/i.test(x.name));
+    if (f) await openBytes(new Uint8Array(await f.arrayBuffer()), f.name);
+  });
+
+  const setCtrl = (e) => document.body.classList.toggle('ctrl', e.ctrlKey || e.metaKey);
+  window.addEventListener('keyup', setCtrl);
+  window.addEventListener('blur', () => document.body.classList.remove('ctrl'));
+  document.addEventListener('keydown', (e) => {
+    setCtrl(e);
+    if (e.key === 'Alt') { e.preventDefault(); setHover(null); } // Alt：必ず新しく描く（メニューバーへの移動も止める）
+    // Ctrl + / Ctrl - / Ctrl 0 はブラウザではなくPDFの倍率を変える
+    if ((e.ctrlKey || e.metaKey) && ['+', '=', ';', '-', '0'].includes(e.key)) {
+      e.preventDefault();
+      setZoom(e.key === '-' ? S.zoom / 1.2 : e.key === '0' ? 1 : S.zoom * 1.2);
+      return;
+    }
+    if (e.target.matches?.('input, textarea, select')) return;
+    if (e.code === 'Space') { // Space を押している間は手のひら
+      e.preventDefault();
+      if (!S.space) { S.space = true; $('#viewer').classList.add('pan'); }
+      return;
+    }
+    const k = e.key.toLowerCase();
+    if (e.ctrlKey || e.metaKey) {
+      if (k === 'z') { e.preventDefault(); restore(e.shiftKey ? S.redo : S.undo, e.shiftKey ? S.undo : S.redo); }
+      else if (k === 'y') { e.preventDefault(); restore(S.redo, S.undo); }
+      else if (k === 's') { e.preventDefault(); doExport(); }
+      else if (k === 'o') { e.preventDefault(); $('#fileInput').click(); }
+      else if (k === 'c' && S.textSel) { e.preventDefault(); copySelection(); }
+      return;
+    }
+    if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); deleteSelected(); return; }
+    if (e.key === 'Escape') {
+      closeFlyout(); $('#exportPop').hidden = true;
+      if (S.textSel) { S.textSel = null; drawAll(); renderProps(); return; }
+      setTool('select'); return;
+    }
+    if (e.key === 'Enter' && S.selected) { e.preventDefault(); openEditor(byId(S.selected), false); return; }
+    if (/^[1-9]$/.test(e.key) && !e.altKey) { // マイ記号
+      const s = S.mySymbols[+e.key - 1];
+      if (s) armSymbol(s);
+      return;
+    }
+    if (EXTRA_KEYS[k]) { setTool(EXTRA_KEYS[k]); return; }
+    for (const g of GROUPS) {
+      const it = g.items.find((x) => x[2] === k);
+      if (it) { setTool(itemTool(g, it[0])); return; }
+    }
+  });
+  window.addEventListener('beforeunload', (e) => { if (S.dirty && S.annots.length) { e.preventDefault(); e.returnValue = ''; } });
+
+  // ?src=xxx.pdf で直接開く（同一フォルダのPDFなど）
+  const src = new URLSearchParams(location.search).get('src');
+  if (src) fetch(src).then((r) => r.arrayBuffer()).then((b) => openBytes(new Uint8Array(b), src.split('/').pop()));
+
+  window.__proof = { S, exportPdf, importPdf, openBytes, setTool };
+}
+
+init();
