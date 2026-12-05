@@ -150,13 +150,14 @@ function loadUi() {
     textForm: u.textForm || 'callout', delText: u.delText === 'トルツメ' ? 'トルツメ' : 'トル',
     groupSel: { sel: 'select', text: 'text', line: 'line', fix: 'del', sym: 'symbol', mark: 'highlight', note: 'note', ...(u.groupSel || {}) },
     propTab: u.propTab || 'color', symTab: u.symTab || SYMBOL_GROUPS[0][0], symLeader: !!u.symLeader,
+    insLine: u.insLine !== false, insLineH: u.insLineH >= 2 && u.insLineH <= 80 ? +u.insLineH : 12,
     insMode: ['std', 'leader'].includes(u.insMode) ? u.insMode : u.insLeader ? 'leader' : 'std',
     fixMode: ['del', 'replace', 'strike'].includes(u.fixMode) ? u.fixMode : 'del',
     toolOrder: Array.isArray(u.toolOrder) ? u.toolOrder : [],
     rightTab: u.rightTab === 'pages' ? 'pages' : 'layer',
   };
 }
-const saveUi = () => localStorage.setItem('proof.ui', JSON.stringify({ textForm: S.textForm, delText: S.delText, groupSel: S.groupSel, propTab: S.propTab, symTab: S.symTab, symLeader: S.symLeader, insMode: S.insMode, fixMode: S.fixMode, toolOrder: S.toolOrder, rightTab: S.rightTab }));
+const saveUi = () => localStorage.setItem('proof.ui', JSON.stringify({ textForm: S.textForm, delText: S.delText, groupSel: S.groupSel, propTab: S.propTab, symTab: S.symTab, symLeader: S.symLeader, insMode: S.insMode, insLine: S.insLine, insLineH: S.insLineH, fixMode: S.fixMode, toolOrder: S.toolOrder, rightTab: S.rightTab }));
 const saveMySymbols = () => localStorage.setItem('proof.mySymbols', JSON.stringify(S.mySymbols));
 // ---- 線・塗りの既定値（ツールごと。変更すると localStorage に保存され、次回以降も使われる）
 const RED = '#e60012';
@@ -825,11 +826,11 @@ function placeSymbol(p, pt, txt, gap = null) {
 }
 
 // 挿入の縦線：∧の先端から文字の上端まで。別の線注釈にして、∧と同じグループに入れる（Acrobat でも標準の線として編集できる）
-// 文字が読み取れない位置（gap なし）では付けない
+// 文字の境目では文字の高さ、読み取れない位置（gap なし）では左パネルの高さ（S.insLineH）。縦線「なし」なら付けない
 function addInsertLine(p, caret, gap) {
-  if (!gap) return null;
+  if (!S.insLine) return null;
   const [x, y] = caret.pt;
-  const l = newAnnot('line', p, { points: [[x, y], [x, gap.y2]], color: caret.color, width: 1, dash: 'solid', opacity: 1 }, { noUndo: true });
+  const l = newAnnot('line', p, { points: [[x, y], [x, gap ? gap.y2 : y + S.insLineH]], color: caret.color, width: 1, dash: 'solid', opacity: 1 }, { noUndo: true });
   l.gid = caret.id;
   caret.gid = caret.id;
   return l;
@@ -2039,6 +2040,9 @@ function renderPanel() {
   seg('#segTextForm', S.textForm);
   seg('#segFix', t);
   seg('#segIns', S.insMode);
+  seg('#segInsLine', S.insLine ? 'auto' : 'none');
+  $('#insLineH').value = S.insLineH;
+  $('#insLineH').disabled = !S.insLine;
   seg('#segDelText', S.delText);
   seg('#segSymLeader', S.symLeader ? '1' : '0');
   $('#delTextBox').hidden = t !== 'del';
@@ -2107,6 +2111,8 @@ function init() {
   // 左パネルの切り替えボタン
   $('#segTextForm').onclick = (e) => { const v = e.target.closest('button')?.dataset.v; if (v) setTool(v); };
   $('#segFix').onclick = (e) => { const v = e.target.closest('button')?.dataset.v; if (v) setTool(v); };
+  $('#segInsLine').onclick = (e) => { const v = e.target.closest('button')?.dataset.v; if (v) { S.insLine = v === 'auto'; saveUi(); renderPanel(); } };
+  $('#insLineH').onchange = (e) => { const n = Math.round(+e.target.value); S.insLineH = n >= 2 && n <= 80 ? n : S.insLineH; saveUi(); renderPanel(); };
   $('#segIns').onclick = (e) => { const v = e.target.closest('button')?.dataset.v; if (v) { S.insMode = v; saveUi(); renderPanel(); } };
   $('#segDelText').onclick = (e) => { const v = e.target.closest('button')?.dataset.v; if (v) { S.delText = v; saveUi(); renderPanel(); } };
   document.addEventListener('pointerdown', (e) => {

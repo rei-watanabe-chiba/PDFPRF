@@ -66,6 +66,13 @@
         <button data-v="std" title="行の下に∧、その上に文字"><svg viewBox="0 0 24 24"><text x="12" y="9" text-anchor="middle" font-size="8" class="rt">あ</text><path d="M3 15.5h7M14 15.5h7" stroke-width="1"/><path d="M9 21 L12 16.5 L15 21" class="r"/></svg><span>標準</span></button>
         <button data-v="leader" title="∧＋引出し線の先に文字"><svg viewBox="0 0 24 24"><path d="M3 15.5h7M14 15.5h7" stroke-width="1"/><path d="M9 21 L12 16.5 L15 21" class="r"/><path d="M12 16.5 L17 9" class="r"/><text x="19.5" y="8" text-anchor="middle" font-size="7" class="rt">あ</text></svg><span>引出し線</span></button>
       </div>
+      <div class="prow" title="縦線：∧の先端から上へ、挿入文字までつなぐ線（∧と同じグループの線注釈）。文字の境目に置いたときは文字の高さ、文字が読み取れない所では右の高さで引きます">
+        <div class="seg tools" id="segInsLine" style="flex:1">
+          <button data-v="none" title="縦線なし"><svg viewBox="0 0 24 24"><text x="12" y="9" text-anchor="middle" font-size="8" class="rt">あ</text><path d="M3 15.5h7M14 15.5h7" stroke-width="1"/><path d="M9 21 L12 16.5 L15 21" class="r"/></svg></button>
+          <button data-v="auto" title="縦線あり（自動）：文字の高さに合わせる"><svg viewBox="0 0 24 24"><text x="12" y="8" text-anchor="middle" font-size="7" class="rt">あ</text><path d="M3 15.5h7M14 15.5h7" stroke-width="1"/><path d="M12 16.5 V10" class="r"/><path d="M9 21 L12 16.5 L15 21" class="r"/></svg></button>
+        </div>
+        <span title="文字が読み取れない所での縦線の高さ"><input type="number" id="insLineH" min="2" max="80" step="1"> pt</span>
+      </div>
       <p class="hint" id="insHint"></p>
     </section>
 
