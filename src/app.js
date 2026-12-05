@@ -1503,6 +1503,7 @@ function renderList() {
   const box = $('#annotList');
   box.innerHTML = '';
   S.collapsed ||= new Set();
+  S.collapsedPages ||= new Set();
   const key = (a) => (a.rect ? a.rect[3] : a.pt ? a.pt[1] : a.anchor ? a.anchor[1] : a.points ? a.points[0][1] : a.strokes[0][0][1]);
   $('#annotCount').textContent = `注釈 ${S.annots.length}`;
   for (const ly of S.layers) {
@@ -1554,7 +1555,21 @@ function renderList() {
       const mem = items.filter((x) => x.gid === a.gid);
       rows.push({ a: mem.find((x) => x.id === a.gid) || mem[0], group: mem });
     }
+    let lastPage = -1, pageClosed = false;
     for (const { a, group } of rows) {
+      if (a.page !== lastPage) { // ページごとの見出し（クリックで折りたたみ）
+        lastPage = a.page;
+        const pk = `${ly.id}:${a.page}`;
+        pageClosed = S.collapsedPages.has(pk);
+        const n = rows.filter((r) => r.a.page === a.page).length;
+        const ph = document.createElement('li');
+        ph.className = 'pghead' + (pageClosed ? ' closed' : '');
+        ph.title = 'クリックで折りたたむ／開く';
+        ph.innerHTML = `<span class="ptw"></span><span class="pn">p.${a.page + 1}</span><span class="pc">${n}</span>`;
+        ph.onclick = () => { S.collapsedPages.has(pk) ? S.collapsedPages.delete(pk) : S.collapsedPages.add(pk); renderList(); };
+        ul.append(ph);
+      }
+      if (pageClosed) continue;
       const li = document.createElement('li');
       const selA = byId(S.selected);
       const isSel = group ? selA?.gid === a.gid && !S.single : a.id === S.selected;
@@ -1565,9 +1580,9 @@ function renderList() {
       if (group) {
         const txt = group.map((x) => x.text).filter(Boolean).join(' → ');
         const open = S.openGroups.has(a.gid);
-        li.innerHTML = `<div class="meta"><span class="gtw" title="メンバーを開く／閉じる">${open ? '▾' : '▸'}</span>p.${a.page + 1}・グループ（${group.map((x) => SUBJ[x.type]).join('＋')}）</div>${txt ? `<div class="txt">${esc(txt)}</div>` : ''}`;
+        li.innerHTML = `<div class="meta"><span class="gtw" title="メンバーを開く／閉じる">${open ? '▾' : '▸'}</span>グループ（${group.map((x) => SUBJ[x.type]).join('＋')}）</div>${txt ? `<div class="txt">${esc(txt)}</div>` : ''}`;
         li.title = 'クリックでグループ全体を選択。▸でメンバーを個別に選択。ほかのレイヤーへドラッグで移動';
-      } else li.innerHTML = `<div class="meta">p.${a.page + 1}・${SUBJ[a.type]}${a.author ? '・' + esc(a.author) : ''}</div>${a.text ? `<div class="txt">${esc(a.text)}</div>` : ''}`;
+      } else li.innerHTML = `<div class="meta">${SUBJ[a.type]}${a.author ? '・' + esc(a.author) : ''}</div>${a.text ? `<div class="txt">${esc(a.text)}</div>` : ''}`;
       li.onclick = (e) => {
         if (!ly.visible) { status('非表示のレイヤーです。表示すると選択できます'); return; }
         if (group && e.target.closest('.gtw')) { S.openGroups.has(a.gid) ? S.openGroups.delete(a.gid) : S.openGroups.add(a.gid); return renderList(); }
@@ -1863,7 +1878,6 @@ function updateCurPage() {
 function applyRightTab() {
   $('#rtabLayer').hidden = S.rightTab !== 'layer';
   $('#rtabPages').hidden = S.rightTab !== 'pages';
-  $('#right').classList.toggle('pages-tab', S.rightTab === 'pages'); // ページタブは幅を狭く
   $('#rtabs').querySelectorAll('button').forEach((b) => { const on = b.dataset.t === S.rightTab; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); });
   if (S.rightTab === 'pages') TH.cells[TH.cur]?.b.scrollIntoView({ block: 'nearest' });
 }

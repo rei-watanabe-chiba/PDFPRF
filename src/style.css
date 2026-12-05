@@ -13,7 +13,9 @@ button.small { padding: 0 6px; font-size: 12px; }
 
 main { flex: 1; display: flex; min-height: 0; position: relative; }
 aside { width: 230px; overflow-y: auto; background: #fafbfc; border-right: 1px solid #e1e4e8; padding: 8px; }
-aside#right { border-right: 0; border-left: 1px solid #e1e4e8; width: 260px; padding: 0; display: flex; flex-direction: column; overflow: hidden; }
+/* 右パネルの幅（レイヤー／ページ共通）。ページタブのサムネイル（112px）の左右の余白を見て調整する */
+:root { --right-w: 200px; }
+aside#right { border-right: 0; border-left: 1px solid #e1e4e8; width: var(--right-w); padding: 0; display: flex; flex-direction: column; overflow: hidden; }
 aside h2 { font-size: 14px; margin: 6px 0 8px; display: flex; align-items: center; gap: 6px; }
 aside section + section { margin-top: 18px; border-top: 1px solid #e5e7ea; padding-top: 8px; }
 .hint { color: #777; font-size: 11px; line-height: 1.5; }
@@ -263,7 +265,6 @@ aside h2 #annotCount { font-size: 11px; font-weight: normal; color: #888; }
 #rtabs button.on { background: #fafbfc; color: #1d5fd1; border-bottom-color: #1d5fd1; }
 #right .rbody { flex: 1; min-height: 0; overflow-y: auto; padding: 8px; }
 #right .rbody[hidden] { display: none; }
-#right.pages-tab { width: 156px; }
 #thumbs { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 4px 0 8px; }
 #thumbs .th { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 0; border: 0; background: none; width: 112px; }
 #thumbs .th .im { width: 112px; background: #fff; border: 1px solid #c9ced5; box-sizing: border-box; display: block; overflow: hidden; }
@@ -272,3 +273,9 @@ aside h2 #annotCount { font-size: 11px; font-weight: normal; color: #888; }
 #thumbs .th:hover .im { border-color: #8aa4d6; }
 #thumbs .th.cur .im { border: 2px solid #1d5fd1; box-shadow: 0 0 0 3px rgba(29, 95, 209, .25); }
 #thumbs .th.cur .no { color: #1d5fd1; font-weight: 700; }
+#annotList li.pghead { display: flex; align-items: center; gap: 4px; margin: 4px 0 3px; padding: 1px 2px; font-size: 11px; font-weight: 600; color: #57606a; cursor: pointer; user-select: none; border-bottom: 1px solid #e5e7ea; }
+#annotList li.pghead:hover { color: #1d5fd1; }
+#annotList .ptw::before { content: "▾"; display: inline-block; width: 10px; color: #777; }
+#annotList .pghead.closed .ptw::before { content: "▸"; }
+#annotList .pghead .pn { flex: 1; }
+#annotList .pghead .pc { color: #888; font-weight: normal; }
