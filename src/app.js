@@ -1,7 +1,7 @@
 // pdf.js は古いブラウザにも対応した legacy 版を同梱して使う（ネット接続不要）
 import * as pdfjsLib from '../node_modules/pdfjs-dist/legacy/build/pdf.mjs';
 import {
-  importPdf, exportPdf, layoutText, fitText, calloutJoint, arrowHead, strikeLine, markShapes, FIX_MARKS, TEXT_TYPES, SUBJ, fillOf, dashArray, strokeW, DEFAULT_LAYER, DEFAULT_COLOR,
+  importPdf, exportPdf, layoutText, fitText, calloutJoint, calloutDotR, arrowHead, strikeLine, markShapes, FIX_MARKS, TEXT_TYPES, SUBJ, fillOf, dashArray, strokeW, DEFAULT_LAYER, DEFAULT_COLOR,
 } from './pdfio.js';
 
 // ---------------------------------------------------------------- pdf.js の準備
@@ -60,7 +60,7 @@ const docParams = (bytes) => (EMB
 // ---------------------------------------------------------------- 定義
 // 縦型ツールバーのグループ（右下に▸のあるボタンは長押しで候補を切り替え）。[ツール, 名前, キー]
 // 「テキスト」は左パネルの切り替えで実際のツールが変わる（S.textForm）
-// 「赤字修正」は左パネル上部のアイコンで トル・修正・線のみ を選ぶ（S.fixMode）。「挿入」は標準・上・引出し線（S.insMode）
+// 「赤字修正」は左パネル上部のアイコンで トル・修正・線のみ を選ぶ（S.fixMode）。「挿入」は標準・引出し線（S.insMode）
 // ツールバーの並びはドラッグで変えられる（S.toolOrder）
 const GROUPS = [
   { id: 'sel', short: '選択', items: [['select', '選択', 'v'], ['direct', 'ダイレクト選択', 'b'], ['pan', '手のひら', 'h']] },
@@ -96,11 +96,10 @@ const TOOL_HINT = {
   replace: '直す文字をなぞる → 取消線＋入力欄（空で確定すると取消線のみ）',
   del: '消す文字をなぞる → 取消線＋「トル」または「トルツメ」',
   strike: '消す文字をなぞる → 取消線のみ。文字のない所は Alt＋ドラッグで範囲',
-  insert: 'クリック：∧＋行の上に文字　ドラッグ：∧＋引出し線の先に文字',
+  insert: 'クリック：∧＋行の上に文字（引出し線にするときは左パネルで切り替え）',
 };
 const INS_HINT = {
-  std: 'クリック：行の下に∧、その上に文字　ドラッグ：引出し線の先に文字',
-  top: 'クリック：行の上に∨、その上に文字　ドラッグ：引出し線の先に文字',
+  std: 'クリック：行の下に∧、その上に文字',
   leader: 'クリック：∧＋引出し線の先に文字（ドラッグで文字の位置を指定）',
   highlight: 'PDFの文字をドラッグで選択して塗る。文字のない所は Alt＋ドラッグで範囲',
   underline: 'PDFの文字をドラッグで選択して下線を引く。文字のない所は Alt＋ドラッグで範囲',
@@ -151,14 +150,15 @@ function loadUi() {
     textForm: u.textForm || 'callout', delText: u.delText === 'トルツメ' ? 'トルツメ' : 'トル',
     groupSel: { sel: 'select', text: 'text', line: 'line', fix: 'del', sym: 'symbol', mark: 'highlight', note: 'note', ...(u.groupSel || {}) },
     propTab: u.propTab || 'color', symTab: u.symTab || SYMBOL_GROUPS[0][0], symLeader: !!u.symLeader,
-    insMode: ['std', 'top', 'leader'].includes(u.insMode) ? u.insMode : u.insLeader ? 'leader' : 'std',
+    insLine: u.insLine !== false, insLineH: u.insLineH >= 2 && u.insLineH <= 80 ? +u.insLineH : 12,
+    insMode: ['std', 'leader'].includes(u.insMode) ? u.insMode : u.insLeader ? 'leader' : 'std',
     fixMode: ['del', 'replace', 'strike'].includes(u.fixMode) ? u.fixMode : 'del',
     fixLine: ['line', 'diag', 'box'].includes(u.fixLine) ? u.fixLine : 'line',
     toolOrder: Array.isArray(u.toolOrder) ? u.toolOrder : [],
     rightTab: u.rightTab === 'pages' ? 'pages' : 'layer',
   };
 }
-const saveUi = () => localStorage.setItem('proof.ui', JSON.stringify({ textForm: S.textForm, delText: S.delText, groupSel: S.groupSel, propTab: S.propTab, symTab: S.symTab, symLeader: S.symLeader, insMode: S.insMode, fixMode: S.fixMode, fixLine: S.fixLine, toolOrder: S.toolOrder, rightTab: S.rightTab }));
+const saveUi = () => localStorage.setItem('proof.ui', JSON.stringify({ textForm: S.textForm, delText: S.delText, groupSel: S.groupSel, propTab: S.propTab, symTab: S.symTab, symLeader: S.symLeader, insMode: S.insMode, insLine: S.insLine, insLineH: S.insLineH, fixMode: S.fixMode, fixLine: S.fixLine, toolOrder: S.toolOrder, rightTab: S.rightTab }));
 const saveMySymbols = () => localStorage.setItem('proof.mySymbols', JSON.stringify(S.mySymbols));
 // ---- 線・塗りの既定値（ツールごと。変更すると localStorage に保存され、次回以降も使われる）
 const RED = '#e60012';
@@ -305,7 +305,7 @@ function relinkGroups() {
   const by = new Map();
   for (const a of S.annots) if (a.gid) (by.get(a.gid) || by.set(a.gid, []).get(a.gid)).push(a);
   for (const m of by.values()) {
-    if (m.length !== 2) continue;
+    if (m.length < 2) continue;
     const base = m.find((x) => x.type === 'strike' || x.type === 'caret');
     const txt = m.find((x) => x !== base && (x.type === 'callout' || (x.type === 'freetext' && base?.type === 'caret')));
     if (base && txt) { base.link = txt.id; txt.link = base.id; }
@@ -703,7 +703,8 @@ function drawPage(p) {
           const j = calloutJoint(a.rect, a.anchor), lw = Math.max(a.width ?? 1, 0.75);
           const d = path([toScreen(p, j), toScreen(p, a.anchor)]);
           el('path', { d, ...stroke, 'stroke-width': Math.max(1, lw * sc) }, g); hit(d);
-          el('path', { d: path(arrowHead(j, a.anchor, lw).map((q) => toScreen(p, q))), ...stroke, 'stroke-width': Math.max(1, lw * sc) }, g);
+          const [ax, ay] = toScreen(p, a.anchor);
+          el('circle', { cx: ax, cy: ay, r: calloutDotR(lw) * sc, fill: a.color, stroke: 'none' }, g); // 先端は丸（矢印は校正記号と紛れる）
         }
         const r = scrRect(p, a.rect), bw = strokeW(a) * sc;
         el('rect', { x: r.x + bw / 2, y: r.y + bw / 2, width: Math.max(0, r.w - bw), height: Math.max(0, r.h - bw), fill: fc || 'rgba(0,0,0,0)', stroke: bw > 0 ? a.color : 'none', 'stroke-width': bw, ...(da && bw > 0 ? { 'stroke-dasharray': da.map((v) => v * sc).join(' ') } : {}), 'pointer-events': 'all' }, g);
@@ -824,6 +825,18 @@ function placeSymbol(p, pt, txt, gap = null) {
   } else shiftScreen(p, a, pt[0] - (r.x + r.w / 2), pt[1] - (r.y + r.h / 2));
   return a;
 }
+
+// 挿入の縦線：∧の先端から文字の上端まで。別の線注釈にして、∧と同じグループに入れる（Acrobat でも標準の線として編集できる）
+// 文字の境目では文字の高さ、読み取れない位置（gap なし）では左パネルの高さ（S.insLineH）。縦線「なし」なら付けない
+function addInsertLine(p, caret, gap) {
+  if (!S.insLine) return null;
+  const [x, y] = caret.pt;
+  const l = newAnnot('line', p, { points: [[x, y], [x, gap ? gap.y2 : y + S.insLineH]], color: caret.color, width: 1, dash: 'solid', opacity: 1 }, { noUndo: true });
+  l.gid = caret.id;
+  caret.gid = caret.id;
+  return l;
+}
+const insertLineOf = (caret) => (caret.gid ? S.annots.find((x) => x.type === 'line' && x.gid === caret.gid) : null);
 
 // なぞって指示：対象（取消線・∧）に結び付いた引出し指示を、アンカーの右上（はみ出すなら左・下）に作る
 function addTraceCallout(p, target, anchor, text) {
@@ -1015,12 +1028,12 @@ function onDown(e, p) {
     select(a.id); openEditor(a, true);
     return;
   } else if (tool === 'insert') {
-    // クリック：∧＋行の上に文字（線なし）。ドラッグ：∧＋引出し線の先に文字（判定は onMove / onUp）
-    // 「上」は行の上に∨。「引出し線」はクリックでも引出し線の先に文字
-    // PDFの文字の近くなら、文字の境目に合わせる（標準・引出し線は行の下端、上は行の上端）
-    const top = S.insMode === 'top', gap = gapAt(p, pt);
-    const start = gap ? toScreen(p, [gap.x, top ? gap.y2 : gap.y1]) : pt;
-    S.drag = { mode: 'insdown', p, start, a: null, top };
+    // 標準：クリック（ドラッグしても同じ）で∧＋行の上に文字（線なし）
+    // 引出し線：クリックでも引出し線の先に文字。ドラッグで文字の位置を指定（判定は onMove / onUp）
+    // PDFの文字の近くなら、文字の境目（行の下端）に合わせる
+    const gap = gapAt(p, pt);
+    const start = gap ? toScreen(p, [gap.x, gap.y1]) : pt;
+    S.drag = { mode: 'insdown', p, start, a: null, gap };
     try { p.svg.setPointerCapture(e.pointerId); } catch { /* 合成イベント */ }
     return;
   } else if (tool === 'symbol') {
@@ -1073,8 +1086,9 @@ function onMove(e) {
   const dist = Math.hypot(pt[0] - d.start[0], pt[1] - d.start[1]);
   if (dist > 3) d.moved = true;
   if (d.mode === 'insdown') {
-    if (dist <= 6) return;
-    const caret = newAnnot('caret', p, { pt: toPdf(p, d.start), ...(d.top ? { down: true } : {}) });
+    if (dist <= 6 || S.insMode !== 'leader') return; // 標準はドラッグしても引出し線にしない
+    const caret = newAnnot('caret', p, { pt: toPdf(p, d.start) });
+    addInsertLine(p, caret, d.gap);
     d.a = addTraceCallout(p, caret, d.start, '');
     Object.assign(d, { mode: 'calloutbox', creating: true });
     select(d.a.id, false);
@@ -1146,7 +1160,8 @@ function onUp() {
     return;
   }
   if (d.mode === 'insdown') {
-    const caret = newAnnot('caret', p, { pt: toPdf(p, d.start), ...(d.top ? { down: true } : {}) });
+    const caret = newAnnot('caret', p, { pt: toPdf(p, d.start) });
+    addInsertLine(p, caret, d.gap);
     const t = S.insMode === 'leader' ? addTraceCallout(p, caret, d.start, '') : addInsertBeside(p, caret, '');
     select(t.id, false); refreshAll(); openEditor(t, true);
     return;
@@ -1313,7 +1328,7 @@ function commitEditor() {
     const remove = (x) => S.annots.splice(S.annots.indexOf(x), 1);
     if (ed.isNew) {
       remove(a);
-      if (linked?.type === 'caret') { remove(linked); S.undo.pop(); } // 挿入指示：∧ごと取り消す
+      if (linked?.type === 'caret') { const vl = insertLineOf(linked); if (vl) remove(vl); remove(linked); S.undo.pop(); } // 挿入指示：∧ごと取り消す
       else if (linked) delete linked.link; // 赤字：取消線だけ残す
       else S.undo.pop();
     } else { pushUndo(); remove(a); if (linked) delete linked.link; }
@@ -1449,7 +1464,7 @@ function renderProps() {
     <label>レイヤー <select data-k="layer">${S.layers.map((l) => `<option value="${l.id}" ${l.id === a.layer ? 'selected' : ''}>${esc(l.name)}</option>`).join('')}</select></label>
     <div class="hint">${isText ? 'テキスト' : 'コメント（Acrobatのポップアップに表示）'}</div>
     <textarea data-k="text">${esc(a.text || '')}</textarea>
-    ${insertOf(a) ? `<div class="prow"><span class="hint">挿入指示の文字</span><button id="btnInsConv">${a.type !== 'callout' ? '引出し線にする' : insertOf(a).down ? '∨の上に置く' : '∧の上（行の上）に置く'}</button></div>` : ''}
+    ${insertOf(a) ? `<div class="prow"><span class="hint">挿入指示の文字</span><button id="btnInsConv">${a.type !== 'callout' ? '引出し線にする' : '∧の上（行の上）に置く'}</button></div>` : ''}
     <div class="row"><button id="btnDel">${gn && !S.single ? 'グループごと削除 (Del)' : '削除 (Del)'}</button></div>`;
   if ($('#btnUngroup')) $('#btnUngroup').onclick = ungroupSelected;
   if ($('#segMark')) $('#segMark').onclick = (e) => {
@@ -2060,6 +2075,9 @@ function renderPanel() {
   seg('#segTextForm', S.textForm);
   seg('#segFix', t);
   seg('#segIns', S.insMode);
+  seg('#segInsLine', S.insLine ? 'auto' : 'none');
+  $('#insLineH').value = S.insLineH;
+  $('#rowInsLineH').style.display = S.insLine ? '' : 'none'; // 縦線なしのときは高さ欄を出さない
   seg('#segDelText', S.delText);
   seg('#segFixLine', S.fixLine);
   seg('#segSymLeader', S.symLeader ? '1' : '0');
@@ -2129,6 +2147,8 @@ function init() {
   // 左パネルの切り替えボタン
   $('#segTextForm').onclick = (e) => { const v = e.target.closest('button')?.dataset.v; if (v) setTool(v); };
   $('#segFix').onclick = (e) => { const v = e.target.closest('button')?.dataset.v; if (v) setTool(v); };
+  $('#segInsLine').onclick = (e) => { const v = e.target.closest('button')?.dataset.v; if (v) { S.insLine = v === 'auto'; saveUi(); renderPanel(); } };
+  $('#insLineH').onchange = (e) => { const n = Math.round(+e.target.value); S.insLineH = n >= 2 && n <= 80 ? n : S.insLineH; saveUi(); renderPanel(); };
   $('#segIns').onclick = (e) => { const v = e.target.closest('button')?.dataset.v; if (v) { S.insMode = v; saveUi(); renderPanel(); } };
   $('#segFixLine').onclick = (e) => { const v = e.target.closest('button')?.dataset.v; if (v) { S.fixLine = v; saveUi(); renderPanel(); } };
   $('#segDelText').onclick = (e) => { const v = e.target.closest('button')?.dataset.v; if (v) { S.delText = v; saveUi(); renderPanel(); } };

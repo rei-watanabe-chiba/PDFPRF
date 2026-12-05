@@ -155,6 +155,9 @@ export function arrowHead(from, tip, w) {
   return [[bx - uy * L * 0.45, by + ux * L * 0.45], tip, [bx + uy * L * 0.45, by - ux * L * 0.45]];
 }
 
+// 引出し線の先端の丸（塗り）の半径。矢印だと校正記号の「→」と紛れるため丸にしている
+export const calloutDotR = (w) => Math.max(2, w * 1.8);
+
 export const hexToRgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255);
 export const rgbToHex = (a) =>
   '#' + a.map((v) => Math.round(Math.max(0, Math.min(1, v)) * 255).toString(16).padStart(2, '0')).join('');
@@ -505,6 +508,7 @@ export async function exportPdf(baseBytes, annots0, layers, opts = {}) {
     Math.min(...pts.map((p) => p[0])) - pad, Math.min(...pts.map((p) => p[1])) - pad,
     Math.max(...pts.map((p) => p[0])) + pad, Math.max(...pts.map((p) => p[1])) + pad,
   ];
+  const dotOps = ([x, y], r) => { const k = r * 0.5523; return `${f(x + r)} ${f(y)} m ${f(x + r)} ${f(y + k)} ${f(x + k)} ${f(y + r)} ${f(x)} ${f(y + r)} c ${f(x - k)} ${f(y + r)} ${f(x - r)} ${f(y + k)} ${f(x - r)} ${f(y)} c ${f(x - r)} ${f(y - k)} ${f(x - k)} ${f(y - r)} ${f(x)} ${f(y - r)} c ${f(x + k)} ${f(y - r)} ${f(x + r)} ${f(y - k)} ${f(x + r)} ${f(y)} c`; };
   const poly = (pts) => pts.map((p, i) => `${f(p[0])} ${f(p[1])} ${i ? 'l' : 'm'}`).join(' ');
 
   const groupRef = new Map(), groupKids = [];
@@ -648,12 +652,12 @@ export async function exportPdf(baseBytes, annots0, layers, opts = {}) {
           const lw = Math.max(w, 0.75);
           d.IT = 'FreeTextCallout';
           d.CL = [...a.anchor, ...j].map(f);
-          d.LE = 'OpenArrow';
+          d.LE = 'Circle';
           const outer = bboxOf([a.anchor, [a.rect[0], a.rect[1]], [a.rect[2], a.rect[3]]], 0);
           const pad = Math.max(8, lw * 5);
           rect = [Math.min(outer[0], a.anchor[0] - pad), Math.min(outer[1], a.anchor[1] - pad), Math.max(outer[2], a.anchor[0] + pad), Math.max(outer[3], a.anchor[1] + pad)];
           d.RD = [a.rect[0] - rect[0], a.rect[1] - rect[1], rect[2] - a.rect[2], rect[3] - a.rect[3]].map(f);
-          ops = `q 1 J 1 j ${f(lw)} w ${col} RG ${poly([j, a.anchor])} S ${poly(arrowHead(j, a.anchor, lw))} S Q ` + ops;
+          ops = `q 1 J 1 j ${f(lw)} w ${col} RG ${poly([j, a.anchor])} S ${col} rg ${dotOps(a.anchor, calloutDotR(lw))} f Q ` + ops;
         }
         break;
       }
