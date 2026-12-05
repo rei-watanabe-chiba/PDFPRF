@@ -23,7 +23,6 @@
   <div id="flyout" hidden></div>
   <div id="exportPop" hidden>
     <h3>注釈付きPDFを書き出す</h3>
-    <label class="prow">作成者 <input class="authorInput" type="text" placeholder="注釈の作成者名"></label>
     <label class="prow chk" title="オン：レイヤーをPDFのレイヤーとして書き出し、Acrobatのレイヤーパネルで切り替え可能にします（Acrobatでは注釈の選択・文字編集ができなくなる場合があります）&#10;オフ：通常のコメントとして書き出し、Acrobatで自由に編集できます（非表示レイヤーの注釈は書き出しません）"><input type="checkbox" id="ocgExport"> PDFレイヤー化</label>
     <p class="hint">オフ（推奨）：Acrobatで自由に編集できる通常のコメント。非表示レイヤーは書き出しません</p>
     <div class="prow end"><button id="btnExportCancel">キャンセル</button><button id="btnDoExport" class="primary">書き出す</button></div>
@@ -31,6 +30,8 @@
 
   <!-- 左パネル：選んだツールに応じて中身が切り替わる -->
   <aside id="left">
+    <!-- 校正者名：新しく付ける注釈の作成者になる（Acrobatのコメントにも表示）。ブラウザに保存 -->
+    <label id="authorBar" title="これから付ける注釈の作成者として記録されます（PDFのコメントにも表示）">校正者 <input class="authorInput" type="text" placeholder="名前を入力" maxlength="40"></label>
     <h2 id="panelTitle">選択</h2>
 
     <section id="secPan" class="ctx">
@@ -85,8 +86,7 @@
 
     <section id="secNote" class="ctx">
       <p class="hint">クリックで付箋を置いてコメントを入力します。</p>
-      <label class="prow">作成者 <input class="authorInput" type="text" placeholder="注釈の作成者名"></label>
-    </section>
+      </section>
 
     <!-- 下部：線・塗りなどの設定（選択中の注釈、またはこれから描く注釈。変えた値はその種類の既定値として保存） -->
     <section id="secStyle" class="ctx">

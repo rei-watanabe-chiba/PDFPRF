@@ -2090,7 +2090,7 @@ function init() {
   $('#segSymLeader').onclick = (e) => { const v = e.target.closest('button')?.dataset.v; if (v) { S.symLeader = v === '1'; saveUi(); renderPanel(); } };
   setTool('select');
 
-  // 作成者（付箋パネルと書き出し設定の両方にある）
+  // 校正者名（左パネル最上部）
   const authors = document.querySelectorAll('.authorInput');
   authors.forEach((inp) => {
     inp.value = author();
