@@ -1106,7 +1106,10 @@ function onMove(e) {
           if (m.type === 'callout') m.anchor = [mo.anchor[0] + dx, mo.anchor[1] + dy];
           else moveAnnot(m, mo, dx, dy);
         }
-      } else for (const [m, o] of d.group || []) moveAnnot(m, o, cur[0] - s0[0], cur[1] - s0[1]);
+      } else {
+        for (const [m, o] of d.group || []) moveAnnot(m, o, cur[0] - s0[0], cur[1] - s0[1]);
+        if (MARK_TYPES.includes(a.type) && !a.gid) snapMarkRect(p, a); // 単独のマーカー・取消線は文字にスナップ
+      }
       break;
     }
     case 'create': a.rect = pdfRect(p, d.start, pt); break;
@@ -1121,7 +1124,10 @@ function onMove(e) {
       break;
     }
     default:
-      if (BOX_HANDLES.includes(d.mode) && d.box) resizeBox(d, pt);
+      if (BOX_HANDLES.includes(d.mode) && d.box) {
+        resizeBox(d, pt);
+        if (MARK_TYPES.includes(a.type) && !d.creating) snapMarkRect(p, a); // 大きさを変えたときも文字にそろえる
+      }
   }
   drawPage(p);
 }
@@ -1189,6 +1195,24 @@ function shiftScreen(p, a, dx, dy) {
   moveAnnot(a, JSON.parse(JSON.stringify(a)), p1[0] - p0[0], p1[1] - p0[1]);
 }
 
+// マーカー・取消線系の注釈を、いまの範囲に中心が入る文字の枠にそろえる（行ごとの枠にも直す）。そろえられたら true
+const MARK_TYPES = ['strike', 'underline', 'highlight'];
+function snapMarkRect(p, a) {
+  if (!p.chars?.length) return false;
+  const rs = a.quads?.length ? a.quads : [a.rect];
+  let i0 = -1, i1 = -1;
+  p.chars.forEach((c, i) => {
+    const cx = (c.x1 + c.x2) / 2, cy = (c.y1 + c.y2) / 2;
+    if (rs.some((r) => cx >= r[0] && cx <= r[2] && cy >= r[1] && cy <= r[3])) { if (i0 < 0) i0 = i; i1 = i; }
+  });
+  if (i0 < 0) return false;
+  const lines = selLines(p, { i0, i1 });
+  if (!lines.length) return false;
+  const quads = lines.map((l) => l.r);
+  a.rect = unionRect(quads);
+  if (quads.length > 1) a.quads = quads; else delete a.quads;
+  return true;
+}
 // ダイレクト選択での移動：取消線は行の中心・文字の境目へ、∧は文字の境目へスナップ（文字がなければそのまま）
 function snapToText(p, a, o) {
   const sc = p.viewport.scale;
@@ -1197,6 +1221,7 @@ function snapToText(p, a, o) {
     if (gap) a.pt = [gap.x, a.down ? gap.y2 : gap.y1];
     return;
   }
+  if (MARK_TYPES.includes(a.type) && snapMarkRect(p, a)) return;
   if (a.type !== 'strike' || a.quads || !p.chars?.length) return;
   const [x0, y0, x1, y1] = a.rect, cy = (y0 + y1) / 2;
   const ci = nearestChar(p, toScreen(p, [(x0 + x1) / 2, cy]), 24);
@@ -1419,6 +1444,7 @@ function renderProps() {
   const gn = a.gid ? membersOf(a).length : 0;
   box.innerHTML = `
     ${gn ? `<div class="prow"><span class="hint">グループ（${gn}件）${S.single ? '：この注釈だけを選択中' : '：まとめて移動・削除'}</span><button id="btnUngroup">グループ解除</button></div>` : ''}
+    ${a.type === 'strike' ? `<div class="lbl">修正位置の線</div><div class="seg" id="segMark">${Object.entries(FIX_MARKS).map(([k, n]) => `<button data-v="${k}" class="${(a.mark || 'line') === k ? 'sel' : ''}">${n}</button>`).join('')}</div>` : ''}
     <div class="hint">${SUBJ[a.type]}・p.${a.page + 1}${a.author ? '・' + esc(a.author) : ''}</div>
     <label>レイヤー <select data-k="layer">${S.layers.map((l) => `<option value="${l.id}" ${l.id === a.layer ? 'selected' : ''}>${esc(l.name)}</option>`).join('')}</select></label>
     <div class="hint">${isText ? 'テキスト' : 'コメント（Acrobatのポップアップに表示）'}</div>
@@ -1426,6 +1452,14 @@ function renderProps() {
     ${insertOf(a) ? `<div class="prow"><span class="hint">挿入指示の文字</span><button id="btnInsConv">${a.type !== 'callout' ? '引出し線にする' : insertOf(a).down ? '∨の上に置く' : '∧の上（行の上）に置く'}</button></div>` : ''}
     <div class="row"><button id="btnDel">${gn && !S.single ? 'グループごと削除 (Del)' : '削除 (Del)'}</button></div>`;
   if ($('#btnUngroup')) $('#btnUngroup').onclick = ungroupSelected;
+  if ($('#segMark')) $('#segMark').onclick = (e) => {
+    const v = e.target.closest('button')?.dataset.v;
+    if (!v || (a.mark || 'line') === v) return;
+    pushUndo();
+    if (v === 'line') delete a.mark; else a.mark = v;
+    a.modified = Date.now();
+    refreshAll();
+  };
   if ($('#btnInsConv')) $('#btnInsConv').onclick = () => convertInsert(a);
   box.querySelectorAll('[data-k]').forEach((inp) => {
     inp.addEventListener('change', () => {
