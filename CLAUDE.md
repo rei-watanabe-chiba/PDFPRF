@@ -43,6 +43,12 @@
   クラウドでは dist をコミットしない。dist が競合したら src をマージしてから `node build.mjs` で作り直す
 - 作業の終わりにはビルド・コミット・push まで行う（クラウドは GitHub の main から始まるため）
 
+## デザインモック（クラウド・ローカル共通で見る場所）
+- アーティファクト「PDF校正ツール デザインモック」（slug `6b56013d-e028-485f-b34e-fedea4fd0feb`、https://claude.ai/artifact/EFkUGuWXCWd7PSKQ91uwGE）。
+  左パネルは src/index.html・src/style.css の実部品で描くので、他のツールと並べて比べられる
+- 案を変えるとき: `tools/build-mock.mjs` の PROPOSALS などを書き換え → `node tools/build-mock.mjs`（mock/index.html を作る。git管理外）
+  → publish_files で同じ slug に上書き（base_version は get_artifact で確認）。案が決まって実装したら、その案はモックから外す
+
 ## 守ること
 - 対象ブラウザは Chrome/Edge 87 相当（esbuild の target）。外部への通信・CDN は使わない
 - 注釈は標準のPDF注釈として書き出す（独自の項目は /ProofLayer など補助的なものだけ）
