@@ -127,6 +127,15 @@ export function strikeLine(a, rot = a.rot || 0) {
   return [lerp(c.bl, c.tl), lerp(c.br, c.tr)];
 }
 
+// 赤字の印の形（画面で見た向きで）：横線（取消線）・斜線（左下→右上）・四角囲み。折れ線のリストで返す
+export const FIX_MARKS = { line: '横線', diag: '斜線', box: '四角囲み' };
+export function markShapes(a, rot = a.rot || 0) {
+  const c = corners(a.rect, rot);
+  if (a.mark === 'diag') return [[c.bl, c.tr]];
+  if (a.mark === 'box') return [[c.tl, c.tr, c.br, c.bl, c.tl]];
+  return [strikeLine(a, rot)];
+}
+
 // 引出し線の接続点（枠の、アンカーに面した辺の中点）
 export function calloutJoint(rect, anchor) {
   const [x1, y1, x2, y2] = rect;
@@ -217,6 +226,23 @@ export async function importPdf(bytes, opts = {}) {
       const a = toModel(d, st, pi);
       if (!a) { keep.push(o); continue; }
       a.rot = ((page.getRotation().angle % 360) + 360) % 360;
+      // 斜線・四角囲み（/ProofMark 付きの Square／Line／Ink）は、赤字の印（strike）に戻す
+      const pm = text(d, 'ProofMark');
+      if (pm === 'box' || pm === 'diag') {
+        a.mark = pm;
+        if (a.type === 'rect') { a.type = 'strike'; delete a.fill; }
+        else if (a.type === 'line' && a.points) {
+          const xs = a.points.map((q) => q[0]), ys = a.points.map((q) => q[1]);
+          Object.assign(a, { type: 'strike', rect: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] }); delete a.points;
+        } else if (a.type === 'ink') {
+          const qn = nums(d.get(N('ProofQuads'))), quads = [];
+          for (let k = 0; qn && k + 4 <= qn.length; k += 4) quads.push(qn.slice(k, k + 4));
+          if (quads.length) {
+            Object.assign(a, { type: 'strike', rect: [Math.min(...quads.map((x) => x[0])), Math.min(...quads.map((x) => x[1])), Math.max(...quads.map((x) => x[2])), Math.max(...quads.map((x) => x[3]))], ...(quads.length > 1 ? { quads } : {}) });
+            delete a.strokes;
+          } else delete a.mark;
+        } else delete a.mark;
+      }
       // レイヤー
       // /OC は OCG そのもの、または OCMD（複数の OCG をまとめたもの。先頭の OCG を使う）
       let ocRef = d.get(N('OC'));
@@ -549,6 +575,28 @@ export async function exportPdf(baseBytes, annots0, layers, opts = {}) {
         d.Subtype = { highlight: 'Highlight', strike: 'StrikeOut', underline: 'Underline' }[a.type];
         // 文字の選択から作ったものは行ごとの枠（quads）。QuadPoints に1行ずつ並べる
         const qs = a.quads?.length ? a.quads : [a.rect];
+        if (a.type === 'strike' && (a.mark === 'diag' || a.mark === 'box')) {
+          // 斜線・四角囲み：標準の Line／Square（複数行は Ink）として書き出し、/ProofMark で元の形に戻せるようにする
+          d.ProofMark = PDFString.of(a.mark);
+          d.Subj = PDFHexString.fromText(FIX_MARKS[a.mark]);
+          const shapes = qs.flatMap((q) => markShapes({ ...a, rect: q }, pageRot));
+          if (qs.length === 1 && a.mark === 'box') {
+            const [bx1, by1, bx2, by2] = qs[0];
+            d.Subtype = 'Square'; d.BS = bs;
+            rect = [bx1 - w / 2, by1 - w / 2, bx2 + w / 2, by2 + w / 2];
+            ops = `${f(w)} w ${col} RG ${f(bx1)} ${f(by1)} ${f(bx2 - bx1)} ${f(by2 - by1)} re S`;
+          } else if (qs.length === 1) {
+            d.Subtype = 'Line'; d.L = shapes[0].flat().map(f); d.LE = ['None', 'None']; d.BS = bs;
+            rect = bboxOf(shapes[0], Math.max(2, w * 2));
+            ops = `1 J ${f(w)} w ${col} RG ${poly(shapes[0])} S`;
+          } else {
+            d.Subtype = 'Ink'; d.InkList = shapes.map((s) => s.flat().map(f)); d.BS = bs;
+            d.ProofQuads = qs.flat().map(f);
+            rect = bboxOf(shapes.flat(), w + 1);
+            ops = `1 J 1 j ${f(w)} w ${col} RG ` + shapes.map((s) => poly(s) + ' S').join(' ');
+          }
+          break;
+        }
         d.QuadPoints = qs.flatMap((q) => { const c = corners(q, pageRot); return [...c.tl, ...c.tr, ...c.bl, ...c.br]; }).map(f);
         rect = [x1, y1, x2, y2];
         if (a.type === 'highlight') {

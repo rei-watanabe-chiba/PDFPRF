@@ -1,7 +1,7 @@
 // pdf.js は古いブラウザにも対応した legacy 版を同梱して使う（ネット接続不要）
 import * as pdfjsLib from '../node_modules/pdfjs-dist/legacy/build/pdf.mjs';
 import {
-  importPdf, exportPdf, layoutText, fitText, calloutJoint, arrowHead, strikeLine, TEXT_TYPES, SUBJ, fillOf, dashArray, strokeW, DEFAULT_LAYER, DEFAULT_COLOR,
+  importPdf, exportPdf, layoutText, fitText, calloutJoint, arrowHead, strikeLine, markShapes, FIX_MARKS, TEXT_TYPES, SUBJ, fillOf, dashArray, strokeW, DEFAULT_LAYER, DEFAULT_COLOR,
 } from './pdfio.js';
 
 // ---------------------------------------------------------------- pdf.js の準備
@@ -153,11 +153,12 @@ function loadUi() {
     propTab: u.propTab || 'color', symTab: u.symTab || SYMBOL_GROUPS[0][0], symLeader: !!u.symLeader,
     insMode: ['std', 'top', 'leader'].includes(u.insMode) ? u.insMode : u.insLeader ? 'leader' : 'std',
     fixMode: ['del', 'replace', 'strike'].includes(u.fixMode) ? u.fixMode : 'del',
+    fixLine: ['line', 'diag', 'box'].includes(u.fixLine) ? u.fixLine : 'line',
     toolOrder: Array.isArray(u.toolOrder) ? u.toolOrder : [],
     rightTab: u.rightTab === 'pages' ? 'pages' : 'layer',
   };
 }
-const saveUi = () => localStorage.setItem('proof.ui', JSON.stringify({ textForm: S.textForm, delText: S.delText, groupSel: S.groupSel, propTab: S.propTab, symTab: S.symTab, symLeader: S.symLeader, insMode: S.insMode, fixMode: S.fixMode, toolOrder: S.toolOrder, rightTab: S.rightTab }));
+const saveUi = () => localStorage.setItem('proof.ui', JSON.stringify({ textForm: S.textForm, delText: S.delText, groupSel: S.groupSel, propTab: S.propTab, symTab: S.symTab, symLeader: S.symLeader, insMode: S.insMode, fixMode: S.fixMode, fixLine: S.fixLine, toolOrder: S.toolOrder, rightTab: S.rightTab }));
 const saveMySymbols = () => localStorage.setItem('proof.mySymbols', JSON.stringify(S.mySymbols));
 // ---- 線・塗りの既定値（ツールごと。変更すると localStorage に保存され、次回以降も使われる）
 const RED = '#e60012';
@@ -538,7 +539,7 @@ function markSelection(type, p, sel, trace) {
   const lines = selLines(p, sel);
   if (!lines.length) return null;
   const quads = lines.map((l) => l.r);
-  const a = newAnnot(type, p, { rect: unionRect(quads), ...(quads.length > 1 ? { quads } : {}) });
+  const a = newAnnot(type, p, { rect: unionRect(quads), ...(quads.length > 1 ? { quads } : {}), ...(type === 'strike' && S.fixLine !== 'line' ? { mark: S.fixLine } : {}) });
   if (type === 'strike' && trace && trace !== 'none') {
     const r = scrRect(p, quads[0]);
     const c = addTraceCallout(p, a, [r.x + r.w / 2, r.y], trace === 'del' ? S.delText : '');
@@ -662,7 +663,7 @@ function drawPage(p) {
             if (a.type === 'highlight') el('rect', { x: rq.x, y: rq.y, width: rq.w, height: rq.h, fill: a.color, class: 'hl', 'fill-opacity': 0.4 }, g);
             else {
               el('rect', { x: rq.x, y: rq.y, width: rq.w, height: rq.h, fill: 'transparent' }, g);
-              el('path', { d: path(strikeLine({ ...a, rect: q }).map((pt) => toScreen(p, pt))), ...stroke }, g);
+              for (const sh of markShapes({ ...a, rect: q })) el('path', { d: path(sh.map((pt) => toScreen(p, pt))), ...stroke }, g);
             }
           }
         }
@@ -1031,7 +1032,7 @@ function onDown(e, p) {
     try { p.svg.setPointerCapture(e.pointerId); } catch { /* 合成イベント */ }
     return;
   } else if (tool === 'replace' || tool === 'del' || tool === 'strike') {
-    const a = newAnnot('strike', p, { rect: pdfRect(p, pt, pt) });
+    const a = newAnnot('strike', p, { rect: pdfRect(p, pt, pt), ...(S.fixLine !== 'line' ? { mark: S.fixLine } : {}) });
     S.drag = { mode: 'create', p, start: pt, a, creating: true, trace: tool === 'strike' ? null : tool };
   } else if (tool === 'ink') {
     const a = newAnnot('ink', p, { strokes: [[pdfPt]] });
@@ -2026,6 +2027,7 @@ function renderPanel() {
   seg('#segFix', t);
   seg('#segIns', S.insMode);
   seg('#segDelText', S.delText);
+  seg('#segFixLine', S.fixLine);
   seg('#segSymLeader', S.symLeader ? '1' : '0');
   $('#delTextBox').hidden = t !== 'del';
   $('#textFormHint').textContent = TOOL_HINT[S.textForm];
@@ -2094,6 +2096,7 @@ function init() {
   $('#segTextForm').onclick = (e) => { const v = e.target.closest('button')?.dataset.v; if (v) setTool(v); };
   $('#segFix').onclick = (e) => { const v = e.target.closest('button')?.dataset.v; if (v) setTool(v); };
   $('#segIns').onclick = (e) => { const v = e.target.closest('button')?.dataset.v; if (v) { S.insMode = v; saveUi(); renderPanel(); } };
+  $('#segFixLine').onclick = (e) => { const v = e.target.closest('button')?.dataset.v; if (v) { S.fixLine = v; saveUi(); renderPanel(); } };
   $('#segDelText').onclick = (e) => { const v = e.target.closest('button')?.dataset.v; if (v) { S.delText = v; saveUi(); renderPanel(); } };
   document.addEventListener('pointerdown', (e) => {
     if (!e.target.closest('#flyout, #toolGroups')) closeFlyout();
