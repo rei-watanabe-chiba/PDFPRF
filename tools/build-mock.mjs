@@ -105,6 +105,25 @@ const TOOLS = [
   ]],
   ['選択中の注釈（赤字の印）：選択ツールで取消線を選んだとき', [['line', '横線', false], ['diag', '斜線', false], ['box', '四角囲み', false], ['line', '横線（引出し線とグループ）', true]].map(([v, n, g]) => [n, propStrike(v, g)])],
 ];
+// ---- ヒント文の見せ方の案（赤字修正「修正＋直書き」で比較）
+{
+  const base = TOOLS.find((t) => t[0] === '赤字修正')[1].find((c) => c[0] === '修正＋直書き')[1];
+  const hints = [...base.matchAll(/<p class="hint">([\s\S]*?)<\/p>/g)].map((m) => m[1]);
+  const strip = base.replace(/<p class="hint">[\s\S]*?<\/p>/g, '');
+  const bar = (t) => `<div style="margin-top:6px;border:1px solid #c9ced6;background:#f1f3f6;font-size:11px;padding:3px 6px;color:#444">画面下の状態バー：${t}</div>`;
+  const info = (t) => `<span class="m-i" tabindex="0">ⓘ<span class="m-pop">${t}</span></span>`;
+  const withInfo = base.replace(/(<div class="lbl">[^<]*?)(<\/div>)/, '$1$2'); // 見出しはそのまま
+  const infoCard = strip.replace(/<div class="lbl">修正位置の示し方<\/div>/, `<div class="lbl">修正位置の示し方 ${info(hints[hints.length - 1])}</div>`)
+    .replace(/<div class="lbl">指示の入れ方<\/div>/, `<div class="lbl">指示の入れ方 ${info('印の真下の行間に直接書きます。行間が狭いと引出し線に切り替わります')}</div>`)
+    .replace('>直す文字<', `>直す文字 ${info(hints[0])}<`);
+  const fold = strip + `<details class="m-d"><summary>使い方のヒント</summary>${hints.map((h) => `<p class="hint">${h}</p>`).join('')}</details>`;
+  PROPOSALS.push(
+    ['現状：説明文を常に表示', base, `説明文 ${hints.length} 行。画面下の状態バーにも同じ文が出ている（重複）`],
+    ['案A：左パネルからは外し、状態バーだけ', strip + bar(hints[hints.length - 1]), '最も省スペース。状態バーは常に見える／ただし長い補足は入りにくい'],
+    ['案B：ⓘ にマウスを載せると表示', infoCard, '見出しの横に小さな ⓘ。カーソルを載せる／フォーカスで吹き出し。注意書きだけ残せる'],
+    ['案C：折りたたみ「使い方のヒント」', fold, '初期は閉じる。開いた状態は覚えておく。全部まとめて読み返したいとき向き'],
+  );
+}
 const row = (items) => `<div class="m-row">${items.map(([t, b, n]) => panel(t, b, n)).join('')}</div>`;
 
 const page = `<!DOCTYPE html>
@@ -127,6 +146,10 @@ h3 { font-size: 14px; margin: 18px 0 8px; }
 .m-tx textarea { width: 100%; box-sizing: border-box; font-size: 13px; } .m-tx.on textarea { outline: 2px solid #1d5fd1; }
 .m-chips { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0; } .m-chips button { font-size: 11px; padding: 2px 8px; border: 1px solid #c8c8c8; border-radius: 10px; background: #fff; }
 aside.m-aside { width: 236px !important; height: auto !important; box-sizing: border-box; border: 1px solid #e1e4e8; display: block !important; overflow: visible !important; }
+.m-i { position: relative; display: inline-block; width: 14px; height: 14px; line-height: 14px; text-align: center; border-radius: 50%; background: #dbe6fb; color: #1d4fa8; font-size: 10px; cursor: help; margin-left: 2px; }
+.m-pop { display: none; position: absolute; left: -4px; top: 18px; width: 190px; z-index: 5; background: #333; color: #fff; padding: 6px 8px; border-radius: 4px; font-size: 11px; font-weight: normal; line-height: 1.4; text-align: left; }
+.m-i:hover .m-pop, .m-i:focus .m-pop { display: block; }
+.m-d summary { font-size: 11px; color: #1d4fa8; cursor: pointer; margin: 6px 0 2px; }
 .m-aside section[hidden] { display: block !important; }
 </style></head><body>
 <h1>PDF校正ツール デザインモック</h1>
