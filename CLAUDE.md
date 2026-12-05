@@ -52,6 +52,8 @@
 - モックは作業中のブランチの src から作る。`origin/claude/*` に未取り込みの画面変更があると、その分が古い表示で上書きされる。
   更新の前に `git log HEAD..origin/<他ブランチ> -- src/index.html src/app.js` で確認し、あれば先にそのブランチを取り込むか、ユーザーに確認する
 
+- 校正指示パレットの表示案だけの個別モック: `node tools/build-mock-sym.mjs`（mock-sym/index.html、git管理外）。アーティファクト slug `8d27ae70-5b4a-48a1-b38e-e96b4a04233f`（https://claude.ai/artifact/JRxwUArTdVixYqq6t91VpA）。案が決まって実装したら削除してよい
+
 ## 守ること
 - 対象ブラウザは Chrome/Edge 87 相当（esbuild の target）。外部への通信・CDN は使わない
 - 注釈は標準のPDF注釈として書き出す（独自の項目は /ProofLayer など補助的なものだけ）
