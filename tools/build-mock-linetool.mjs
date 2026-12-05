@@ -36,8 +36,8 @@ const NOTE = {
   line: '※「線引き」と名前が近く、紛らわしい（案：図形の線は「直線」）', symbol: '絵はテキストの引出し線と似る。ボタン名は「指示」だが、ツール名は「校正指示」',
   fix: '絵は「字＋取消線」。ボタン名は「修正」だが、ツール名は「赤字修正」', insert: '', highlight: '絵は蛍光ペン（鉛筆形）。線引きの絵と形が似ないように', underline: '線引きの絵は赤字修正の「字＋取消線」と重ならないものに', note: '',
 };
-const rows = GROUPS.flatMap((g) => g.items.map(([id, name, key], i) => `<tr><td>${svg(ICONS[id])}</td><td>${g.items.length > 1 ? (id === 'direct' ? 'ダイレクト' : name) : g.short}</td><td>${name}</td><td>${key.toUpperCase()}</td><td>${g.items.length > 1 ? '長押しで切替' : ''}</td><td>${NOTE[id] || NOTE[g.id] || ''}</td></tr>`)).join('');
-const toolbar = GROUPS.map((g) => tb(ICONS[g.items[0][0]], g.items.length > 1 ? (g.items[0][0] === 'direct' ? 'ダイレクト' : g.items[0][1]) : g.short, g.id === 'mark', g.items.length > 1)).join('');
+const rows = GROUPS.flatMap((g) => g.items.map(([id, name, key], i) => `<tr><td>${svg(ICONS[id])}</td><td>${g.items.length > 1 ? name : g.short}</td><td>${name}</td><td>${key.toUpperCase()}</td><td>${g.items.length > 1 ? '長押しで切替' : ''}</td><td>${NOTE[id] || NOTE[g.id] || ''}</td></tr>`)).join('');
+const toolbar = GROUPS.map((g) => tb(ICONS[g.items[0][0]], g.items.length > 1 ? g.items[0][1] : g.short, g.id === 'mark', g.items.length > 1)).join('');
 const page = `<!DOCTYPE html>
 <html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>線引きツールのアイコン案と、全ツールの文言確認（個別モック）</title>

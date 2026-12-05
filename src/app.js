@@ -63,9 +63,9 @@ const docParams = (bytes) => (EMB
 // 「赤字修正」は左パネル上部のアイコンで トル・修正 を選ぶ。「線引き」ツールは左パネルで 線引き を選ぶ（S.lineKind）（S.fixMode）。「挿入」は標準・引出し線（S.insMode）
 // ツールバーの並びはドラッグで変えられる（S.toolOrder）
 const GROUPS = [
-  { id: 'sel', short: '選択', items: [['select', '選択', 'v'], ['direct', 'ダイレクト選択', 'b'], ['pan', '手のひら', 'h']] },
+  { id: 'sel', short: '選択', items: [['select', '選択', 'v'], ['direct', '部分選択', 'b'], ['pan', '手のひら', 'h']] },
   { id: 'text', short: 'テキスト', items: [['text', 'テキスト', 't']] },
-  { id: 'line', short: '図形', items: [['line', '線', 'l'], ['rect', '矩形', 'r'], ['ellipse', '楕円', 'e'], ['arrow', '矢印', 'a'], ['ink', '手書き', 'p']] },
+  { id: 'line', short: '図形', items: [['line', '直線', 'l'], ['rect', '矩形', 'r'], ['ellipse', '楕円', 'e'], ['arrow', '矢印', 'a'], ['ink', '手書き', 'p']] },
   { id: 'sym', short: '指示', items: [['symbol', '校正指示', 's']] },
   { id: 'fix', short: '修正', items: [['fix', '赤字修正', 'd']] },
   { id: 'ins', short: '挿入', items: [['insert', '挿入', 'i']] },
@@ -81,7 +81,7 @@ const GROUP_OF = {
 // 追加のショートカット（左パネルの切り替え先へ直接）
 const EXTRA_KEYS = { c: 'callout', d: 'del', k: 'replace', x: 'strike' };
 const TOOL_NAME = {
-  select: '選択', direct: 'ダイレクト選択', pan: '手のひら', freetext: 'テキスト', callout: 'テキスト（引出し線）', line: '線', rect: '矩形', ellipse: '楕円', arrow: '矢印', ink: '手書き',
+  select: '選択', direct: '部分選択', pan: '手のひら', freetext: 'テキスト', callout: 'テキスト（引出し線）', line: '直線', rect: '矩形', ellipse: '楕円', arrow: '矢印', ink: '手書き',
   del: '赤字修正', replace: '赤字修正', insert: '挿入',
   symbol: '校正指示', highlight: 'マーカー', underline: '線引き', strike: '線引き', note: '付箋', caret: '挿入',
 };
@@ -121,7 +121,7 @@ const ICONS = {
   insert: '<path d="M5 17.5l5-6.5 5 6.5"/><rect x="6" y="2.5" width="8" height="5" rx="1"/>',
   highlight: '<path d="M12.5 3.5l4 4-6.5 6.5H6v-4z"/><path d="M3 17h14" stroke-width="2.6" opacity=".55"/>',
   strike: '<path d="M14 5.5c-.8-1.3-2.2-2-4-2-2.3 0-4 1.2-4 3 0 3.8 8 2.3 8 6.3 0 1.9-1.8 3.2-4.2 3.2-2 0-3.5-.8-4.3-2.3M3 10h14"/>',
-  underline: '<path d="M6 3.5v6.5a4 4 0 008 0V3.5M4 17h12"/>',
+  underline: '<path d="M8 3.5h4M10 3.5v10M8 13.5h4" stroke-width="1.5"/><path d="M2.5 9.5h4M13.5 9.5h4" stroke-width="1.9"/><path d="M2.5 17.5h15" stroke-width="1.9"/>',
   group: '<rect x="3" y="3" width="9" height="9" rx="1"/><rect x="8" y="8" width="9" height="9" rx="1"/>',
   note: '<path d="M4 4h12v9l-3.5 3.5H4z"/><path d="M16 13h-3.5v3.5M7 8h6M7 11h4"/>',
   open: '<path d="M3 6V4.5h5l1.5 2H17V16H3zM3 8.5h14"/>',
@@ -735,7 +735,7 @@ function drawPage(p) {
         break;
       }
     }
-    // ダイレクト選択：引出し線の先端は、選ばなくても直接つかめるように印を出す
+    // 部分選択：引出し線の先端は、選ばなくても直接つかめるように印を出す
     if (S.tool === 'direct' && a.type === 'callout' && S.selected !== a.id) {
       const q = toScreen(p, a.anchor);
       el('rect', { class: 'handle h-anchor', x: q[0] - 4.5, y: q[1] - 4.5, width: 9, height: 9, 'data-handle': 'anchor', 'data-id': a.id }, svg);
@@ -1078,7 +1078,7 @@ function onDown(e, p) {
       openEditor(a, false);
       return;
     }
-    const direct = tool === 'direct'; // ダイレクト選択：グループの中の1つだけを選ぶ
+    const direct = tool === 'direct'; // 部分選択：グループの中の1つだけを選ぶ
     select(a.id, true, direct);
     S.drag = { mode: hEl ? hEl.dataset.handle : 'move', p, start: pt, a, orig: JSON.parse(JSON.stringify(a)), box: shapeBox(p, a), moved: false, direct };
     if (direct && S.drag.mode === 'move') {
@@ -1316,7 +1316,7 @@ function snapMarkRect(p, a) {
   if (quads.length > 1) a.quads = quads; else delete a.quads;
   return true;
 }
-// ダイレクト選択での移動：取消線は行の中心・文字の境目へ、∧は文字の境目へスナップ（文字がなければそのまま）
+// 部分選択での移動：取消線は行の中心・文字の境目へ、∧は文字の境目へスナップ（文字がなければそのまま）
 function snapToText(p, a, o) {
   const sc = p.viewport.scale;
   if (a.type === 'caret') {
@@ -2118,11 +2118,10 @@ function setTool(t) {
 }
 
 // ---------------------------------------------------------------- 縦型ツールバー
-// 選択系のツール（選択・ダイレクト選択）
+// 選択系のツール（選択・部分選択）
 const isSelTool = (t) => t === 'select' || t === 'direct';
 // ツールバーのボタンの小さい文字：候補が複数あるグループは、いま選んでいる候補の名前（長押しで選ぶと文言も切り替わる）。1つだけのグループはグループ名
-const SHORT = { direct: 'ダイレクト' };
-const toolLabel = (g, id, name) => (g.items.length > 1 ? SHORT[id] || name : g.short);
+const toolLabel = (g, id, name) => (g.items.length > 1 ? name : g.short);
 const itemTool = (g, id) => (id === 'text' ? S.textForm : id === 'fix' ? S.fixMode : id === 'underline' ? S.lineKind : id);
 function groupItem(g) { return g.items.find((x) => x[0] === S.groupSel[g.id]) || g.items[0]; }
 // 保存した並び（S.toolOrder）の順。知らないグループは元の位置の順で後ろへ
