@@ -1461,7 +1461,7 @@ function renderProps() {
   const gn = a.gid ? membersOf(a).length : 0;
   box.innerHTML = `
     ${gn ? `<div class="prow"><span class="hint">グループ（${gn}件）${S.single ? '：この注釈だけを選択中' : '：まとめて移動・削除'}</span><button id="btnUngroup">グループ解除</button></div>` : ''}
-    ${a.type === 'strike' ? `<div class="lbl">修正位置の線</div><div class="seg" id="segMark">${Object.entries(FIX_MARKS).map(([k, n]) => `<button data-v="${k}" class="${(a.mark || 'line') === k ? 'sel' : ''}">${n}</button>`).join('')}</div>` : ''}
+    ${a.type === 'strike' ? `<div class="lbl">修正位置の線</div><div class="seg tools" id="segMark">${Object.keys(FIX_MARKS).map((k) => { const b = $(`#segFixLine [data-v="${k}"]`); return `<button data-v="${k}" title="${b.title}" class="${(a.mark || 'line') === k ? 'sel' : ''}">${b.innerHTML}</button>`; }).join('')}</div>` : ''}
     <div class="hint">${SUBJ[a.type]}・p.${a.page + 1}${a.author ? '・' + esc(a.author) : ''}</div>
     <label>レイヤー <select data-k="layer">${S.layers.map((l) => `<option value="${l.id}" ${l.id === a.layer ? 'selected' : ''}>${esc(l.name)}</option>`).join('')}</select></label>
     <div class="hint">${isText ? 'テキスト' : 'コメント（Acrobatのポップアップに表示）'}</div>
