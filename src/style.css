@@ -249,7 +249,7 @@ aside h2 #annotCount { font-size: 11px; font-weight: normal; color: #888; }
 
 /* ---- 右パネル：レイヤー＋注釈一覧
    見た目の調整は --row-h（行の高さ）・--ic（アイコン）・--fs（文字）で行う */
-#annotList { --row-h: 24px; --ic: 15px; --fs: 12.5px; }
+#annotList { --row-h: 22px; --ic: 14px; --fs: 12px; }
 #annotList .lgroup { margin-bottom: 10px; border-radius: 6px; }
 #annotList .lgroup.dropover { outline: 2px dashed #1d5fd1; outline-offset: 1px; background: #eef4ff; }
 body.annot-dragging #annotList .lgroup { outline: 1px dashed #b9c6dd; outline-offset: 1px; }
