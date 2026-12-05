@@ -96,6 +96,14 @@
       <p class="hint">クリックで付箋を置いてコメントを入力します。</p>
       </section>
 
+    <!-- 次に置く文字：テキスト・引出し線・修正・挿入で、先に入力してからPDFに置く -->
+    <section id="secNext" class="ctx">
+      <div class="lbl">次に置く文字</div>
+      <textarea id="nextText" rows="2" placeholder="文字を入れて、PDFをクリック"></textarea>
+      <div class="chips" id="nextChips"></div>
+      <p class="hint">PDFをクリック／ドラッグすると、この文字で置きます（空ならPDF上で入力）。</p>
+    </section>
+
     <!-- 下部：線・塗りなどの設定（選択中の注釈、またはこれから描く注釈。変えた値はその種類の既定値として保存） -->
     <section id="secStyle" class="ctx">
       <!-- 設定の要約：左に見本、右に項目ごとの1行。行をクリックすると下の詳細がその項目に切り替わる -->

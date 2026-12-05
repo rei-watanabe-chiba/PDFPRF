@@ -296,3 +296,13 @@ body.annot-dragging #annotList .lgroup { outline: 1px dashed #b9c6dd; outline-of
 #annotList li.grp .gtw { flex: none; width: 16px; text-align: center; cursor: pointer; color: #1d5fd1; }
 #annotList li.sub { margin-left: 14px; }
 #annotList li.empty { font-size: 11px; color: #aaa; padding: 6px; border: 1px dashed #d5d9df; border-radius: 4px; }
+
+/* テキスト入力欄（選択中・入力中）と「次に置く文字」 */
+.txbox { margin: 4px 0 8px; }
+.txh { display: flex; justify-content: space-between; align-items: center; margin-bottom: 3px; }
+.txh .lbl { margin: 0; }
+.txtag { font-size: 10px; color: #666; background: #eef0f3; border-radius: 8px; padding: 1px 7px; }
+.txtag.on { color: #1d4fa8; background: #e6efff; }
+.txbox textarea, #nextText { width: 100%; box-sizing: border-box; }
+.chips { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0; }
+.chips button { font-size: 11px; padding: 2px 8px; border: 1px solid #c8c8c8; border-radius: 10px; background: #fff; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

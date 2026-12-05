@@ -156,9 +156,10 @@ function loadUi() {
     fixLine: ['line', 'diag', 'box'].includes(u.fixLine) ? u.fixLine : 'line',
     toolOrder: Array.isArray(u.toolOrder) ? u.toolOrder : [],
     rightTab: u.rightTab === 'pages' ? 'pages' : 'layer',
+    recentTexts: Array.isArray(u.recentTexts) ? u.recentTexts.filter((x) => typeof x === 'string').slice(0, 6) : [],
   };
 }
-const saveUi = () => localStorage.setItem('proof.ui', JSON.stringify({ textForm: S.textForm, delText: S.delText, delFree: S.delFree, groupSel: S.groupSel, propTab: S.propTab, symTab: S.symTab, symLeader: S.symLeader, insMode: S.insMode, insLine: S.insLine, insLineH: S.insLineH, fixMode: S.fixMode, fixLine: S.fixLine, toolOrder: S.toolOrder, rightTab: S.rightTab }));
+const saveUi = () => localStorage.setItem('proof.ui', JSON.stringify({ textForm: S.textForm, delText: S.delText, delFree: S.delFree, groupSel: S.groupSel, propTab: S.propTab, symTab: S.symTab, symLeader: S.symLeader, insMode: S.insMode, insLine: S.insLine, insLineH: S.insLineH, fixMode: S.fixMode, fixLine: S.fixLine, toolOrder: S.toolOrder, rightTab: S.rightTab, recentTexts: S.recentTexts }));
 const saveMySymbols = () => localStorage.setItem('proof.mySymbols', JSON.stringify(S.mySymbols));
 // ---- 線・塗りの既定値（ツールごと。変更すると localStorage に保存され、次回以降も使われる）
 const RED = '#e60012';
@@ -218,6 +219,7 @@ const S = {
   styles: loadStyles(), lastDrawTool: 'callout', space: false,
   symbolText: 'トル', mySymbols: loadMySymbols(),
   textSel: null, // PDFの文字の選択 { page, i0, i1 }
+  nextText: { freetext: '', callout: '', replace: '', insert: '' }, // 「次に置く文字」（先に入力してから置く）
   ...loadUi(),
   recentColors: loadRecent(),
 };
@@ -227,6 +229,14 @@ const byId = (id) => S.annots.find((a) => a.id === id);
 const layerOf = (a) => S.layers.find((l) => l.id === a.layer);
 // 「トル」ツールが付ける指示の文字（自由入力のときは入力欄の文字）
 const delLabel = () => (S.delText === '自由' ? S.delFree.trim() : S.delText);
+// 「次に置く文字」：テキスト・引出し線・修正・挿入で、先に左パネルへ入れておいた文字（空ならPDF上で入力）
+const nextText = (tool) => (S.nextText[tool] || '').trim();
+function pushRecentText(t) {
+  t = (t || '').trim().replace(/\s+/g, ' ');
+  if (!t || t.length > 30) return;
+  S.recentTexts = [t, ...S.recentTexts.filter((x) => x !== t)].slice(0, 6);
+  saveUi();
+}
 const author = () => (localStorage.getItem('proof.author') || '').trim();
 
 function status(msg, ms = 2500) {
@@ -544,10 +554,12 @@ function markSelection(type, p, sel, trace) {
   const a = newAnnot(type, p, { rect: unionRect(quads), ...(quads.length > 1 ? { quads } : {}), ...(type === 'strike' && S.fixLine !== 'line' ? { mark: S.fixLine } : {}) });
   if (type === 'strike' && trace && trace !== 'none') {
     const r = scrRect(p, quads[0]);
-    const c = addTraceCallout(p, a, [r.x + r.w / 2, r.y], trace === 'del' ? delLabel() : '');
+    const pre = trace === 'replace' ? nextText('replace') : '';
+    const c = addTraceCallout(p, a, [r.x + r.w / 2, r.y], trace === 'del' ? delLabel() : pre);
     select(c.id, false);
     refreshAll();
-    if (trace === 'replace') openEditor(c, true);
+    if (pre) pushRecentText(pre);
+    if (trace === 'replace' && !pre) openEditor(c, true);
     return a;
   }
   select(a.id, false);
@@ -1091,7 +1103,9 @@ function onMove(e) {
     if (dist <= 6 || S.insMode !== 'leader') return; // 標準はドラッグしても引出し線にしない
     const caret = newAnnot('caret', p, { pt: toPdf(p, d.start) });
     addInsertLine(p, caret, d.gap);
-    d.a = addTraceCallout(p, caret, d.start, '');
+    const pre = nextText('insert');
+    d.a = addTraceCallout(p, caret, d.start, pre);
+    if (pre) { caret.text = pre; caret.modified = Date.now(); pushRecentText(pre); }
     Object.assign(d, { mode: 'calloutbox', creating: true });
     select(d.a.id, false);
   }
@@ -1164,8 +1178,10 @@ function onUp() {
   if (d.mode === 'insdown') {
     const caret = newAnnot('caret', p, { pt: toPdf(p, d.start) });
     addInsertLine(p, caret, d.gap);
-    const t = S.insMode === 'leader' ? addTraceCallout(p, caret, d.start, '') : addInsertBeside(p, caret, '');
-    select(t.id, false); refreshAll(); openEditor(t, true);
+    const pre = nextText('insert');
+    const t = S.insMode === 'leader' ? addTraceCallout(p, caret, d.start, pre) : addInsertBeside(p, caret, pre);
+    if (pre) { caret.text = pre; caret.modified = Date.now(); pushRecentText(pre); }
+    select(t.id, false); refreshAll(); if (!pre) openEditor(t, true);
     return;
   }
   if (d.mode === 'symdown') { select(placeSymbol(p, d.start, S.symbolText, d.gap).id, false); refreshAll(); return; }
@@ -1183,11 +1199,15 @@ function onUp() {
     const r = a.rect && scrRect(p, a.rect);
     if (d.mode === 'calloutbox') {
       if (!d.moved) { const sc = p.viewport.scale, s = d.start; a.rect = pdfRect(p, [s[0] + 25 * sc, s[1] - 30 * sc], [s[0] + 155 * sc, s[1] - 10 * sc]); }
+      if (!d.symbol && !a.link && !a.text) { const pre = nextText('callout'); if (pre) { a.text = pre; pushRecentText(pre); } }
       fitText(a);
-      if (!d.symbol) openEditor(a, true);
+      if (!d.symbol && !a.text) openEditor(a, true);
     } else if (a.type === 'freetext') {
       if (!d.moved || r.w < 20) { const sc = p.viewport.scale; a.rect = pdfRect(p, [r.x, r.y], [r.x + 150 * sc, r.y + 20 * sc]); }
-      fitText(a); openEditor(a, true);
+      const pre = nextText('freetext');
+      if (pre) { a.text = pre; pushRecentText(pre); }
+      fitText(a);
+      if (!pre) openEditor(a, true);
     } else if (['strike', 'underline'].includes(a.type) && r.w >= 3 && r.h < 6) {
       // 横になぞっただけの場合は、なぞった位置を中心に高さ10ptの範囲とする
       const cy = r.y + r.h / 2, hh = 5 * p.viewport.scale;
@@ -1198,9 +1218,11 @@ function onUp() {
     if (d.trace && S.annots.includes(a)) {
       // なぞって指示：取消線の上辺中央から引出し指示を出す
       const r2 = scrRect(p, a.rect);
-      const c = addTraceCallout(p, a, [r2.x + r2.w / 2, r2.y], d.trace === 'del' ? delLabel() : '');
+      const pre = d.trace === 'replace' ? nextText('replace') : '';
+      const c = addTraceCallout(p, a, [r2.x + r2.w / 2, r2.y], d.trace === 'del' ? delLabel() : pre);
       select(c.id, false);
-      if (d.trace === 'replace') { refreshAll(); openEditor(c, true); return; }
+      if (pre) pushRecentText(pre);
+      if (d.trace === 'replace' && !pre) { refreshAll(); openEditor(c, true); return; }
     }
   }
   if (d.mode === 'ink' && a.strokes[0].length < 2) a.strokes[0].push(a.strokes[0][0].slice());
@@ -1284,7 +1306,7 @@ function onDbl(e, p) {
 }
 
 // ---------------------------------------------------------------- テキスト編集
-function openEditor(a, isNew) {
+function openEditor(a, isNew, opts = {}) {
   commitEditor();
   const p = S.pages[a.page];
   const sc = p.viewport.scale;
@@ -1302,21 +1324,43 @@ function openEditor(a, isNew) {
   p.el.append(ta);
   S.editor = { id: a.id, ta, isNew, a };
   drawPage(p);
-  ta.focus();
+  if (!opts.noFocus) {
+    // PDF上に入力欄を出すとき、左パネルにも同じ文字の入力欄を出す（新規作成でも）
+    if (S.selected !== a.id) S.selected = a.id;
+    renderPanel(); renderProps();
+    ta.focus();
+  }
   ta.addEventListener('keydown', (e) => {
     e.stopPropagation();
     if (e.key === 'Escape') { e.preventDefault(); cancelEditor(); }
     if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); commitEditor(); }
   });
-  ta.addEventListener('input', () => {
+  ta.addEventListener('input', (e) => {
+    // 左パネルの入力欄へ同じ文字を写す（日本語の変換中は待つ）
+    const pt = $('#propBody [data-k="text"]');
+    if (pt && !e.isComposing && pt.value !== ta.value) pt.value = ta.value;
     if (!TEXT_TYPES.includes(a.type)) return;
     const tmp = { ...a, rect: a.rect.slice(), text: ta.value };
     fitText(tmp);
     ta.style.height = Math.max(40, scrRect(p, tmp.rect).h + 8) + 'px';
   });
-  ta.addEventListener('blur', () => setTimeout(commitEditor, 0));
+  ta.addEventListener('compositionend', () => ta.dispatchEvent(new Event('input')));
+  // 左パネルの入力欄へフォーカスが移るときは確定しない（同じ編集を続ける）
+  ta.addEventListener('blur', () => setTimeout(() => { if (document.activeElement?.matches?.('#propBody [data-k="text"]')) return; commitEditor(); }, 0));
 }
 
+// 左パネルの入力欄で打った文字を、PDF上の編集（入力欄・枠）へ打つたびに反映する。編集が始まっていなければここで始める
+function panelToSession(a, pta) {
+  if (!S.editor || S.editor.id !== a.id) openEditor(a, false, { noFocus: true });
+  const ed = S.editor;
+  if (ed.ta.value !== pta.value) { ed.ta.value = pta.value; ed.ta.dispatchEvent(new Event('input')); }
+  setTxState(true);
+}
+function setTxState(on) {
+  const tag = $('#txTag'), btns = $('#txBtns');
+  if (tag) { tag.textContent = on ? '編集中・PDF上と同期' : '確定済み'; tag.classList.toggle('on', on); }
+  if (btns) btns.style.display = on ? '' : 'none';
+}
 function commitEditor() {
   const ed = S.editor;
   if (!ed) return;
@@ -1339,6 +1383,7 @@ function commitEditor() {
   } else if (t !== a.text) {
     if (!ed.isNew) pushUndo();
     a.text = t; a.modified = Date.now(); fitText(a);
+    if (a.type !== 'symbol') pushRecentText(t);
   }
   // 挿入指示：引出し指示と∧の文字をそろえる（Acrobat の挿入テキストにも入る）
   if (t && linked && (linked.type === 'caret' || a.type === 'caret') && linked.text !== t) {
@@ -1422,6 +1467,13 @@ function deleteSelected() {
 }
 
 // ---------------------------------------------------------------- パネル
+// テキスト欄の見出し（どの文字を入れる欄か）
+function txLabel(a) {
+  if (a.type === 'caret' || insertOf(a)) return '挿入する文字';
+  if (a.link && byId(a.link)?.type === 'strike') return '指示の文字';
+  if (a.type === 'symbol') return '指示';
+  return TEXT_TYPES.includes(a.type) ? 'テキスト' : 'コメント';
+}
 const insertOf = (a) => (a.link && byId(a.link)?.type === 'caret' ? byId(a.link) : null);
 function renderProps() {
   const box = $('#propBody');
@@ -1464,8 +1516,11 @@ function renderProps() {
     ${a.type === 'strike' ? `<div class="lbl">修正位置の示し方</div><div class="seg tools" id="segMark">${Object.keys(FIX_MARKS).map((k) => { const b = $(`#segFixLine [data-v="${k}"]`); return `<button data-v="${k}" title="${b.title}" class="${(a.mark || 'line') === k ? 'sel' : ''}">${b.innerHTML}</button>`; }).join('')}</div>` : ''}
     <div class="hint">${SUBJ[a.type]}・p.${a.page + 1}${a.author ? '・' + esc(a.author) : ''}</div>
     <label>レイヤー <select data-k="layer">${S.layers.map((l) => `<option value="${l.id}" ${l.id === a.layer ? 'selected' : ''}>${esc(l.name)}</option>`).join('')}</select></label>
-    <div class="hint">${isText ? 'テキスト' : 'コメント（Acrobatのポップアップに表示）'}</div>
-    <textarea data-k="text">${esc(a.text || '')}</textarea>
+    <div class="txbox">
+      <div class="txh"><span class="lbl" ${isText ? '' : 'title="Acrobatのポップアップに表示されます"'}>${txLabel(a)}</span><span class="txtag${S.editor?.id === a.id ? ' on' : ''}" id="txTag">${S.editor?.id === a.id ? '編集中・PDF上と同期' : '確定済み'}</span></div>
+      <textarea data-k="text">${esc(S.editor?.id === a.id ? S.editor.ta.value : a.text || '')}</textarea>
+      <div class="prow end" id="txBtns" style="display:${S.editor?.id === a.id ? '' : 'none'}"><button class="primary" id="btnTxOk">確定 Ctrl+Enter</button><button id="btnTxCancel">取消 Esc</button></div>
+    </div>
     ${insertOf(a) ? `<div class="prow"><span class="hint">挿入指示の文字</span><button id="btnInsConv">${a.type !== 'callout' ? '引出し線にする' : '∧の上（行の上）に置く'}</button></div>` : ''}
     <div class="row"><button id="btnDel">${gn && !S.single ? 'グループごと削除 (Del)' : '削除 (Del)'}</button></div>`;
   if ($('#btnUngroup')) $('#btnUngroup').onclick = ungroupSelected;
@@ -1478,7 +1533,23 @@ function renderProps() {
     refreshAll();
   };
   if ($('#btnInsConv')) $('#btnInsConv').onclick = () => convertInsert(a);
-  box.querySelectorAll('[data-k]').forEach((inp) => {
+  // テキスト欄：打つたびにPDF上へ反映。確定は Ctrl+Enter／ボタン／欄の外をクリック、取消は Esc
+  const tbox = box.querySelector('[data-k="text"]');
+  tbox.addEventListener('input', (e) => { if (!e.isComposing) panelToSession(a, tbox); });
+  tbox.addEventListener('compositionend', () => panelToSession(a, tbox));
+  tbox.addEventListener('keydown', (e) => {
+    e.stopPropagation();
+    if (e.key === 'Escape') { e.preventDefault(); cancelEditor(); }
+    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); commitEditor(); }
+  });
+  tbox.addEventListener('blur', () => setTimeout(() => {
+    const act = document.activeElement;
+    if (S.editor && S.editor.id === a.id && act !== S.editor.ta && !act?.closest?.('#txBtns')) commitEditor();
+  }, 0));
+  for (const b of box.querySelectorAll('#txBtns button')) b.onmousedown = (e) => e.preventDefault(); // 押してもフォーカスを外さない
+  $('#btnTxOk').onclick = () => commitEditor();
+  $('#btnTxCancel').onclick = () => cancelEditor();
+  box.querySelectorAll('[data-k]:not([data-k="text"])').forEach((inp) => {
     inp.addEventListener('change', () => {
       const k = inp.dataset.k;
       const v = inp.type === 'checkbox' ? inp.checked : inp.type === 'number' ? +inp.value : inp.value;
@@ -2061,7 +2132,7 @@ function closeFlyout() { $('#flyout').hidden = true; }
 function renderPanel() {
   const t = S.tool, g = GROUP_OF[t];
   const a = byId(S.selected);
-  $('#panelTitle').textContent = isSelTool(t) && a ? `選択中：${SUBJ[a.type]}` : TOOL_NAME[t] || '';
+  $('#panelTitle').textContent = S.editor && a ? `入力中：${SUBJ[a.type]}` : isSelTool(t) && a ? `選択中：${SUBJ[a.type]}` : TOOL_NAME[t] || '';
   const show = (id, on) => { $(id).hidden = !on; };
   show('#secPan', t === 'pan');
   show('#secTextForm', g === 'text');
@@ -2070,7 +2141,8 @@ function renderPanel() {
   show('#secSym', g === 'sym');
   show('#secMark', g === 'mark');
   show('#secNote', g === 'note');
-  show('#propPanel', isSelTool(t));
+  show('#secNext', t in S.nextText);
+  show('#propPanel', isSelTool(t) || !!S.editor); // 入力中は、新規作成でもテキスト欄を出す
   const styled = isSelTool(t) ? !!(a && STYLE_DEFAULTS[a.type]) : !!(STYLE_DEFAULTS[t] || TRACE_TOOLS.includes(t));
   show('#secStyle', styled);
   const seg = (id, v) => $(id).querySelectorAll('button').forEach((b) => b.classList.toggle('sel', b.dataset.v === v));
@@ -2083,6 +2155,11 @@ function renderPanel() {
   seg('#segDelText', S.delText);
   seg('#segFixLine', S.fixLine);
   seg('#segSymLeader', S.symLeader ? '1' : '0');
+  if (t in S.nextText) {
+    const nt = $('#nextText');
+    if (nt !== document.activeElement) nt.value = S.nextText[t];
+    $('#nextChips').innerHTML = S.recentTexts.map((x) => `<button data-t="${esc(x)}" title="この文字を入れる">${esc(x)}</button>`).join('');
+  }
   $('#delTextBox').hidden = t !== 'del';
   $('#rowDelFree').style.display = S.delText === '自由' ? '' : 'none';
   if ($('#delFree') !== document.activeElement) $('#delFree').value = S.delFree;
@@ -2155,6 +2232,12 @@ function init() {
   $('#insLineH').onchange = (e) => { const n = Math.round(+e.target.value); S.insLineH = n >= 2 && n <= 80 ? n : S.insLineH; saveUi(); renderPanel(); };
   $('#segIns').onclick = (e) => { const v = e.target.closest('button')?.dataset.v; if (v) { S.insMode = v; saveUi(); renderPanel(); } };
   $('#segFixLine').onclick = (e) => { const v = e.target.closest('button')?.dataset.v; if (v) { S.fixLine = v; saveUi(); renderPanel(); } };
+  $('#nextText').oninput = (e) => { if (S.tool in S.nextText) S.nextText[S.tool] = e.target.value; };
+  $('#nextText').onkeydown = (e) => e.stopPropagation();
+  $('#nextChips').onclick = (e) => {
+    const b = e.target.closest('button');
+    if (b && S.tool in S.nextText) { S.nextText[S.tool] = b.dataset.t; $('#nextText').value = b.dataset.t; }
+  };
   $('#delFree').oninput = (e) => { S.delFree = e.target.value; saveUi(); };
   $('#segDelText').onclick = (e) => { const v = e.target.closest('button')?.dataset.v; if (v) { S.delText = v; saveUi(); renderPanel(); } };
   document.addEventListener('pointerdown', (e) => {
