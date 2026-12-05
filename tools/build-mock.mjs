@@ -33,12 +33,20 @@ const ins = (labelHtml) => {
   s = s.replace(/<span title="文字が読み取れない所での縦線の高さ">/, labelHtml).replace('<input type="number"', '<input type="number" value="12"');
   return s.replace(/ data-key="mode"/, '');
 };
-const ARROW = '<span style="display:inline-flex;align-items:center;gap:3px"><svg width="14" height="18" viewBox="0 0 14 18" fill="none" stroke="#555" stroke-width="1.3"><path d="M7 2v14M4 5l3-3 3 3M4 13l3 3 3-3"/></svg>';
+// 見出し（.lbl）の下に設定を置く形（赤字修正の「指示の文字」と同じ作り）。縦線の seg と高さの行を分ける
+const insSplit = (h1, h2, rowLabel) => {
+  const base = ins('<span>');
+  const seg = base.match(/<div class="seg tools" style="flex:1">[\s\S]*?<\/div>/)[0].replace(' style="flex:1"', '');
+  const top = base.slice(0, base.indexOf('<div class="prow"'));
+  const hint = base.slice(base.lastIndexOf('<p class="hint">'));
+  return `${top}<div class="lbl">${h1}</div>${seg}<div class="lbl">${h2}</div><div class="prow"><span>${rowLabel}</span><span><input type="number" value="12"> pt</span></div>${hint}`;
+};
 const PROPOSALS = [
-  ['現状（ラベルなし・ホバーで説明）', '<span>', ''],
-  ['案1：↕ 記号だけ（おすすめ）', ARROW, '文字を使わず、縦線の長さを表す記号だけ'],
-  ['案2：「高さ」', '<span>高さ ', ''],
-  ['案3：「余白」', '<span>余白 ', '読めない所＝余白に置くときの高さ'],
+  ['現状（見出しなし）', ins('<span>'), ''],
+  ['案A', insSplit('縦線', '文字認識なしのPDFでの高さ', '高さ'), '見出しで「文字認識なし」と明示'],
+  ['案B', insSplit('縦線', '画像PDF（文字認識なし）の高さ', '高さ'), '「画像PDF」で場面を、括弧で条件を伝える'],
+  ['案C', insSplit('∧と文字をつなぐ縦線', 'スキャンPDFでの高さ', '高さ'), '用語は「スキャンPDF」（文字認識なし＝スキャン、と伝わる）'],
+  ['案D', insSplit('縦線', 'スキャンPDF用の高さ', '高さ'), '案Cより短い。縦線の見出しは短く'],
 ];
 
 // ---- 他ツールの左パネル（比較用）
@@ -66,9 +74,9 @@ aside.m-aside { width: 236px !important; height: auto !important; box-sizing: bo
 </style></head><body>
 <h1>PDF校正ツール デザインモック</h1>
 <p class="m-s">左パネルの部品は実際の画面（src/index.html・src/style.css）と同じものです。更新: ${new Date().toISOString().slice(0, 16).replace('T', ' ')} UTC</p>
-<h2>挿入ツール：縦線の高さ欄（ラベル案）</h2>
-<p class="m-s">「標準」＋縦線「自動」を選んだ状態。高さ欄の左のラベルだけが違います。</p>
-<div class="m-row">${PROPOSALS.map(([t, l, n]) => panel(t, ins(l), n)).join('')}</div>
+<h2>挿入ツール：見出しを置いて、縦線と高さを分ける案</h2>
+<p class="m-s">赤字修正の「指示の文字」と同じ見出し（.lbl）の作り。「標準」＋縦線「自動」を選んだ状態。高さは文字認識なしのPDFで使うことが伝わる見出しにします。</p>
+<div class="m-row">${PROPOSALS.map(([t, l, n]) => panel(t, l, n)).join('')}</div>
 <h2>比較用：ほかのツールの左パネル（現状）</h2>
 <div class="m-row">${OTHERS.map(([t, b, n]) => panel(t, b, n)).join('')}</div>
 </body></html>`;
