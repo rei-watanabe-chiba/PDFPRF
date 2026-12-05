@@ -2176,7 +2176,7 @@ function closeFlyout() { $('#flyout').hidden = true; }
 function renderPanel() {
   const t = S.tool, g = GROUP_OF[t];
   const a = byId(S.selected);
-  $('#panelTitle').textContent = S.editor && a && !(S.editor.isNew && g === 'fix') ? `入力中：${SUBJ[a.type]}` : isSelTool(t) && a ? `選択中：${SUBJ[a.type]}` : TOOL_NAME[t] || '';
+  $('#panelTitle').textContent = S.editor && a && !(S.editor.isNew && (g === 'fix' || !TEXT_TYPES.includes(a.type))) ? `入力中：${SUBJ[a.type]}` : isSelTool(t) && a ? `選択中：${SUBJ[a.type]}` : TOOL_NAME[t] || '';
   const show = (id, on) => { $(id).hidden = !on; };
   show('#secPan', t === 'pan');
   show('#secTextForm', g === 'text');
@@ -2188,11 +2188,11 @@ function renderPanel() {
   show('#secNext', t in S.nextText && t !== 'replace');
   // 修正：「次に置く文字」の欄を、修正の設定のすぐ下（ヒントの上）に置く。ほかのツールでは独立した欄
   const nb = $('#nextBox');
-  if (t === 'replace') { if (nb.parentElement !== $('#secFix')) $('#secFix').insertBefore(nb, $('#fixHint')); }
+  if (t === 'replace') { if (nb.parentElement !== $('#secFix')) $('#secFix').append(nb); }
   else if (nb.parentElement !== $('#secNext')) $('#secNext').append(nb);
   $('#nextLabel').textContent = t === 'replace' ? '直す文字' : '次に置く文字';
-  // 入力中は新規作成でもテキスト欄を出す。ただし赤字修正は「直す文字」の欄があるので、コメントは後から（選んだとき）入力する
-  const fixNew = !!S.editor?.isNew && g === 'fix';
+  // 入力中は新規作成でもテキスト欄を出す。ただしコメント（テキスト以外の注釈）は、選択ツールで選んだときだけ入力する
+  const fixNew = !!S.editor?.isNew && (g === 'fix' || (!!a && !TEXT_TYPES.includes(a.type)));
   show('#propPanel', isSelTool(t) || (!!S.editor && !fixNew));
   const styled = isSelTool(t) ? !!(a && STYLE_DEFAULTS[a.type]) : !!(STYLE_DEFAULTS[t] || TRACE_TOOLS.includes(t));
   show('#secStyle', styled);
@@ -2218,14 +2218,9 @@ function renderPanel() {
   $('#delTextBox').hidden = t !== 'del';
   $('#rowDelAki').style.display = S.delText === 'トルアキ' ? '' : 'none';
   for (const r of document.querySelectorAll('#rowDelAki input')) r.checked = r.value === S.delAki;
-  $('#textFormHint').textContent = TOOL_HINT[S.textForm];
   const fixHint = t === 'del' ? `消す文字をなぞる → 取消線＋「${delLabel()}」`
     : TOOL_HINT[t] || '';
-  $('#fixHint').textContent = fixHint + (S.fixPlace === 'inline' && t !== 'strike' ? '（印の真下に直書き）' : '');
-  $('#insHint').textContent = INS_HINT[S.insMode];
-  $('#symHint').textContent = S.symLeader ? 'クリックした位置を指す引出し線付きで置く' : 'クリックで指示だけを置く（ドラッグで引出し線付き）';
-  $('#markHint').textContent = TOOL_HINT[t] || '';
-  $('#toolHint').textContent = g === 'fix' ? fixHint : g === 'ins' ? INS_HINT[S.insMode] : TOOL_HINT[t] || '';
+  $('#toolHint').textContent = g === 'fix' ? fixHint + (S.fixPlace === 'inline' && t !== 'strike' ? '（印の真下に直書き）' : '') : g === 'ins' ? INS_HINT[S.insMode] : g === 'sym' ? (S.symLeader ? 'クリックした位置を指す引出し線付きで置く' : 'クリックで指示だけを置く（ドラッグで引出し線付き）') : TOOL_HINT[t] || '';
   renderSymbols();
 }
 

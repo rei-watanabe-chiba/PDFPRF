@@ -43,7 +43,6 @@
         <button data-v="freetext" title="テキストボックス (T)">ボックス</button>
         <button data-v="callout" title="引出し線付きのテキストボックス (C)">引出し線</button>
       </div>
-      <p class="hint" id="textFormHint"></p>
     </section>
 
     <!-- 赤字修正：上部のアイコンで トル・修正・線のみ を選ぶ -->
@@ -68,7 +67,6 @@
         <div class="seg" id="segDelText"><button data-v="トル" title="文字を削除し、空きはそのまま">トル</button><button data-v="トルツメ" title="文字を削除し、後ろを詰める">トルツメ</button><button data-v="トルアキ" title="文字を削除し、全角または半角のアキを残す">トルアキ</button></div>
         <div class="prow" id="rowDelAki" style="justify-content:flex-start;gap:16px"><label><input type="radio" name="delAki" value="full"> 全角</label><label><input type="radio" name="delAki" value="half"> 半角</label></div>
       </div>
-      <p class="hint" id="fixHint"></p>
     </section>
 
     <!-- 挿入：標準（行の下に∧）・引出し線 -->
@@ -83,7 +81,6 @@
           <button data-v="auto" title="縦線あり（自動）：文字の高さに合わせる"><svg viewBox="0 0 24 24"><text x="12" y="8" text-anchor="middle" font-size="7" class="rt">あ</text><path d="M3 15.5h7M14 15.5h7" stroke-width="1"/><path d="M12 16.5 V10" class="r"/><path d="M9 21 L12 16.5 L15 21" class="r"/></svg></button>
       </div>
       <div class="prow" id="rowInsLineH" title="*文字認識なしのPDF（スキャンなど）で、縦線を引く高さ。文字が読み取れる所では文字の高さに合わせます"><span>*文字認識なしの線設定</span><span><input type="number" id="insLineH" min="2" max="80" step="1"> pt</span></div>
-      <p class="hint" id="insHint"></p>
     </section>
 
     <!-- 校正指示：記号のみ／引出し線を選び、下の一覧（左に分類の縦タブ）から指示を選ぶ -->
@@ -92,16 +89,13 @@
         <button data-v="0" title="クリックした位置に指示だけを置く（ドラッグで引出し線付き）">記号のみ</button>
         <button data-v="1" title="クリックした位置を指す引出し線付きで置く">引出し線</button>
       </div>
-      <p class="hint" id="symHint"></p>
       <div id="symGrid"></div>
     </section>
 
     <section id="secMark" class="ctx">
-      <p class="hint" id="markHint"></p>
     </section>
 
     <section id="secNote" class="ctx">
-      <p class="hint">クリックで付箋を置いてコメントを入力します。</p>
       </section>
 
     <!-- 次に置く文字：テキスト・引出し線・修正・挿入で、先に入力してからPDFに置く -->
@@ -110,7 +104,6 @@
         <div class="lbl" id="nextLabel">次に置く文字</div>
         <textarea id="nextText" rows="2" placeholder="文字を入れて、PDFをクリック"></textarea>
         <div class="chips" id="nextChips"></div>
-        <p class="hint">PDFをクリック／ドラッグすると、この文字で置きます（空ならPDF上で入力）。</p>
       </div>
     </section>
 

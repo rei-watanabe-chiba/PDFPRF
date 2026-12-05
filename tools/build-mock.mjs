@@ -105,25 +105,6 @@ const TOOLS = [
   ]],
   ['選択中の注釈（赤字の印）：選択ツールで取消線を選んだとき', [['line', '横線', false], ['diag', '斜線', false], ['box', '四角囲み', false], ['line', '横線（引出し線とグループ）', true]].map(([v, n, g]) => [n, propStrike(v, g)])],
 ];
-// ---- ヒント文の見せ方の案（赤字修正「修正＋直書き」で比較）
-{
-  const base = TOOLS.find((t) => t[0] === '赤字修正')[1].find((c) => c[0] === '修正＋直書き')[1];
-  const hints = [...base.matchAll(/<p class="hint">([\s\S]*?)<\/p>/g)].map((m) => m[1]);
-  const strip = base.replace(/<p class="hint">[\s\S]*?<\/p>/g, '');
-  const bar = (t) => `<div style="margin-top:6px;border:1px solid #c9ced6;background:#f1f3f6;font-size:11px;padding:3px 6px;color:#444">画面下の状態バー：${t}</div>`;
-  const info = (t) => `<span class="m-i" tabindex="0">ⓘ<span class="m-pop">${t}</span></span>`;
-  const withInfo = base.replace(/(<div class="lbl">[^<]*?)(<\/div>)/, '$1$2'); // 見出しはそのまま
-  const infoCard = strip.replace(/<div class="lbl">修正位置の示し方<\/div>/, `<div class="lbl">修正位置の示し方 ${info(hints[hints.length - 1])}</div>`)
-    .replace(/<div class="lbl">指示の入れ方<\/div>/, `<div class="lbl">指示の入れ方 ${info('印の真下の行間に直接書きます。行間が狭いと引出し線に切り替わります')}</div>`)
-    .replace('>直す文字<', `>直す文字 ${info(hints[0])}<`);
-  const fold = strip + `<details class="m-d"><summary>使い方のヒント</summary>${hints.map((h) => `<p class="hint">${h}</p>`).join('')}</details>`;
-  PROPOSALS.push(
-    ['現状：説明文を常に表示', base, `説明文 ${hints.length} 行。画面下の状態バーにも同じ文が出ている（重複）`],
-    ['案A：左パネルからは外し、状態バーだけ', strip + bar(hints[hints.length - 1]), '最も省スペース。状態バーは常に見える／ただし長い補足は入りにくい'],
-    ['案B：ⓘ にマウスを載せると表示', infoCard, '見出しの横に小さな ⓘ。カーソルを載せる／フォーカスで吹き出し。注意書きだけ残せる'],
-    ['案C：折りたたみ「使い方のヒント」', fold, '初期は閉じる。開いた状態は覚えておく。全部まとめて読み返したいとき向き'],
-  );
-}
 const row = (items) => `<div class="m-row">${items.map(([t, b, n]) => panel(t, b, n)).join('')}</div>`;
 
 const page = `<!DOCTYPE html>
