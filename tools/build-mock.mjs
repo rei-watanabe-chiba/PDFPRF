@@ -10,36 +10,53 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const html = fs.readFileSync(path.join(root, 'src/index.html'), 'utf8');
 const css = fs.readFileSync(path.join(root, 'src/style.css'), 'utf8');
 
-const section = (id) => html.match(new RegExp(`<section id="${id}"[\\s\\S]*?</section>`))[0].replace(/ id="[^"]*"/g, '');
-// 各 seg で選択中のボタンが無ければ先頭を選択状態にする。sel は data-v の値で指定
-function pick(s, sel = {}) {
-  return s.replace(/<div class="seg[^"]*"([^>]*)>([\s\S]*?)<\/div>/g, (m, attr, inner) => {
-    const want = sel[(m.match(/data-key="([^"]*)"/) || [])[1]];
-    let done = false;
-    const out = inner.replace(/<button data-v="([^"]*)"/g, (b, v) => (!done && (want ? v === want : true) ? ((done = true), `<button class="sel" data-v="${v}"`) : b));
-    return m.replace(inner, out);
-  });
+// src/app.js のヒント文（画面を開くと入る文）を読み取る
+const appSrc = fs.readFileSync(path.join(root, 'src/app.js'), 'utf8');
+const readObj = (name) => new Function(`return ${appSrc.match(new RegExp(`const ${name} = (\\{[\\s\\S]*?\\n\\});`))[1]}`)();
+const HINT = { ...readObj('TOOL_HINT'), ...readObj('INS_HINT') };
+
+// 左パネルの部品（ids を残す）。状態（選択中のボタン・ヒント文・無効化・非表示）を指定して1枚作る
+const raw = (id) => html.match(new RegExp(`<section id="${id}"[\\s\\S]*?</section>`))[0].replace(` id="${id}"`, '');
+function state(id, { sel = {}, hint = {}, hide = [], disable = [] } = {}) {
+  let s = raw(id);
+  for (const [sid, v] of Object.entries(sel)) {
+    s = s.replace(new RegExp(`(<div class="seg[^"]*" id="${sid}"[^>]*>)([\\s\\S]*?)(</div>)`), (m, a, inner, c) =>
+      a + inner.replace(/ class="sel"/g, '').replace(new RegExp(`<button data-v="${v}"`), `<button class="sel" data-v="${v}"`) + c);
+  }
+  for (const [hid, t] of Object.entries(hint)) s = s.replace(`<p class="hint" id="${hid}"></p>`, `<p class="hint">${t}</p>`);
+  for (const hid of hide) s = s.replace(new RegExp(`<div id="${hid}"[\\s\\S]*?</div>\\s*</div>`), '');
+  for (const did of disable) s = s.replace(`id="${did}"`, `id="${did}" disabled`);
+  return s.replace(/ id="[^"]*"/g, '').replace('<input type="number"', '<input type="number" value="12"');
 }
 const panel = (title, body, note = '') => `<div class="m-card"><div class="m-cap">${title}</div><aside id="left" class="m-aside">${body}</aside>${note ? `<div class="m-note">${note}</div>` : ''}</div>`;
 
-// ---- 挿入ツール（現状の実画面。案を出すときはここに PROPOSALS を足す）
-const ins = () => {
-  let s = section('secIns').replace('<p class="hint" id="insHint"></p>', '<p class="hint">クリック：行の下に∧、その上に文字</p>');
-  s = s.replace(/<p class="hint"><\/p>/, '<p class="hint">クリック：行の下に∧、その上に文字</p>');
-  s = s.replace(/<button data-v="(std|auto)"/g, (m, v) => `<button class="sel" data-v="${v}"`);
-  return s.replace('<input type="number"', '<input type="number" value="12"');
-};
-const PROPOSALS = [
-  ['挿入（現状の実画面）', ins(), '標準＋挿入記号「自動」を選んだ状態'],
-];
+// ---- 案を出すとき：PROPOSALS に [タイトル, パネルのHTML, 補足] を足す（決まって実装したら外す）
+const PROPOSALS = [];
 
-// ---- 他ツールの左パネル（比較用）
-const OTHERS = [
-  ['テキスト', pick(section('secTextForm')), ''],
-  ['赤字修正', pick(section('secFix')), ''],
-  ['マーカー', section('secMark').replace('<p class="hint" id="markHint"></p>', '<p class="hint">PDFの文字をドラッグで選択して塗る。文字のない所は Alt＋ドラッグで範囲</p>').replace('<p class="hint"></p>', '<p class="hint">PDFの文字をドラッグで選択して塗る。文字のない所は Alt＋ドラッグで範囲</p>'), ''],
-  ['付箋', section('secNote'), ''],
+// ---- 各ツールの全パターン（選択肢の組み合わせごとに1枚）
+const TOOLS = [
+  ['テキスト', ['freetext', 'callout'].map((v) => [v === 'freetext' ? 'ボックス' : '引出し線', state('secTextForm', { sel: { segTextForm: v }, hint: { textFormHint: HINT[v] } })])],
+  ['赤字修正', [
+    ['トル（指示の文字：トル）', state('secFix', { sel: { segFix: 'del', segDelText: 'トル' }, hint: { fixHint: '消す文字をなぞる → 取消線＋「トル」' } })],
+    ['トル（指示の文字：トルツメ）', state('secFix', { sel: { segFix: 'del', segDelText: 'トルツメ' }, hint: { fixHint: '消す文字をなぞる → 取消線＋「トルツメ」' } })],
+    ['修正', state('secFix', { sel: { segFix: 'replace' }, hint: { fixHint: HINT.replace }, hide: ['delTextBox'] })],
+    ['線のみ', state('secFix', { sel: { segFix: 'strike' }, hint: { fixHint: HINT.strike }, hide: ['delTextBox'] })],
+  ]],
+  ['挿入', ['std', 'leader'].flatMap((m) => ['auto', 'none'].map((l) => [
+    `${m === 'std' ? '標準' : '引出し線'}＋縦線${l === 'auto' ? '自動' : 'なし'}`,
+    state('secIns', { sel: { segIns: m, segInsLine: l }, hint: { insHint: HINT[m] }, disable: l === 'none' ? ['insLineH'] : [] }),
+  ]))],
+  ['校正指示', [
+    ['記号のみ', state('secSym', { sel: { segSymLeader: '0' }, hint: { symHint: 'クリックで指示だけを置く（ドラッグで引出し線付き）' } }), '指示の一覧は画面を開くと作られるため省略'],
+    ['引出し線', state('secSym', { sel: { segSymLeader: '1' }, hint: { symHint: 'クリックした位置を指す引出し線付きで置く' } }), '指示の一覧は画面を開くと作られるため省略'],
+  ]],
+  ['マーカー・下線', [
+    ['マーカー', state('secMark', { hint: { markHint: HINT.highlight } })],
+    ['下線', state('secMark', { hint: { markHint: HINT.underline } })],
+  ]],
+  ['付箋', [['付箋', state('secNote')]]],
 ];
+const row = (items) => `<div class="m-row">${items.map(([t, b, n]) => panel(t, b, n)).join('')}</div>`;
 
 const page = `<!DOCTYPE html>
 <html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
@@ -57,11 +74,9 @@ aside.m-aside { width: 236px !important; height: auto !important; box-sizing: bo
 .m-aside section[hidden] { display: block !important; }
 </style></head><body>
 <h1>PDF校正ツール デザインモック</h1>
-<p class="m-s">左パネルの部品は実際の画面（src/index.html・src/style.css）と同じものです。更新: ${new Date().toISOString().slice(0, 16).replace('T', ' ')} UTC</p>
-<h2>挿入ツール</h2>
-<div class="m-row">${PROPOSALS.map(([t, l, n]) => panel(t, l, n)).join('')}</div>
-<h2>比較用：ほかのツールの左パネル（現状）</h2>
-<div class="m-row">${OTHERS.map(([t, b, n]) => panel(t, b, n)).join('')}</div>
+<p class="m-s">左パネルの部品・ヒント文は実際の画面（src/index.html・src/style.css・src/app.js）から作っています。選択肢ごとの全パターンを並べています。更新: ${new Date().toISOString().slice(0, 16).replace('T', ' ')} UTC</p>
+${PROPOSALS.length ? `<h2>検討中の案</h2>${row(PROPOSALS)}` : ''}
+${TOOLS.map(([name, items]) => `<h2>${name}（${items.length}パターン）</h2>${row(items)}`).join('\n')}
 </body></html>`;
 
 fs.mkdirSync(path.join(root, 'mock'), { recursive: true });

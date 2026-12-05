@@ -45,7 +45,7 @@
 
 ## デザインモック（クラウド・ローカル共通で見る場所）
 - アーティファクト「PDF校正ツール デザインモック」（slug `6b56013d-e028-485f-b34e-fedea4fd0feb`、https://claude.ai/artifact/EFkUGuWXCWd7PSKQ91uwGE）。
-  左パネルは src/index.html・src/style.css の実部品で描くので、他のツールと並べて比べられる
+  左パネルは src/index.html・src/style.css・src/app.js（ヒント文）から作り、各ツールの選択肢ごとの全パターンを並べる（他のツールと比べられる）。ボタン構成を変えたら build-mock.mjs の TOOLS の状態一覧も直す
 - 案を変えるとき: `tools/build-mock.mjs` の PROPOSALS などを書き換え → `node tools/build-mock.mjs`（mock/index.html を作る。git管理外）
   → publish_files で同じ slug に上書き（base_version は get_artifact で確認）。案が決まって実装したら、その案はモックから外す
 
