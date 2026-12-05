@@ -123,7 +123,6 @@ const ICONS = {
   strike: '<path d="M14 5.5c-.8-1.3-2.2-2-4-2-2.3 0-4 1.2-4 3 0 3.8 8 2.3 8 6.3 0 1.9-1.8 3.2-4.2 3.2-2 0-3.5-.8-4.3-2.3M3 10h14"/>',
   underline: '<path d="M6 3.5v6.5a4 4 0 008 0V3.5M4 17h12"/>',
   group: '<rect x="3" y="3" width="9" height="9" rx="1"/><rect x="8" y="8" width="9" height="9" rx="1"/>',
-  sym: '<text x="10" y="15.5" font-size="14" text-anchor="middle" font-family="Yu Gothic UI,Meiryo,sans-serif" style="fill:currentColor;stroke:none">校</text>',
   note: '<path d="M4 4h12v9l-3.5 3.5H4z"/><path d="M16 13h-3.5v3.5M7 8h6M7 11h4"/>',
   open: '<path d="M3 6V4.5h5l1.5 2H17V16H3zM3 8.5h14"/>',
   export: '<path d="M11 3H5v14h10V7zM11 3v4h4M10 9v6M7.5 12.5L10 15l2.5-2.5"/>',
@@ -131,8 +130,8 @@ const ICONS = {
   redo: '<path d="M13 5l3.5 3.5L13 12M16.5 8.5H8a4.5 4.5 0 000 9h3"/>',
 };
 const TB_LABEL = { '#btnOpen': '開く', '#btnExport': '書き出し', '#btnUndo': '戻す', '#btnRedo': 'やり直し' };
-// 注釈の種類 → アイコン（右パネルの一覧用）
-const TYPE_ICON = { freetext: 'text', callout: 'symbol', symbol: 'sym', caret: 'insert', strike: 'strike', underline: 'underline', highlight: 'highlight', note: 'note', rect: 'rect', ellipse: 'ellipse', arrow: 'arrow', line: 'line', ink: 'ink' };
+// 注釈の種類 → アイコン（右パネルの一覧用）。ツールバーのツールと同じ絵柄にそろえる（グループ・下線は専用）
+const TYPE_ICON = { freetext: 'text', callout: 'symbol', symbol: 'symbol', caret: 'insert', strike: 'fix', underline: 'underline', highlight: 'highlight', note: 'note', rect: 'rect', ellipse: 'ellipse', arrow: 'arrow', line: 'line', ink: 'ink' };
 const icon = (k) => `<svg viewBox="0 0 20 20">${ICONS[k] || ''}</svg>`;
 // なぞって指示のツールは引出し指示のスタイルを使う
 const TRACE_TOOLS = ['replace', 'del', 'insert'];
