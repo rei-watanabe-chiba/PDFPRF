@@ -17,7 +17,7 @@ const HINT = { ...readObj('TOOL_HINT'), ...readObj('INS_HINT') };
 
 // 左パネルの部品（ids を残す）。状態（選択中のボタン・ヒント文・無効化・非表示）を指定して1枚作る
 const raw = (id) => html.match(new RegExp(`<section id="${id}"[\\s\\S]*?</section>`))[0].replace(` id="${id}"`, '');
-function state(id, { sel = {}, hint = {}, hide = [], disable = [] } = {}) {
+function state(id, { sel = {}, hint = {}, hide = [], disable = [], hideRow = [] } = {}) {
   let s = raw(id);
   for (const [sid, v] of Object.entries(sel)) {
     s = s.replace(new RegExp(`(<div class="seg[^"]*" id="${sid}"[^>]*>)([\\s\\S]*?)(</div>)`), (m, a, inner, c) =>
@@ -26,6 +26,7 @@ function state(id, { sel = {}, hint = {}, hide = [], disable = [] } = {}) {
   for (const [hid, t] of Object.entries(hint)) s = s.replace(`<p class="hint" id="${hid}"></p>`, `<p class="hint">${t}</p>`);
   for (const hid of hide) s = s.replace(new RegExp(`<div id="${hid}"[\\s\\S]*?</div>\\s*</div>`), '');
   for (const did of disable) s = s.replace(`id="${did}"`, `id="${did}" disabled`);
+  for (const rid of hideRow) s = s.replace(new RegExp(`<div class="prow" id="${rid}"[\\s\\S]*?</div>\\n`), '');
   return s.replace(/ id="[^"]*"/g, '').replace('<input type="number"', '<input type="number" value="12"');
 }
 const panel = (title, body, note = '') => `<div class="m-card"><div class="m-cap">${title}</div><aside id="left" class="m-aside">${body}</aside>${note ? `<div class="m-note">${note}</div>` : ''}</div>`;
@@ -44,7 +45,7 @@ const TOOLS = [
   ]],
   ['挿入', ['std', 'leader'].flatMap((m) => ['auto', 'none'].map((l) => [
     `${m === 'std' ? '標準' : '引出し線'}＋縦線${l === 'auto' ? '自動' : 'なし'}`,
-    state('secIns', { sel: { segIns: m, segInsLine: l }, hint: { insHint: HINT[m] }, disable: l === 'none' ? ['insLineH'] : [] }),
+    state('secIns', { sel: { segIns: m, segInsLine: l }, hint: { insHint: HINT[m] }, hideRow: l === 'none' ? ['rowInsLineH'] : [] }),
   ]))],
   ['校正指示', [
     ['記号のみ', state('secSym', { sel: { segSymLeader: '0' }, hint: { symHint: 'クリックで指示だけを置く（ドラッグで引出し線付き）' } }), '指示の一覧は画面を開くと作られるため省略'],

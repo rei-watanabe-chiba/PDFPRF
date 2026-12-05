@@ -2042,7 +2042,7 @@ function renderPanel() {
   seg('#segIns', S.insMode);
   seg('#segInsLine', S.insLine ? 'auto' : 'none');
   $('#insLineH').value = S.insLineH;
-  $('#insLineH').disabled = !S.insLine;
+  $('#rowInsLineH').style.display = S.insLine ? '' : 'none'; // 縦線なしのときは高さ欄を出さない
   seg('#segDelText', S.delText);
   seg('#segSymLeader', S.symLeader ? '1' : '0');
   $('#delTextBox').hidden = t !== 'del';
