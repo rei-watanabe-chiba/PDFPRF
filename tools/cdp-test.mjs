@@ -22,7 +22,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let ws;
 for (let i = 0; i < 40 && !ws; i++) {
   await sleep(500);
-  try { ws = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find((x) => x.type === 'page')?.webSocketDebuggerUrl; } catch { /* 起動待ち */ }
+  try { ws = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find((x) => x.type === 'page' && x.url.startsWith('file:'))?.webSocketDebuggerUrl; } catch { /* 起動待ち */ }
 }
 if (!ws) { console.log('Edge に接続できませんでした'); p.kill(); process.exit(1); }
 const sock = new WebSocket(ws); let id = 0; const pend = new Map(); const logs = [];
