@@ -200,7 +200,8 @@ export async function importPdf(bytes, opts = {}) {
   for (const page of doc.getPages()) {
     const arr = page.node.lookup(N('Annots'));
     if (!(arr instanceof PDFArray)) continue;
-    for (const o of arr.asArray()) { const d = L(o); const irt = d instanceof PDFDict && d.get(N('IRT')); if (irt) irtTargets.add(String(irt)); }
+    // 返信(Reply)だけを対象外にする。グループ(RT=Group)のメンバーと親は取り込む
+    for (const o of arr.asArray()) { const d = L(o); const irt = d instanceof PDFDict && d.get(N('IRT')); if (irt && name(d, 'RT') !== 'Group') irtTargets.add(String(irt)); }
   }
 
   doc.getPages().forEach((page, pi) => {
@@ -208,10 +209,11 @@ export async function importPdf(bytes, opts = {}) {
     if (!(arr instanceof PDFArray)) return;
     const keep = [], removed = new Set();
     const items = arr.asArray().map((o) => ({ o, d: L(o) }));
+    const refToId = new Map(), pendG = [];
     for (const { o, d } of items) {
       if (!(d instanceof PDFDict)) { keep.push(o); continue; }
       const st = name(d, 'Subtype');
-      if (d.get(N('IRT')) || (o instanceof PDFRef && irtTargets.has(String(o)))) { keep.push(o); continue; }
+      if ((d.get(N('IRT')) && name(d, 'RT') !== 'Group') || (o instanceof PDFRef && irtTargets.has(String(o)))) { keep.push(o); continue; }
       const a = toModel(d, st, pi);
       if (!a) { keep.push(o); continue; }
       a.rot = ((page.getRotation().angle % 360) + 360) % 360;
@@ -229,9 +231,15 @@ export async function importPdf(bytes, opts = {}) {
         if (ocRef instanceof PDFRef) { removedOcgs.add(String(ocRef)); visible = !offOcgs.has(String(ocRef)); }
       }
       a.layer = getLayer(lname || DEFAULT_LAYER, lname ? a.color : DEFAULT_COLOR, visible).id;
+      // グループ：このツールの /ProofGroup、なければ標準の /IRT（RT=Group）の親
+      const pg = text(d, 'ProofGroup');
+      if (o instanceof PDFRef) refToId.set(String(o), a.id);
+      if (pg) a.gid = pg;
+      else if (d.get(N('IRT'))) pendG.push([a, String(d.get(N('IRT')))]);
       annots.push(a);
       removed.add(o instanceof PDFRef ? String(o) : o);
     }
+    for (const [a, ref] of pendG) { const id = refToId.get(ref); if (id) a.gid = id; }
     // 取り除いた注釈のポップアップも削除
     const finalKeep = keep.filter((o) => {
       const d = L(o);
@@ -280,6 +288,17 @@ export async function importPdf(bytes, opts = {}) {
       a.rect = [b.bbox[0] - padOf(a), b.bbox[1], Math.max(b.bbox[2], b.bbox[0] - padOf(a) + w), b.bbox[3]];
       fitText(a);
       annots.push(a);
+    }
+  }
+
+  // グループを整える：1件だけのものは解除、親（gid と同じ id）がなければ先頭を親にする
+  const gm = new Map();
+  for (const a of annots) if (a.gid) (gm.get(a.gid) || gm.set(a.gid, []).get(a.gid)).push(a);
+  for (const [gid, m] of gm) {
+    if (m.length < 2) delete m[0].gid;
+    else {
+      if (!m.some((x) => x.id === gid)) m.forEach((x) => { x.gid = m[0].id; });
+      m.forEach((x) => { x.layer = m[0].layer; });
     }
   }
 
@@ -462,6 +481,7 @@ export async function exportPdf(baseBytes, annots0, layers, opts = {}) {
   ];
   const poly = (pts) => pts.map((p, i) => `${f(p[0])} ${f(p[1])} ${i ? 'l' : 'm'}`).join(' ');
 
+  const groupRef = new Map(), groupKids = [];
   for (const a0 of annots) {
     const page = pages[a0.page];
     if (!page) continue;
@@ -593,10 +613,18 @@ export async function exportPdf(baseBytes, annots0, layers, opts = {}) {
     }
     d.Rect = rect.map(f);
     d.AP = { N: ap(rect, ops, res) };
-    const ref = ctx.register(ctx.obj(d));
+    // グループ：標準の返信グループ（/IRT＋/RT /Group）と、このツール用の /ProofGroup
+    if (a.gid) d.ProofGroup = PDFString.of(a.gid);
+    const annotDict = ctx.obj(d);
+    const ref = ctx.register(annotDict);
+    if (a.gid) { if (a.id === a.gid) groupRef.set(a.gid, ref); else groupKids.push([annotDict, a.gid]); }
     let arr = page.node.lookup(N('Annots'));
     if (!(arr instanceof PDFArray)) { arr = ctx.obj([]); page.node.set(N('Annots'), arr); }
     arr.push(ref);
+  }
+  for (const [od, gid] of groupKids) {
+    const pr = groupRef.get(gid);
+    if (pr) { od.set(N('IRT'), pr); od.set(N('RT'), N('Group')); }
   }
   if (opts.fields?.size) applyFields(doc, opts.fields, fontRefFor(FONTS.gothic), hex16);
   return { bytes: await doc.save({ updateFieldAppearances: false }), count: annots.length, skipped };

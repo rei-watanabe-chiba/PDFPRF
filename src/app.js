@@ -204,7 +204,7 @@ const SVGNS = 'http://www.w3.org/2000/svg';
 
 const S = {
   fileName: '', baseBytes: null, pdf: null, pages: [], annots: [], layers: [], activeLayer: null,
-  tool: 'select', selected: null, zoom: 1, undo: [], redo: [], drag: null, editor: null, dirty: false,
+  tool: 'select', selected: null, single: false, picks: new Set(), openGroups: new Set(), zoom: 1, undo: [], redo: [], drag: null, editor: null, dirty: false,
   fields: new Map(), // 編集したフォームフィールドの値（フィールド名 → { kind, value }）
   styles: loadStyles(), lastDrawTool: 'callout', space: false,
   symbolText: 'トル', mySymbols: loadMySymbols(),
@@ -236,6 +236,7 @@ function restore(from, to) {
   S.annots = st.a; S.layers = st.l;
   if (!S.layers.some((l) => l.id === S.activeLayer)) S.activeLayer = S.layers[0]?.id;
   if (S.selected && !byId(S.selected)) S.selected = null;
+  S.picks.clear();
   S.dirty = true; refreshAll();
 }
 
@@ -266,6 +267,7 @@ async function openBytes(bytes, name) {
   S.fileName = name.replace(/\.pdf$/i, '');
   S.baseBytes = res.baseBytes;
   S.annots = res.annots;
+  relinkGroups();
   S.layers = res.layers.length ? res.layers : [];
   // 基本は1レイヤー（必要ならレイヤー一覧の＋で追加）
   if (!S.layers.length) S.layers.push({ id: 'Lp1', name: DEFAULT_LAYER, color: DEFAULT_COLOR, visible: true });
@@ -285,6 +287,18 @@ async function openBytes(bytes, name) {
   if (nfs) msg.push(`「入力と署名」の文字 ${nfs}件`);
   status(`${S.pdf.numPages}ページ読み込みました` + (msg.length ? `（${msg.join('・')}を編集できる注釈として取り込み）` : '') +
     (res.fillSign?.skippedPages ? `　※チェックマーク・署名などを含む「入力と署名」は ${res.fillSign.skippedPages}ページ分そのまま残しています` : ''), 6000);
+}
+
+// 読み込んだグループのうち、取消線＋引出し線・∧＋挿入文字の組は、編集用の結び付き（link）を戻す
+function relinkGroups() {
+  const by = new Map();
+  for (const a of S.annots) if (a.gid) (by.get(a.gid) || by.set(a.gid, []).get(a.gid)).push(a);
+  for (const m of by.values()) {
+    if (m.length !== 2) continue;
+    const base = m.find((x) => x.type === 'strike' || x.type === 'caret');
+    const txt = m.find((x) => x !== base && (x.type === 'callout' || (x.type === 'freetext' && base?.type === 'caret')));
+    if (base && txt) { base.link = txt.id; txt.link = base.id; }
+  }
 }
 
 // 「入力と署名」の文字を pdf.js で読み取る（日本語フォントの解読を pdf.js に任せる）
@@ -615,6 +629,7 @@ function drawPage(p) {
   svg.classList.toggle('marking', ['highlight', 'strike', 'replace', 'del'].includes(S.tool));
   p.el.classList.toggle('drawing', S.tool !== 'select');
   const sc = p.viewport.scale;
+  const selA = byId(S.selected), selG = selA && !S.single ? selA.gid : null; // 選択中のグループ
   for (const a of S.annots) {
     if (a.page !== p.i || !layerOf(a)?.visible) continue;
     const g = el('g', { class: 'annot', 'data-id': a.id, opacity: a.opacity ?? 1 }, svg);
@@ -691,6 +706,10 @@ function drawPage(p) {
       }
     }
     if (S.selected === a.id) drawSelection(p, a, svg);
+    else if ((selG && a.gid === selG) || S.picks.has(a.id)) {
+      const bb = svg.querySelector(`[data-id="${a.id}"]`)?.getBBox();
+      if (bb) el('rect', { class: S.picks.has(a.id) ? 'pickbox' : 'grpbox', x: bb.x - 3, y: bb.y - 3, width: bb.width + 6, height: bb.height + 6 }, svg);
+    }
   }
   const hv = S.hover?.page === p.i && S.hover.id !== S.selected ? svg.querySelector(`[data-id="${S.hover.id}"]`) : null;
   if (hv) { const bb = hv.getBBox(); el('rect', { class: 'hoverbox', x: bb.x - 3, y: bb.y - 3, width: bb.width + 6, height: bb.height + 6 }, svg); }
@@ -802,6 +821,7 @@ function addTraceCallout(p, target, anchor, text) {
     ...(text ? { autoW: true, align: 1 } : {}),
   }, { noUndo: true });
   target.link = c.id;
+  target.gid = c.gid = target.id; // 取消線（や∧）と引出し線をグループにする
   fitText(c);
   return c;
 }
@@ -828,6 +848,7 @@ function addInsertBeside(p, caret, text) {
     text, link: caret.id, autoW: true, align: 1, stroke: false, width: 0, fill: null,
   }, { noUndo: true });
   caret.link = t.id;
+  caret.gid = t.gid = caret.id;
   fitText(t);
   return t;
 }
@@ -947,6 +968,8 @@ function onDown(e, p) {
       return;
     }
     const a = byId(aEl.dataset.id);
+    // Ctrl／Shift＋クリック：複数選択（グループ化の対象に加える・外す）
+    if (!hEl && (e.ctrlKey || e.shiftKey || e.metaKey)) return togglePick(a.id);
     // ダブルクリック：押した時点で注釈を描き直すため、ブラウザの dblclick が来ないことがある。ここで自前で判定する
     const now = Date.now(), ld = S.lastDown;
     S.lastDown = { id: a.id, t: now, x: e.clientX, y: e.clientY };
@@ -958,6 +981,11 @@ function onDown(e, p) {
     }
     select(a.id);
     S.drag = { mode: hEl ? hEl.dataset.handle : 'move', p, start: pt, a, orig: JSON.parse(JSON.stringify(a)), box: shapeBox(p, a), moved: false };
+    // グループの移動：引出し線の箱だけは単独で動かす（先端と取消線は固定）。それ以外はグループ全体
+    if (S.drag.mode === 'move' && a.gid) {
+      if (a.type === 'callout') S.drag.boxOnly = true;
+      else S.drag.group = membersOf(a).filter((m) => m !== a && m.page === a.page).map((m) => [m, JSON.parse(JSON.stringify(m))]);
+    }
   } else if (tool === 'note' || tool === 'caret') {
     const a = newAnnot(tool, p, { pt: pdfPt });
     select(a.id); openEditor(a, true);
@@ -1045,7 +1073,8 @@ function onMove(e) {
     case 'move': {
       if (!d.moved) return;
       const s0 = toPdf(p, d.start);
-      moveAnnot(a, d.orig, cur[0] - s0[0], cur[1] - s0[1]);
+      moveAnnot(a, d.orig, cur[0] - s0[0], cur[1] - s0[1], d.boxOnly);
+      for (const [m, o] of d.group || []) moveAnnot(m, o, cur[0] - s0[0], cur[1] - s0[1]);
       break;
     }
     case 'create': a.rect = pdfRect(p, d.start, pt); break;
@@ -1088,8 +1117,11 @@ function onUp() {
   if (!d.creating && d.mode !== 'ink' && !d.moved) return;
   if (!d.creating && d.mode !== 'ink') {
     // 移動・変形の確定：変更前の状態を履歴へ
-    const cur = JSON.parse(JSON.stringify(a));
-    Object.assign(a, d.orig); pushUndo(); Object.assign(a, cur);
+    const all = [[a, d.orig], ...(d.group || [])];
+    const curs = all.map(([m]) => JSON.parse(JSON.stringify(m)));
+    all.forEach(([m, o]) => Object.assign(m, o));
+    pushUndo();
+    all.forEach(([m], i) => Object.assign(m, curs[i]));
   }
   a.modified = Date.now();
   if (d.creating) {
@@ -1125,7 +1157,7 @@ function shiftScreen(p, a, dx, dy) {
   moveAnnot(a, JSON.parse(JSON.stringify(a)), p1[0] - p0[0], p1[1] - p0[1]);
 }
 
-function moveAnnot(a, o, dx, dy) {
+function moveAnnot(a, o, dx, dy, boxOnly = false) {
   const mv = (q) => [q[0] + dx, q[1] + dy];
   const mr = (r) => [r[0] + dx, r[1] + dy, r[2] + dx, r[3] + dy];
   if (o.rect) a.rect = mr(o.rect);
@@ -1133,7 +1165,7 @@ function moveAnnot(a, o, dx, dy) {
   if (o.points) a.points = o.points.map(mv);
   if (o.strokes) a.strokes = o.strokes.map((s) => s.map(mv));
   if (o.pt) a.pt = mv(o.pt);
-  if (o.anchor) a.anchor = mv(o.anchor);
+  if (o.anchor && !boxOnly) a.anchor = mv(o.anchor);
 }
 
 // 画面上で文字を編集できる注釈（ダブルクリック・Enter）
@@ -1195,6 +1227,7 @@ function commitEditor() {
       else if (linked) delete linked.link; // 赤字：取消線だけ残す
       else S.undo.pop();
     } else { pushUndo(); remove(a); if (linked) delete linked.link; }
+    fixGroup(a.gid);
     S.selected = null;
   } else if (t !== a.text) {
     if (!ed.isNew) pushUndo();
@@ -1213,16 +1246,70 @@ function cancelEditor() {
   commitEditor();
 }
 
+// ---------------------------------------------------------------- グループ
+// 注釈の gid が同じものが1つのグループ（gid は親＝最初の注釈の id）。同じレイヤーに置く。
+// 書き出し時は標準の返信グループ（/IRT＋/RT /Group）と /ProofGroup にする
+const membersOf = (a) => (a.gid ? S.annots.filter((x) => x.gid === a.gid) : [a]);
+// 1件になった・親がいなくなったグループを整える
+function fixGroup(gid) {
+  if (!gid) return;
+  const m = S.annots.filter((x) => x.gid === gid);
+  if (m.length < 2) m.forEach((x) => delete x.gid);
+  else if (!m.some((x) => x.id === gid)) m.forEach((x) => { x.gid = m[0].id; });
+}
+function makeGroup(list) {
+  const all = [...new Set(list.flatMap(membersOf))].sort((x, y) => S.annots.indexOf(x) - S.annots.indexOf(y));
+  if (all.length < 2) return null;
+  const olds = new Set(all.map((x) => x.gid).filter(Boolean));
+  for (const x of all) { x.gid = all[0].id; x.layer = all[0].layer; }
+  olds.forEach(fixGroup);
+  return all;
+}
+// 複数選択（Ctrl／Shift＋クリック）。グループ化の対象
+function togglePick(id) {
+  if (!S.picks.size && S.selected) S.picks.add(S.selected);
+  S.picks.has(id) ? S.picks.delete(id) : S.picks.add(id);
+  S.selected = null; S.single = false;
+  if (S.picks.size === 1) { const only = [...S.picks][0]; S.picks.clear(); S.selected = only; }
+  refreshAll();
+}
+function groupPicks() {
+  const list = [...S.picks].map(byId).filter(Boolean);
+  if (list.length < 2) return;
+  if (new Set(list.flatMap(membersOf).map((x) => x.page)).size > 1) return status('別のページの注釈はグループにできません');
+  pushUndo();
+  const all = makeGroup(list);
+  S.picks.clear(); S.selected = all[0].id; S.single = false;
+  refreshAll();
+  status(`${all.length}件をグループにしました`);
+}
+function ungroupSelected() {
+  const a = byId(S.selected);
+  if (!a?.gid) return;
+  pushUndo();
+  membersOf(a).forEach((x) => delete x.gid);
+  refreshAll();
+  status('グループを解除しました');
+}
+
 // ---------------------------------------------------------------- 選択・削除
-function select(id, redraw = true) {
-  S.selected = id;
+// single：グループの一員だけを選ぶ（一覧から個別に選んだとき）
+function select(id, redraw = true, single = false) {
+  S.selected = id; S.single = single; S.picks.clear();
   if (redraw) { drawAll(); renderProps(); renderList(); }
 }
 function deleteSelected() {
+  if (S.picks.size) {
+    const ids = new Set([...S.picks].flatMap((i) => { const x = byId(i); return x ? membersOf(x).map((m) => m.id) : []; }));
+    pushUndo(); S.annots = S.annots.filter((x) => !ids.has(x.id)); S.picks.clear(); S.selected = null; refreshAll();
+    return;
+  }
   const a = byId(S.selected);
   if (!a) return;
   pushUndo();
-  S.annots.splice(S.annots.indexOf(a), 1);
+  const gone = a.gid && !S.single ? new Set(membersOf(a)) : new Set([a]);
+  S.annots = S.annots.filter((x) => !gone.has(x));
+  fixGroup(a.gid);
   S.selected = null;
   refreshAll();
 }
@@ -1232,6 +1319,15 @@ const insertOf = (a) => (a.link && byId(a.link)?.type === 'caret' ? byId(a.link)
 function renderProps() {
   const box = $('#propBody');
   const a = byId(S.selected);
+  if (S.picks.size >= 2) {
+    box.innerHTML = `<div class="lbl">${S.picks.size}件を選択中</div>
+      <p class="hint">Ctrl／Shift＋クリックで追加・解除できます。グループにすると、まとめて移動・削除できます（Acrobatでもグループとして扱われます）。</p>
+      <div class="prow"><button id="btnGroup" class="primary">グループ化</button><button id="btnPickClear">選択を解除</button><button id="btnPickDel">削除</button></div>`;
+    $('#btnGroup').onclick = groupPicks;
+    $('#btnPickClear').onclick = () => select(null);
+    $('#btnPickDel').onclick = deleteSelected;
+    return;
+  }
   if (!a) {
     const sel = S.textSel, p = sel && S.pages[sel.page];
     if (sel && p) {
@@ -1255,19 +1351,23 @@ function renderProps() {
     return;
   }
   const isText = TEXT_TYPES.includes(a.type);
+  const gn = a.gid ? membersOf(a).length : 0;
   box.innerHTML = `
+    ${gn ? `<div class="prow"><span class="hint">グループ（${gn}件）${S.single ? '：この注釈だけを選択中' : '：まとめて移動・削除'}</span><button id="btnUngroup">グループ解除</button></div>` : ''}
     <div class="hint">${SUBJ[a.type]}・p.${a.page + 1}${a.author ? '・' + esc(a.author) : ''}</div>
     <label>レイヤー <select data-k="layer">${S.layers.map((l) => `<option value="${l.id}" ${l.id === a.layer ? 'selected' : ''}>${esc(l.name)}</option>`).join('')}</select></label>
     <div class="hint">${isText ? 'テキスト' : 'コメント（Acrobatのポップアップに表示）'}</div>
     <textarea data-k="text">${esc(a.text || '')}</textarea>
     ${insertOf(a) ? `<div class="prow"><span class="hint">挿入指示の文字</span><button id="btnInsConv">${a.type !== 'callout' ? '引出し線にする' : insertOf(a).down ? '∨の上に置く' : '∧の上（行の上）に置く'}</button></div>` : ''}
-    <div class="row"><button id="btnDel">削除 (Del)</button></div>`;
+    <div class="row"><button id="btnDel">${gn && !S.single ? 'グループごと削除 (Del)' : '削除 (Del)'}</button></div>`;
+  if ($('#btnUngroup')) $('#btnUngroup').onclick = ungroupSelected;
   if ($('#btnInsConv')) $('#btnInsConv').onclick = () => convertInsert(a);
   box.querySelectorAll('[data-k]').forEach((inp) => {
     inp.addEventListener('change', () => {
       const k = inp.dataset.k;
       const v = inp.type === 'checkbox' ? inp.checked : inp.type === 'number' ? +inp.value : inp.value;
       if (a[k] === v) return;
+      if (k === 'layer') return moveToLayer(a.id, v);
       pushUndo();
       a[k] = v; a.modified = Date.now();
       if (k === 'text') a.text = String(v).replace(/\s+$/, '');
@@ -1318,8 +1418,8 @@ function moveToLayer(id, layerId) {
   const a = byId(id), ly = S.layers.find((l) => l.id === layerId);
   if (!a || !ly || a.layer === layerId) return;
   pushUndo();
-  a.layer = layerId; a.modified = Date.now();
-  if (!ly.visible && S.selected === a.id) S.selected = null;
+  for (const m of membersOf(a)) { m.layer = layerId; m.modified = Date.now(); }
+  if (!ly.visible && byId(S.selected)?.layer === layerId) S.selected = null;
   refreshAll();
   status(`「${ly.name}」へ移しました` + (ly.visible ? '' : '（非表示のレイヤーです）'));
 }
@@ -1388,15 +1488,33 @@ function renderList() {
     };
     const ul = sec.querySelector('ul');
     if (!items.length) ul.innerHTML = '<li class="empty">注釈なし（ここへドラッグで移動）</li>';
+    // グループは1行にまとめる（▸で開くとメンバーを個別に選べる）
+    const rows = [], seenG = new Set();
     for (const a of items) {
+      if (!a.gid) { rows.push({ a }); continue; }
+      if (seenG.has(a.gid)) continue;
+      seenG.add(a.gid);
+      const mem = items.filter((x) => x.gid === a.gid);
+      rows.push({ a: mem.find((x) => x.id === a.gid) || mem[0], group: mem });
+    }
+    for (const { a, group } of rows) {
       const li = document.createElement('li');
-      li.className = 'item' + (a.id === S.selected ? ' sel' : '');
+      const selA = byId(S.selected);
+      const isSel = group ? selA?.gid === a.gid && !S.single : a.id === S.selected;
+      li.className = 'item' + (isSel ? ' sel' : '') + (S.picks.has(a.id) ? ' pick' : '') + (group ? ' grp' : '');
       li.style.borderLeftColor = a.color;
       li.draggable = true;
       li.title = 'クリックで選択、ダブルクリックで編集。ほかのレイヤーへドラッグで移動';
-      li.innerHTML = `<div class="meta">p.${a.page + 1}・${SUBJ[a.type]}${a.author ? '・' + esc(a.author) : ''}</div>${a.text ? `<div class="txt">${esc(a.text)}</div>` : ''}`;
-      li.onclick = () => {
+      if (group) {
+        const txt = group.map((x) => x.text).filter(Boolean).join(' → ');
+        const open = S.openGroups.has(a.gid);
+        li.innerHTML = `<div class="meta"><span class="gtw" title="メンバーを開く／閉じる">${open ? '▾' : '▸'}</span>p.${a.page + 1}・グループ（${group.map((x) => SUBJ[x.type]).join('＋')}）</div>${txt ? `<div class="txt">${esc(txt)}</div>` : ''}`;
+        li.title = 'クリックでグループ全体を選択。▸でメンバーを個別に選択。ほかのレイヤーへドラッグで移動';
+      } else li.innerHTML = `<div class="meta">p.${a.page + 1}・${SUBJ[a.type]}${a.author ? '・' + esc(a.author) : ''}</div>${a.text ? `<div class="txt">${esc(a.text)}</div>` : ''}`;
+      li.onclick = (e) => {
         if (!ly.visible) { status('非表示のレイヤーです。表示すると選択できます'); return; }
+        if (group && e.target.closest('.gtw')) { S.openGroups.has(a.gid) ? S.openGroups.delete(a.gid) : S.openGroups.add(a.gid); return renderList(); }
+        if (e.ctrlKey || e.shiftKey || e.metaKey) return togglePick(a.id);
         select(a.id);
         const p = S.pages[a.page];
         const node = p.svg.querySelector(`[data-id="${a.id}"]`);
@@ -1411,6 +1529,24 @@ function renderList() {
       });
       li.addEventListener('dragend', () => { li.classList.remove('dragging'); document.body.classList.remove('annot-dragging'); });
       ul.append(li);
+      // 開いているグループのメンバー（個別に選べる）
+      if (group && S.openGroups.has(a.gid)) {
+        for (const m of group) {
+          const mi = document.createElement('li');
+          mi.className = 'item sub' + (m.id === S.selected && S.single ? ' sel' : '');
+          mi.style.borderLeftColor = m.color;
+          mi.title = 'クリックでこの注釈だけを選択、ダブルクリックで編集';
+          mi.innerHTML = `<div class="meta">${SUBJ[m.type]}</div>${m.text ? `<div class="txt">${esc(m.text)}</div>` : ''}`;
+          mi.onclick = () => {
+            if (!ly.visible) return;
+            select(m.id, true, true);
+            const node = S.pages[m.page].svg.querySelector(`[data-id="${m.id}"]`);
+            (node || S.pages[m.page].el).scrollIntoView({ block: 'center', behavior: 'smooth' });
+          };
+          mi.ondblclick = () => { if (ly.visible) openEditor(m, false); };
+          ul.append(mi);
+        }
+      }
     }
     acceptAnnotDrop(sec, ly);
     box.append(sec);
