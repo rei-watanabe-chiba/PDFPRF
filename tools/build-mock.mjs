@@ -90,8 +90,8 @@ const TOOLS = [
     state('secIns', { sel: { segIns: m, segInsLine: l }, hint: { insHint: HINT[m] }, hideRow: l === 'none' ? ['rowInsLineH'] : [] }),
   ]))],
   ['校正指示', [
-    ['記号のみ', state('secSym', { sel: { segSymLeader: '0' }, hint: { symHint: 'クリックで指示だけを置く（ドラッグで引出し線付き）' } }), '指示の一覧は画面を開くと作られるため省略'],
-    ['引出し線', state('secSym', { sel: { segSymLeader: '1' }, hint: { symHint: 'クリックした位置を指す引出し線付きで置く' } }), '指示の一覧は画面を開くと作られるため省略'],
+    ['直書き', state('secSym', { sel: { segSymPlace: 'inline' }, hint: { symHint: 'クリックした位置の真下に直書き（ドラッグで引出し線付き）' } }), '指示の一覧は画面を開くと作られるため省略'],
+    ['引出し線', state('secSym', { sel: { segSymPlace: 'leader' }, hint: { symHint: 'クリックした位置を指す引出し線付きで置く' } }), '指示の一覧は画面を開くと作られるため省略'],
   ]],
   ['マーカー・下線', [
     ['マーカー', state('secMark', { hint: { markHint: HINT.highlight } })],

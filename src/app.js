@@ -137,7 +137,6 @@ const icon = (k) => `<svg viewBox="0 0 20 20">${ICONS[k] || ''}</svg>`;
 const TRACE_TOOLS = ['replace', 'del', 'insert'];
 // 校正記号パレット（汎用）
 const SYMBOL_GROUPS = [
-  ['削除', ['トル', 'トルツメ', 'トルアキ']],
   ['空き・体裁', ['全角アキ', '半角アキ', 'ベタ', 'ツメ', '改行', '追込', '１字下げ', '１字ツメ']],
   ['文字種', ['大文字', '小文字', '全角', '半角', '上ツキ', '下ツキ']],
   ['書体', ['ゴシック', '明朝', '太字', 'イタリック']],
@@ -821,7 +820,7 @@ function newAnnot(type, p, extra, opts = {}) {
 }
 
 // クリック位置を中心に校正記号を置く
-// gap（文字の境目）があれば、記号のみはその行のすぐ上に、境目を中心にして置く
+// 直書きは、赤字修正の直書きと同じく真下（行間）に置く：文字の境目があれば行の下端のすぐ下に、なければクリック位置から左パネルの高さ（S.fixH）だけ下に、中心を境目（クリック位置）にそろえる
 function placeSymbol(p, pt, txt, gap = null) {
     if (S.symLeader) { // 「クリックで：引出し線」：クリック位置を指す引出し線付きで、右上に置く
     const sc = p.viewport.scale;
@@ -835,10 +834,10 @@ function placeSymbol(p, pt, txt, gap = null) {
   const a = newAnnot('symbol', p, { text: txt, rect: pdfRect(p, pt, [pt[0] + 40, pt[1] + 20]) });
   fitText(a);
   const r = scrRect(p, a.rect);
-  if (gap) {
-    const top = toScreen(p, [gap.x, gap.y2])[1] - 1 * p.viewport.scale;
-    shiftScreen(p, a, pt[0] - (r.x + r.w / 2), top - (r.y + r.h));
-  } else shiftScreen(p, a, pt[0] - (r.x + r.w / 2), pt[1] - (r.y + r.h / 2));
+  const sc = p.viewport.scale;
+  const x = gap ? toScreen(p, [gap.x, gap.y1])[0] : pt[0];
+  const top = gap ? toScreen(p, [gap.x, gap.y1])[1] + 1 * sc : pt[1] + S.fixH * sc;
+  shiftScreen(p, a, x - (r.x + r.w / 2), top - r.y);
   return a;
 }
 
@@ -2209,7 +2208,9 @@ function renderPanel() {
   $('#fixPlaceBox').hidden = t === 'strike'; // 線のみは指示がない
   $('#fixInlineH').value = S.fixH;
   $('#rowFixInlineH').style.display = S.fixPlace === 'inline' ? '' : 'none';
-  seg('#segSymLeader', S.symLeader ? '1' : '0');
+  seg('#segSymPlace', S.symLeader ? 'leader' : 'inline');
+  $('#fixSymH').value = S.fixH;
+  $('#rowFixSymH').style.display = S.symLeader ? 'none' : '';
   if (t in S.nextText) {
     const nt = $('#nextText');
     if (nt !== document.activeElement) nt.value = S.nextText[t];
@@ -2220,7 +2221,7 @@ function renderPanel() {
   for (const r of document.querySelectorAll('#rowDelAki input')) r.checked = r.value === S.delAki;
   const fixHint = t === 'del' ? `消す文字をなぞる → 取消線＋「${delLabel()}」`
     : TOOL_HINT[t] || '';
-  $('#toolHint').textContent = g === 'fix' ? fixHint + (S.fixPlace === 'inline' && t !== 'strike' ? '（印の真下に直書き）' : '') : g === 'ins' ? INS_HINT[S.insMode] : g === 'sym' ? (S.symLeader ? 'クリックした位置を指す引出し線付きで置く' : 'クリックで指示だけを置く（ドラッグで引出し線付き）') : TOOL_HINT[t] || '';
+  $('#toolHint').textContent = g === 'fix' ? fixHint + (S.fixPlace === 'inline' && t !== 'strike' ? '（印の真下に直書き）' : '') : g === 'ins' ? INS_HINT[S.insMode] : g === 'sym' ? (S.symLeader ? 'クリックした位置を指す引出し線付きで置く' : 'クリックした位置の真下に直書き（ドラッグで引出し線付き）') : TOOL_HINT[t] || '';
   renderSymbols();
 }
 
@@ -2228,7 +2229,7 @@ function renderPanel() {
 function armSymbol(txt) {
   S.symbolText = txt;
   setTool('symbol');
-  status(`校正指示「${txt}」：クリックで配置、ドラッグで引出し線付き`);
+  status(`校正指示「${txt}」：${S.symLeader ? 'クリックで引出し線付きで配置' : 'クリックで真下に直書き、ドラッグで引出し線付き'}`);
 }
 // 分類の一覧 [キー, 名前, 項目]。左に分類の縦タブ、右にその分類の指示を並べる
 const SYM_CATS = () => [...SYMBOL_GROUPS.map(([g, l]) => [g, g, l]), ['my', 'マイ', S.mySymbols]];
@@ -2296,7 +2297,8 @@ function init() {
     if (!e.target.closest('#flyout, #toolGroups')) closeFlyout();
     if (!e.target.closest('#exportPop, #btnExport')) $('#exportPop').hidden = true;
   });
-  $('#segSymLeader').onclick = (e) => { const v = e.target.closest('button')?.dataset.v; if (v) { S.symLeader = v === '1'; saveUi(); renderPanel(); } };
+  $('#segSymPlace').onclick = (e) => { const v = e.target.closest('button')?.dataset.v; if (v) { S.symLeader = v === 'leader'; saveUi(); renderPanel(); } };
+  $('#fixSymH').onchange = (e) => { const n = Math.round(+e.target.value); S.fixH = n >= 0 && n <= 40 ? n : S.fixH; saveUi(); renderPanel(); };
   setTool('select');
 
   // 校正者名（左パネル最上部）
