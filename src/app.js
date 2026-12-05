@@ -96,10 +96,10 @@ const TOOL_HINT = {
   replace: '直す文字をなぞる → 取消線＋入力欄（空で確定すると取消線のみ）',
   del: '消す文字をなぞる → 取消線＋「トル」または「トルツメ」',
   strike: '消す文字をなぞる → 取消線のみ。文字のない所は Alt＋ドラッグで範囲',
-  insert: 'クリック：∧＋行の上に文字　ドラッグ：∧＋引出し線の先に文字',
+  insert: 'クリック：∧＋行の上に文字（引出し線にするときは左パネルで切り替え）',
 };
 const INS_HINT = {
-  std: 'クリック：行の下に∧、その上に文字　ドラッグ：引出し線の先に文字',
+  std: 'クリック：行の下に∧、その上に文字',
   leader: 'クリック：∧＋引出し線の先に文字（ドラッグで文字の位置を指定）',
   highlight: 'PDFの文字をドラッグで選択して塗る。文字のない所は Alt＋ドラッグで範囲',
   underline: 'PDFの文字をドラッグで選択して下線を引く。文字のない所は Alt＋ドラッグで範囲',
@@ -1013,8 +1013,8 @@ function onDown(e, p) {
     select(a.id); openEditor(a, true);
     return;
   } else if (tool === 'insert') {
-    // クリック：∧＋行の上に文字（線なし）。ドラッグ：∧＋引出し線の先に文字（判定は onMove / onUp）
-    // 「引出し線」はクリックでも引出し線の先に文字
+    // 標準：クリック（ドラッグしても同じ）で∧＋行の上に文字（線なし）
+    // 引出し線：クリックでも引出し線の先に文字。ドラッグで文字の位置を指定（判定は onMove / onUp）
     // PDFの文字の近くなら、文字の境目（行の下端）に合わせる
     const gap = gapAt(p, pt);
     const start = gap ? toScreen(p, [gap.x, gap.y1]) : pt;
@@ -1071,7 +1071,7 @@ function onMove(e) {
   const dist = Math.hypot(pt[0] - d.start[0], pt[1] - d.start[1]);
   if (dist > 3) d.moved = true;
   if (d.mode === 'insdown') {
-    if (dist <= 6) return;
+    if (dist <= 6 || S.insMode !== 'leader') return; // 標準はドラッグしても引出し線にしない
     const caret = newAnnot('caret', p, { pt: toPdf(p, d.start) });
     d.a = addTraceCallout(p, caret, d.start, '');
     Object.assign(d, { mode: 'calloutbox', creating: true });
