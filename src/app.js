@@ -60,7 +60,7 @@ const docParams = (bytes) => (EMB
 // ---------------------------------------------------------------- 定義
 // 縦型ツールバーのグループ（右下に▸のあるボタンは長押しで候補を切り替え）。[ツール, 名前, キー]
 // 「テキスト」は左パネルの切り替えで実際のツールが変わる（S.textForm）
-// 「赤字修正」は左パネル上部のアイコンで トル・修正 を選ぶ。「下線」ツールは左パネルで 下線・取消線 を選ぶ（S.lineKind）（S.fixMode）。「挿入」は標準・引出し線（S.insMode）
+// 「赤字修正」は左パネル上部のアイコンで トル・修正 を選ぶ。「線引き」ツールは左パネルで 線引き を選ぶ（S.lineKind）（S.fixMode）。「挿入」は標準・引出し線（S.insMode）
 // ツールバーの並びはドラッグで変えられる（S.toolOrder）
 const GROUPS = [
   { id: 'sel', short: '選択', items: [['select', '選択', 'v'], ['direct', 'ダイレクト選択', 'b'], ['pan', '手のひら', 'h']] },
@@ -69,7 +69,7 @@ const GROUPS = [
   { id: 'sym', short: '指示', items: [['symbol', '校正指示', 's']] },
   { id: 'fix', short: '修正', items: [['fix', '赤字修正', 'd']] },
   { id: 'ins', short: '挿入', items: [['insert', '挿入', 'i']] },
-  { id: 'mark', short: 'マーカー', items: [['highlight', 'マーカー', 'm'], ['underline', '下線・取消線', 'u']] },
+  { id: 'mark', short: 'マーカー', items: [['highlight', 'マーカー', 'm'], ['underline', '線引き', 'u']] },
   { id: 'note', short: '付箋', items: [['note', '付箋', 'n']] },
 ];
 // 実際のツール → グループ
@@ -83,7 +83,7 @@ const EXTRA_KEYS = { c: 'callout', d: 'del', k: 'replace', x: 'strike' };
 const TOOL_NAME = {
   select: '選択', direct: 'ダイレクト選択', pan: '手のひら', freetext: 'テキスト', callout: 'テキスト（引出し線）', line: '線', rect: '矩形', ellipse: '楕円', arrow: '矢印', ink: '手書き',
   del: '赤字修正', replace: '赤字修正', insert: '挿入',
-  symbol: '校正指示', highlight: 'マーカー', underline: '下線・取消線', strike: '下線・取消線', note: '付箋', caret: '挿入',
+  symbol: '校正指示', highlight: 'マーカー', underline: '線引き', strike: '線引き', note: '付箋', caret: '挿入',
 };
 const TOOL_HINT = {
   select: 'クリックで選択・ドラッグで移動、Enter/ダブルクリックで文字を編集。PDFの文字はドラッグで選択（Ctrl+C でコピー）',
@@ -2120,6 +2120,9 @@ function setTool(t) {
 // ---------------------------------------------------------------- 縦型ツールバー
 // 選択系のツール（選択・ダイレクト選択）
 const isSelTool = (t) => t === 'select' || t === 'direct';
+// ツールバーのボタンの小さい文字：候補が複数あるグループは、いま選んでいる候補の名前（長押しで選ぶと文言も切り替わる）。1つだけのグループはグループ名
+const SHORT = { direct: 'ダイレクト' };
+const toolLabel = (g, id, name) => (g.items.length > 1 ? SHORT[id] || name : g.short);
 const itemTool = (g, id) => (id === 'text' ? S.textForm : id === 'fix' ? S.fixMode : id === 'underline' ? S.lineKind : id);
 function groupItem(g) { return g.items.find((x) => x[0] === S.groupSel[g.id]) || g.items[0]; }
 // 保存した並び（S.toolOrder）の順。知らないグループは元の位置の順で後ろへ
@@ -2136,7 +2139,7 @@ function renderToolbar() {
     const b = document.createElement('button');
     b.className = 'tb' + (g.id === curG ? ' on' : '') + (g.items.length > 1 ? ' grp' : '');
     b.dataset.g = g.id;
-    b.innerHTML = icon(id) + `<span class="tl">${g.short}</span>`;
+    b.innerHTML = icon(id) + `<span class="tl">${toolLabel(g, id, label)}</span>`;
     b.title = `${label} (${key.toUpperCase()})` + (g.items.length > 1 ? '　長押し・右クリックで ' + g.items.map((x) => x[1]).join('／') : '') + '　ドラッグで並べ替え';
     b.setAttribute('aria-label', label);
     // クリック：ツールを選ぶ。長押し：候補（2つ以上あるとき）。上下にドラッグ：並べ替え

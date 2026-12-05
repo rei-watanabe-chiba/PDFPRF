@@ -109,10 +109,10 @@ const TOOLS = [
       ...cats.slice(1).map(([c]) => card('inline', c)),
     ];
   })()],
-  ['マーカー・下線・取消線', [
+  ['マーカー・線引き', [
     ['マーカー', state('secMark', { hint: { markHint: HINT.highlight } }).replace(/<div class="seg tools" id="segLineKind"[\s\S]*?<\/div>\s*/, '')],
-    ['下線・取消線：下線', state('secMark', { sel: { segLineKind: 'underline' } }), HINT.underline],
-    ['下線・取消線：取消線', state('secMark', { sel: { segLineKind: 'strike' } }), HINT.strike],
+    ['線引き：下線', state('secMark', { sel: { segLineKind: 'underline' } }), HINT.underline],
+    ['線引き：取消線', state('secMark', { sel: { segLineKind: 'strike' } }), HINT.strike],
   ]],
   ['付箋', [['付箋', state('secNote')]]],
   ['テキスト入力欄（左パネル）', [
