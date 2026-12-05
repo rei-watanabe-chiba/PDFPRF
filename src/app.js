@@ -60,7 +60,7 @@ const docParams = (bytes) => (EMB
 // ---------------------------------------------------------------- 定義
 // 縦型ツールバーのグループ（右下に▸のあるボタンは長押しで候補を切り替え）。[ツール, 名前, キー]
 // 「テキスト」は左パネルの切り替えで実際のツールが変わる（S.textForm）
-// 「赤字修正」は左パネル上部のアイコンで トル・修正・線のみ を選ぶ（S.fixMode）。「挿入」は標準・引出し線（S.insMode）
+// 「赤字修正」は左パネル上部のアイコンで トル・修正・印のみ を選ぶ（S.fixMode）。「挿入」は標準・引出し線（S.insMode）
 // ツールバーの並びはドラッグで変えられる（S.toolOrder）
 const GROUPS = [
   { id: 'sel', short: '選択', items: [['select', '選択', 'v'], ['direct', 'ダイレクト選択', 'b'], ['pan', '手のひら', 'h']] },
@@ -93,9 +93,9 @@ const TOOL_HINT = {
   callout: '指示する箇所から余白へドラッグして入力',
   line: 'ドラッグで描画', rect: 'ドラッグで描画', ellipse: 'ドラッグで描画', arrow: '始点から先端へドラッグ', ink: 'ドラッグで手書き',
   symbol: '校正指示を選んでクリックで配置、ドラッグで引出し線付き',
-  replace: '直す文字をなぞる → 取消線＋入力欄（空で確定すると取消線のみ）',
-  del: '消す文字をなぞる → 取消線＋「トル」または「トルツメ」',
-  strike: '消す文字をなぞる → 取消線のみ。文字のない所は Alt＋ドラッグで範囲',
+  replace: '直す文字をなぞる → 印＋入力欄（空で確定すると印のみ）',
+  del: '消す文字をなぞる → 印＋「トル」または「トルツメ」',
+  strike: '消す文字をなぞる → 印のみ。文字のない所は Alt＋ドラッグで範囲',
   insert: 'クリック：∧＋行の上に文字（引出し線にするときは左パネルで切り替え）',
 };
 const INS_HINT = {
@@ -1439,7 +1439,7 @@ function renderProps() {
       // PDFの文字を選択中：その文字への操作
       const txt = selText(p, sel);
       box.innerHTML = `<div class="lbl">選択中の文字</div><div class="seltext"></div>
-        <div class="prow"><button data-act="highlight">マーカー</button><button data-act="underline">下線</button><button data-act="strike">線のみ</button><button data-act="replace">修正</button><button data-act="del">${S.delText}</button></div>
+        <div class="prow"><button data-act="highlight">マーカー</button><button data-act="underline">下線</button><button data-act="strike">印のみ</button><button data-act="replace">修正</button><button data-act="del">${S.delText}</button></div>
         <div class="prow end"><button data-act="copy">コピー (Ctrl+C)</button></div>`;
       box.querySelector('.seltext').textContent = txt.length > 200 ? txt.slice(0, 200) + '…' : txt;
       box.querySelectorAll('[data-act]').forEach((b) => {
@@ -2083,7 +2083,7 @@ function renderPanel() {
   seg('#segSymLeader', S.symLeader ? '1' : '0');
   $('#delTextBox').hidden = t !== 'del';
   $('#textFormHint').textContent = TOOL_HINT[S.textForm];
-  const fixHint = t === 'del' ? `消す文字をなぞる → 取消線＋「${S.delText}」`
+  const fixHint = t === 'del' ? `消す文字をなぞる → 印＋「${S.delText}」`
     : TOOL_HINT[t] || '';
   $('#fixHint').textContent = fixHint;
   $('#insHint').textContent = INS_HINT[S.insMode];

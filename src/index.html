@@ -46,15 +46,15 @@
       <p class="hint" id="textFormHint"></p>
     </section>
 
-    <!-- 赤字修正：上部のアイコンで トル・修正・線のみ を選ぶ -->
+    <!-- 赤字修正：上部のアイコンで トル・修正・印のみ を選ぶ -->
     <section id="secFix" class="ctx">
       <div class="seg tools" id="segFix">
-        <button data-v="del" title="消す文字をなぞる → 取消線＋トル／トルツメ (D)"><svg viewBox="0 0 24 24"><text x="9" y="19" text-anchor="middle" font-size="10">字</text><line x1="2" y1="15.5" x2="16" y2="15.5" class="r"/><path d="M9 12 L16 6" class="r"/><text x="19.5" y="7.5" text-anchor="middle" font-size="6" class="rt">トル</text></svg><span>トル</span></button>
-        <button data-v="replace" title="直す文字をなぞる → 取消線＋入力欄 (K)"><svg viewBox="0 0 24 24"><text x="9" y="19" text-anchor="middle" font-size="10">字</text><line x1="2" y1="15.5" x2="16" y2="15.5" class="r"/><path d="M9 12 L16 7" class="r"/><text x="19" y="9" text-anchor="middle" font-size="8" class="rt">字</text></svg><span>修正</span></button>
-        <button data-v="strike" title="消す文字をなぞる → 取消線のみ (X)"><svg viewBox="0 0 24 24"><text x="12" y="17" text-anchor="middle" font-size="11">字</text><line x1="3" y1="13.5" x2="21" y2="13.5" class="r"/></svg><span>線のみ</span></button>
+        <button data-v="del" title="消す文字をなぞる → 印＋トル／トルツメ (D)"><svg viewBox="0 0 24 24"><text x="9" y="19" text-anchor="middle" font-size="10">字</text><line x1="2" y1="15.5" x2="16" y2="15.5" class="r"/><path d="M9 12 L16 6" class="r"/><text x="19.5" y="7.5" text-anchor="middle" font-size="6" class="rt">トル</text></svg><span>トル</span></button>
+        <button data-v="replace" title="直す文字をなぞる → 印＋入力欄 (K)"><svg viewBox="0 0 24 24"><text x="9" y="19" text-anchor="middle" font-size="10">字</text><line x1="2" y1="15.5" x2="16" y2="15.5" class="r"/><path d="M9 12 L16 7" class="r"/><text x="19" y="9" text-anchor="middle" font-size="8" class="rt">字</text></svg><span>修正</span></button>
+        <button data-v="strike" title="消す文字をなぞる → 印のみ (X)"><svg viewBox="0 0 24 24"><text x="12" y="17" text-anchor="middle" font-size="11">字</text><line x1="3" y1="13.5" x2="21" y2="13.5" class="r"/></svg><span>印のみ</span></button>
       </div>
       <div class="lbl">修正位置の線</div>
-      <div class="seg" id="segFixLine"><button data-v="line" title="文字の真ん中に横線（取消線）">横線</button><button data-v="diag" title="文字に斜線（／）">斜線</button><button data-v="box" title="文字を四角で囲む">四角囲み</button></div>
+      <div class="seg tools" id="segFixLine"><button data-v="line" title="文字の真ん中に横線（取消線）"><svg viewBox="0 0 24 24"><text x="12" y="18" text-anchor="middle" font-size="13">字</text><line x1="3" y1="13" x2="21" y2="13" class="r"/></svg><span>横線</span></button><button data-v="diag" title="文字に斜線（／）"><svg viewBox="0 0 24 24"><text x="12" y="18" text-anchor="middle" font-size="13">字</text><line x1="5" y1="21" x2="19" y2="4" class="r"/></svg><span>斜線</span></button><button data-v="box" title="文字を四角で囲む"><svg viewBox="0 0 24 24"><text x="12" y="18" text-anchor="middle" font-size="13">字</text><rect x="4" y="3.5" width="16" height="17" class="r"/></svg><span>四角囲み</span></button></div>
       <div id="delTextBox">
         <div class="lbl">指示の文字</div>
         <div class="seg" id="segDelText"><button data-v="トル" title="文字を削除し、空きはそのまま">トル</button><button data-v="トルツメ" title="文字を削除し、後ろを詰める">トルツメ</button></div>

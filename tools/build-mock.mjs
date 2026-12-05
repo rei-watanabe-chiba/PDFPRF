@@ -41,7 +41,7 @@ const TOOLS = [
     ['トル（指示の文字：トル）', { segFix: 'del', segDelText: 'トル' }, '消す文字をなぞる → 印＋「トル」', []],
     ['トル（指示の文字：トルツメ）', { segFix: 'del', segDelText: 'トルツメ' }, '消す文字をなぞる → 印＋「トルツメ」', []],
     ['修正', { segFix: 'replace' }, HINT.replace, ['delTextBox']],
-    ['線のみ', { segFix: 'strike' }, HINT.strike, ['delTextBox']],
+    ['印のみ', { segFix: 'strike' }, HINT.strike, ['delTextBox']],
   ].flatMap(([name, sel, hint, hide]) => [['line', '横線'], ['diag', '斜線'], ['box', '四角囲み']].map(([v, vn]) => [
     `${name}＋${vn}`, state('secFix', { sel: { ...sel, segFixLine: v }, hint: { fixHint: hint }, hide }),
   ]))],
