@@ -121,6 +121,9 @@ const ICONS = {
   insert: '<path d="M5 17.5l5-6.5 5 6.5"/><rect x="6" y="2.5" width="8" height="5" rx="1"/>',
   highlight: '<path d="M12.5 3.5l4 4-6.5 6.5H6v-4z"/><path d="M3 17h14" stroke-width="2.6" opacity=".55"/>',
   strike: '<path d="M14 5.5c-.8-1.3-2.2-2-4-2-2.3 0-4 1.2-4 3 0 3.8 8 2.3 8 6.3 0 1.9-1.8 3.2-4.2 3.2-2 0-3.5-.8-4.3-2.3M3 10h14"/>',
+  underline: '<path d="M6 3.5v6.5a4 4 0 008 0V3.5M4 17h12"/>',
+  group: '<rect x="3" y="3" width="9" height="9" rx="1"/><rect x="8" y="8" width="9" height="9" rx="1"/>',
+  sym: '<text x="10" y="15.5" font-size="14" text-anchor="middle" font-family="Yu Gothic UI,Meiryo,sans-serif" style="fill:currentColor;stroke:none">校</text>',
   note: '<path d="M4 4h12v9l-3.5 3.5H4z"/><path d="M16 13h-3.5v3.5M7 8h6M7 11h4"/>',
   open: '<path d="M3 6V4.5h5l1.5 2H17V16H3zM3 8.5h14"/>',
   export: '<path d="M11 3H5v14h10V7zM11 3v4h4M10 9v6M7.5 12.5L10 15l2.5-2.5"/>',
@@ -128,6 +131,8 @@ const ICONS = {
   redo: '<path d="M13 5l3.5 3.5L13 12M16.5 8.5H8a4.5 4.5 0 000 9h3"/>',
 };
 const TB_LABEL = { '#btnOpen': '開く', '#btnExport': '書き出し', '#btnUndo': '戻す', '#btnRedo': 'やり直し' };
+// 注釈の種類 → アイコン（右パネルの一覧用）
+const TYPE_ICON = { freetext: 'text', callout: 'symbol', symbol: 'sym', caret: 'insert', strike: 'strike', underline: 'underline', highlight: 'highlight', note: 'note', rect: 'rect', ellipse: 'ellipse', arrow: 'arrow', line: 'line', ink: 'ink' };
 const icon = (k) => `<svg viewBox="0 0 20 20">${ICONS[k] || ''}</svg>`;
 // なぞって指示のツールは引出し指示のスタイルを使う
 const TRACE_TOOLS = ['replace', 'del', 'insert'];
@@ -1512,11 +1517,11 @@ function renderList() {
     const sec = document.createElement('section');
     sec.className = 'lgroup' + (ly.visible ? '' : ' hiddenly') + (S.collapsed.has(ly.id) ? ' closed' : '') + (active ? ' active' : '');
     sec.dataset.layer = ly.id;
-    sec.innerHTML = `<h3 title="クリックで描画先にする"><span class="tw" title="折りたたむ／開く"></span>
-      <button class="eye" title="表示／非表示">${ly.visible ? EYE_ON : EYE_OFF}</button>
+    sec.innerHTML = `<h3 title="クリックで描画先にする"><div class="l1"><span class="tw" title="折りたたむ／開く"></span><span class="nm" title="ダブルクリックで名前を変更"></span></div>
+      <div class="l2"><button class="eye" title="表示／非表示">${ly.visible ? EYE_ON : EYE_OFF}</button>
       <input type="color" class="lcol" value="${ly.color}" title="レイヤー色：変えると、このレイヤーの注釈の線・文字の色をまとめて変更（塗りはそのまま）">
-      <span class="nm" title="ダブルクリックで名前を変更"></span><span class="pen" title="描画先">${active ? '✎' : ''}</span>
-      <span class="cnt">${items.length}</span><button class="del" title="レイヤーを削除">×</button></h3><ul></ul>`;
+      <span class="pen" title="描画先">${active ? '✎' : ''}</span><span class="sp"></span>
+      <span class="cnt">${items.length}件</span><button class="del" title="レイヤーを削除">×</button></div></h3><ul></ul>`;
     sec.querySelector('.nm').textContent = ly.name;
     const h3 = sec.querySelector('h3');
     h3.onclick = (e) => {
@@ -1576,13 +1581,18 @@ function renderList() {
       li.className = 'item' + (isSel ? ' sel' : '') + (S.picks.has(a.id) ? ' pick' : '') + (group ? ' grp' : '');
       li.style.borderLeftColor = a.color;
       li.draggable = true;
-      li.title = 'クリックで選択、ダブルクリックで編集。ほかのレイヤーへドラッグで移動';
+      const one = (t) => String(t || '').replace(/\s+/g, ' ').trim(); // 1行表示用（改行は空白に）
+      const label = (x) => { const t = one(x.text); return t ? `<span class="t">${esc(t)}</span>` : `<span class="t k">${SUBJ[x.type]}</span>`; };
+      const tip = (x) => `${SUBJ[x.type]}・p.${x.page + 1}${x.author ? '・' + x.author : ''}${x.text ? '\n' + x.text : ''}`;
       if (group) {
-        const txt = group.map((x) => x.text).filter(Boolean).join(' → ');
+        const txt = group.map((x) => one(x.text)).filter(Boolean).join(' → ');
         const open = S.openGroups.has(a.gid);
-        li.innerHTML = `<div class="meta"><span class="gtw" title="メンバーを開く／閉じる">${open ? '▾' : '▸'}</span>グループ（${group.map((x) => SUBJ[x.type]).join('＋')}）</div>${txt ? `<div class="txt">${esc(txt)}</div>` : ''}`;
-        li.title = 'クリックでグループ全体を選択。▸でメンバーを個別に選択。ほかのレイヤーへドラッグで移動';
-      } else li.innerHTML = `<div class="meta">${SUBJ[a.type]}${a.author ? '・' + esc(a.author) : ''}</div>${a.text ? `<div class="txt">${esc(a.text)}</div>` : ''}`;
+        li.innerHTML = `<span class="ic" style="--c:${a.color}">${icon('group')}</span>${txt ? `<span class="t">${esc(txt)}</span>` : `<span class="t k">グループ（${group.map((x) => SUBJ[x.type]).join('＋')}）</span>`}<span class="gtw" title="メンバーを開く／閉じる">${open ? '▾' : '▸'}</span>`;
+        li.title = `グループ（${group.map((x) => SUBJ[x.type]).join('＋')}）・p.${a.page + 1}${a.author ? '・' + a.author : ''}${txt ? '\n' + txt : ''}\nクリックでグループ全体を選択。▸でメンバーを個別に選択。ほかのレイヤーへドラッグで移動`;
+      } else {
+        li.innerHTML = `<span class="ic" style="--c:${a.color}">${icon(TYPE_ICON[a.type])}</span>${label(a)}`;
+        li.title = `${tip(a)}\nクリックで選択、ダブルクリックで編集。ほかのレイヤーへドラッグで移動`;
+      }
       li.onclick = (e) => {
         if (!ly.visible) { status('非表示のレイヤーです。表示すると選択できます'); return; }
         if (group && e.target.closest('.gtw')) { S.openGroups.has(a.gid) ? S.openGroups.delete(a.gid) : S.openGroups.add(a.gid); return renderList(); }
@@ -1607,8 +1617,8 @@ function renderList() {
           const mi = document.createElement('li');
           mi.className = 'item sub' + (m.id === S.selected && S.single ? ' sel' : '');
           mi.style.borderLeftColor = m.color;
-          mi.title = 'クリックでこの注釈だけを選択、ダブルクリックで編集';
-          mi.innerHTML = `<div class="meta">${SUBJ[m.type]}</div>${m.text ? `<div class="txt">${esc(m.text)}</div>` : ''}`;
+          mi.title = `${tip(m)}\nクリックでこの注釈だけを選択、ダブルクリックで編集`;
+          mi.innerHTML = `<span class="ic" style="--c:${m.color}">${icon(TYPE_ICON[m.type])}</span>${label(m)}`;
           mi.onclick = () => {
             if (!ly.visible) return;
             select(m.id, true, true);

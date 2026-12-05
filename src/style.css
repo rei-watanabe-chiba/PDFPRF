@@ -165,38 +165,10 @@ svg.overlay .hoverbox { fill: rgba(29, 95, 209, .06); stroke: #1d5fd1; stroke-wi
 svg.overlay.hovering, svg.overlay.hovering .annot { cursor: move; }
 
 /* 注釈一覧（レイヤーごと） */
-#annotList .lgroup { margin-bottom: 8px; border: 1px solid transparent; border-radius: 6px; }
-#annotList .lgroup.dropover, body.annot-dragging #annotList .lgroup, body.annot-dragging #annotList h3 { display: flex; align-items: center; gap: 6px; margin: 0; padding: 4px 4px; font-size: 12px; font-weight: 600; cursor: pointer; user-select: none; border-radius: 5px; }
-#annotList h3:hover { background: #eef1f5; }
-#annotList .tw::before { content: "▾"; display: inline-block; width: 10px; color: #777; }
-#annotList .closed .tw::before { content: "▸"; }
-#annotList .sw { width: 10px; height: 10px; border-radius: 2px; flex: none; }
-#annotList .nm { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#annotList .cnt { color: #888; font-weight: normal; }
-#annotList .hiddenly h3 { color: #999; }
-#annotList ul { list-style: none; margin: 2px 0 0; padding: 0 0 0 4px; }
-#annotList .closed ul { display: none; }
-#annotList li.item { padding: 5px 6px; border-radius: 4px; border-left: 4px solid; margin-bottom: 3px; background: #fff; cursor: pointer; }
-#annotList li.item:hover { background: #f0f4fa; }
-#annotList li.item.sel { background: #e4edfb; }
-#annotList li.item.dragging { opacity: .4; }
-#annotList .hiddenly li.item { opacity: .55; }
-#annotList li.empty { font-size: 11px; color: #aaa; padding: 6px; border: 1px dashed #d5d9df; border-radius: 4px; }
-#annotList .meta { font-size: 11px; color: #777; }
-#annotList .txt { white-space: pre-wrap; word-break: break-all; margin-top: 2px; }
 
 /* ---- 右パネル：レイヤー行 */
 aside h2 .sp { flex: 1; }
 aside h2 #annotCount { font-size: 11px; font-weight: normal; color: #888; }
-#annotList .lgroup.active > h3 { background: #e4edfb; }
-#annotList h3 .eye { border: 0; background: none; padding: 0 2px; line-height: 0; cursor: pointer; }
-#annotList h3 .eye svg { width: 18px; height: 13px; fill: none; stroke: #444; stroke-width: 1.4; }
-#annotList .hiddenly h3 .eye svg { stroke: #aaa; }
-#annotList h3 .lcol { width: 18px; height: 18px; padding: 0; border: 0; background: none; flex: none; cursor: pointer; }
-#annotList h3 .pen { width: 12px; color: #1d5fd1; font-weight: normal; }
-#annotList h3 .del { border: 0; background: none; color: #999; padding: 0 3px; cursor: pointer; }
-#annotList h3 .del:hover { color: #d00; }
-#annotList h3 input.rename { flex: 1; min-width: 0; font-size: 12px; padding: 1px 4px; }
 
 /* ---- 左パネル下部：プロパティ（見本＋項目ごとの要約行。クリックで下の詳細を切り替え） */
 #secStyle { border-top: 1px solid #e1e4e8; padding-top: 8px; }
@@ -255,9 +227,6 @@ aside h2 #annotCount { font-size: 11px; font-weight: normal; color: #888; }
 #segSymLeader button { white-space: nowrap; }
 
 /* グループ */
-#annotList li.grp .gtw { display: inline-block; width: 14px; cursor: pointer; color: #1d5fd1; }
-#annotList li.sub { margin-left: 16px; font-size: 11px; }
-#annotList li.pick { background: #e6eefc; }
 
 /* 右パネルのタブ・ページサムネイル */
 #rtabs { display: flex; flex: none; border-bottom: 1px solid #d0d7de; background: #f0f2f5; }
@@ -274,12 +243,56 @@ aside h2 #annotCount { font-size: 11px; font-weight: normal; color: #888; }
 #thumbs .th:hover .im { border-color: #8aa4d6; }
 #thumbs .th.cur .im { border: 2px solid #1d5fd1; box-shadow: 0 0 0 3px rgba(29, 95, 209, .25); }
 #thumbs .th.cur .no { background: #1d5fd1; font-weight: 700; }
-#annotList li.pghead { display: flex; align-items: center; gap: 4px; margin: 4px 0 3px; padding: 1px 2px; font-size: 11px; font-weight: 600; color: #57606a; cursor: pointer; user-select: none; border-bottom: 1px solid #e5e7ea; }
+#authorBar { display: flex; align-items: center; gap: 6px; margin: 0 0 10px; padding-bottom: 8px; border-bottom: 1px solid #e5e7ea; font-size: 12px; font-weight: 600; white-space: nowrap; }
+#authorBar input { flex: 1; min-width: 0; font-weight: normal; }
+#authorBar input:placeholder-shown { border-color: #e0a030; background: #fff8e8; } /* 未設定のときは目立たせる */
+
+/* ---- 右パネル：レイヤー＋注釈一覧
+   見た目の調整は --row-h（行の高さ）・--ic（アイコン）・--fs（文字）で行う */
+#annotList { --row-h: 24px; --ic: 15px; --fs: 12.5px; }
+#annotList .lgroup { margin-bottom: 10px; border-radius: 6px; }
+#annotList .lgroup.dropover { outline: 2px dashed #1d5fd1; outline-offset: 1px; background: #eef4ff; }
+body.annot-dragging #annotList .lgroup { outline: 1px dashed #b9c6dd; outline-offset: 1px; }
+/* レイヤー見出し（2段：名前／操作） */
+#annotList h3 { margin: 0; padding: 3px 4px; border-radius: 5px; font-size: 13px; cursor: pointer; user-select: none; }
+#annotList h3:hover { background: #eef1f5; }
+#annotList .lgroup.active > h3 { background: #e4edfb; }
+#annotList h3 .l1 { display: flex; align-items: center; gap: 4px; }
+#annotList h3 .l2 { display: flex; align-items: center; gap: 6px; padding-left: 14px; margin-top: 2px; font-size: 11px; font-weight: normal; color: #666; }
+#annotList .tw::before { content: "▾"; display: inline-block; width: 10px; color: #777; }
+#annotList .closed .tw::before { content: "▸"; }
+#annotList .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; }
+#annotList .sp { flex: 1; }
+#annotList .cnt { color: #888; }
+#annotList .hiddenly h3 { color: #999; }
+#annotList h3 .eye { border: 0; background: none; padding: 0 2px; line-height: 0; cursor: pointer; }
+#annotList h3 .eye svg { width: 18px; height: 13px; fill: none; stroke: #444; stroke-width: 1.4; }
+#annotList .hiddenly h3 .eye svg { stroke: #aaa; }
+#annotList h3 .lcol { width: 18px; height: 18px; padding: 0; border: 0; background: none; flex: none; cursor: pointer; }
+#annotList h3 .pen { width: 12px; color: #1d5fd1; }
+#annotList h3 .del { border: 0; background: none; color: #999; padding: 0 3px; cursor: pointer; }
+#annotList h3 .del:hover { color: #d00; }
+#annotList h3 input.rename { flex: 1; min-width: 0; font-size: 12px; padding: 1px 4px; }
+/* ページ見出し */
+#annotList ul { list-style: none; margin: 2px 0 0; padding: 0; }
+#annotList .closed ul { display: none; }
+#annotList li.pghead { display: flex; align-items: center; gap: 4px; margin: 5px 2px 3px; padding: 0; font-size: 11px; font-weight: 600; color: #57606a; cursor: pointer; user-select: none; border-bottom: 1px solid #e5e7ea; }
 #annotList li.pghead:hover { color: #1d5fd1; }
 #annotList .ptw::before { content: "▾"; display: inline-block; width: 10px; color: #777; }
 #annotList .pghead.closed .ptw::before { content: "▸"; }
 #annotList .pghead .pn { flex: 1; }
 #annotList .pghead .pc { color: #888; font-weight: normal; }
-#authorBar { display: flex; align-items: center; gap: 6px; margin: 0 0 10px; padding-bottom: 8px; border-bottom: 1px solid #e5e7ea; font-size: 12px; font-weight: 600; white-space: nowrap; }
-#authorBar input { flex: 1; min-width: 0; font-weight: normal; }
-#authorBar input:placeholder-shown { border-color: #e0a030; background: #fff8e8; } /* 未設定のときは目立たせる */
+/* 注釈の行：種類アイコン＋本文1行（長いときは…で省略） */
+#annotList li.item { display: flex; align-items: center; height: var(--row-h); margin-bottom: 2px; padding: 0 6px 0 0; border-left: 3px solid var(--c, #888); border-radius: 4px; background: #fff; cursor: pointer; font-size: var(--fs); overflow: hidden; }
+#annotList li.item:hover { background: #f0f4fa; }
+#annotList li.item.sel { background: #e4edfb; }
+#annotList li.item.pick { background: #e6eefc; }
+#annotList li.item.dragging { opacity: .4; }
+#annotList .hiddenly li.item { opacity: .55; }
+#annotList li.item .ic { flex: none; width: calc(var(--ic) + 10px); display: flex; align-items: center; justify-content: center; color: var(--c, #666); }
+#annotList li.item .ic svg { width: var(--ic); height: var(--ic); fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
+#annotList li.item .t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#annotList li.item .t.k { color: #999; }
+#annotList li.grp .gtw { flex: none; width: 16px; text-align: center; cursor: pointer; color: #1d5fd1; }
+#annotList li.sub { margin-left: 14px; }
+#annotList li.empty { font-size: 11px; color: #aaa; padding: 6px; border: 1px dashed #d5d9df; border-radius: 4px; }
