@@ -65,8 +65,8 @@
       </div>
       <div id="delTextBox">
         <div class="lbl">指示の文字</div>
-        <div class="seg" id="segDelText"><button data-v="トル" title="文字を削除し、空きはそのまま">トル</button><button data-v="トルツメ" title="文字を削除し、後ろを詰める">トルツメ</button><button data-v="自由" title="入力した文字を指示にする">自由入力</button></div>
-        <div class="prow" id="rowDelFree"><input type="text" id="delFree" placeholder="指示の文字を入力" maxlength="40"></div>
+        <div class="seg" id="segDelText"><button data-v="トル" title="文字を削除し、空きはそのまま">トル</button><button data-v="トルツメ" title="文字を削除し、後ろを詰める">トルツメ</button><button data-v="トルアキ" title="文字を削除し、全角または半角のアキを残す">トルアキ</button></div>
+        <div class="prow" id="rowDelAki" style="justify-content:flex-start;gap:16px"><label><input type="radio" name="delAki" value="full"> 全角</label><label><input type="radio" name="delAki" value="half"> 半角</label></div>
       </div>
       <p class="hint" id="fixHint"></p>
     </section>
@@ -106,10 +106,12 @@
 
     <!-- 次に置く文字：テキスト・引出し線・修正・挿入で、先に入力してからPDFに置く -->
     <section id="secNext" class="ctx">
-      <div class="lbl">次に置く文字</div>
-      <textarea id="nextText" rows="2" placeholder="文字を入れて、PDFをクリック"></textarea>
-      <div class="chips" id="nextChips"></div>
-      <p class="hint">PDFをクリック／ドラッグすると、この文字で置きます（空ならPDF上で入力）。</p>
+      <div id="nextBox">
+        <div class="lbl" id="nextLabel">次に置く文字</div>
+        <textarea id="nextText" rows="2" placeholder="文字を入れて、PDFをクリック"></textarea>
+        <div class="chips" id="nextChips"></div>
+        <p class="hint">PDFをクリック／ドラッグすると、この文字で置きます（空ならPDF上で入力）。</p>
+      </div>
     </section>
 
     <!-- 下部：線・塗りなどの設定（選択中の注釈、またはこれから描く注釈。変えた値はその種類の既定値として保存） -->

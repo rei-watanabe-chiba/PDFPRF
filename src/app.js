@@ -147,7 +147,7 @@ function loadUi() {
   let u = {};
   try { u = JSON.parse(localStorage.getItem('proof.ui') || '{}'); } catch { /* 既定値 */ }
   return {
-    textForm: u.textForm || 'callout', delText: ['トル', 'トルツメ', '自由'].includes(u.delText) ? u.delText : 'トル', delFree: typeof u.delFree === 'string' ? u.delFree : '',
+    textForm: u.textForm || 'callout', delText: ['トル', 'トルツメ', 'トルアキ'].includes(u.delText) ? u.delText : 'トル', delAki: u.delAki === 'half' ? 'half' : 'full', // トルアキ：全角／半角
     groupSel: { sel: 'select', text: 'text', line: 'line', fix: 'del', sym: 'symbol', mark: 'highlight', note: 'note', ...(u.groupSel || {}) },
     propTab: u.propTab || 'color', symTab: u.symTab || SYMBOL_GROUPS[0][0], symLeader: !!u.symLeader,
     insLine: u.insLine !== false, insLineH: u.insLineH >= 2 && u.insLineH <= 80 ? +u.insLineH : 12,
@@ -161,7 +161,7 @@ function loadUi() {
     recentTexts: Array.isArray(u.recentTexts) ? u.recentTexts.filter((x) => typeof x === 'string').slice(0, 6) : [],
   };
 }
-const saveUi = () => localStorage.setItem('proof.ui', JSON.stringify({ textForm: S.textForm, delText: S.delText, delFree: S.delFree, groupSel: S.groupSel, propTab: S.propTab, symTab: S.symTab, symLeader: S.symLeader, insMode: S.insMode, insLine: S.insLine, insLineH: S.insLineH, fixMode: S.fixMode, fixLine: S.fixLine, fixPlace: S.fixPlace, fixH: S.fixH, toolOrder: S.toolOrder, rightTab: S.rightTab, recentTexts: S.recentTexts }));
+const saveUi = () => localStorage.setItem('proof.ui', JSON.stringify({ textForm: S.textForm, delText: S.delText, delAki: S.delAki, groupSel: S.groupSel, propTab: S.propTab, symTab: S.symTab, symLeader: S.symLeader, insMode: S.insMode, insLine: S.insLine, insLineH: S.insLineH, fixMode: S.fixMode, fixLine: S.fixLine, fixPlace: S.fixPlace, fixH: S.fixH, toolOrder: S.toolOrder, rightTab: S.rightTab, recentTexts: S.recentTexts }));
 const saveMySymbols = () => localStorage.setItem('proof.mySymbols', JSON.stringify(S.mySymbols));
 // ---- 線・塗りの既定値（ツールごと。変更すると localStorage に保存され、次回以降も使われる）
 const RED = '#e60012';
@@ -230,7 +230,7 @@ const uid = () => 'proof-' + Date.now().toString(36) + Math.random().toString(36
 const byId = (id) => S.annots.find((a) => a.id === id);
 const layerOf = (a) => S.layers.find((l) => l.id === a.layer);
 // 「トル」ツールが付ける指示の文字（自由入力のときは入力欄の文字）
-const delLabel = () => (S.delText === '自由' ? S.delFree.trim() : S.delText);
+const delLabel = () => (S.delText === 'トルアキ' ? `トル${S.delAki === 'half' ? '半角' : '全角'}アキ` : S.delText);
 // 「次に置く文字」：テキスト・引出し線・修正・挿入で、先に左パネルへ入れておいた文字（空ならPDF上で入力）
 const nextText = (tool) => (S.nextText[tool] || '').trim();
 function pushRecentText(t) {
@@ -1537,7 +1537,7 @@ function renderProps() {
       // PDFの文字を選択中：その文字への操作
       const txt = selText(p, sel);
       box.innerHTML = `<div class="lbl">選択中の文字</div><div class="seltext"></div>
-        <div class="prow"><button data-act="highlight">マーカー</button><button data-act="underline">下線</button><button data-act="strike">線のみ</button><button data-act="replace">修正</button><button data-act="del">${delLabel() || '指示'}</button></div>
+        <div class="prow"><button data-act="highlight">マーカー</button><button data-act="underline">下線</button><button data-act="strike">線のみ</button><button data-act="replace">修正</button><button data-act="del">${delLabel()}</button></div>
         <div class="prow end"><button data-act="copy">コピー (Ctrl+C)</button></div>`;
       box.querySelector('.seltext').textContent = txt.length > 200 ? txt.slice(0, 200) + '…' : txt;
       box.querySelectorAll('[data-act]').forEach((b) => {
@@ -2185,7 +2185,12 @@ function renderPanel() {
   show('#secSym', g === 'sym');
   show('#secMark', g === 'mark');
   show('#secNote', g === 'note');
-  show('#secNext', t in S.nextText);
+  show('#secNext', t in S.nextText && t !== 'replace');
+  // 修正：「次に置く文字」の欄を、修正の設定のすぐ下（ヒントの上）に置く。ほかのツールでは独立した欄
+  const nb = $('#nextBox');
+  if (t === 'replace') { if (nb.parentElement !== $('#secFix')) $('#secFix').insertBefore(nb, $('#fixHint')); }
+  else if (nb.parentElement !== $('#secNext')) $('#secNext').append(nb);
+  $('#nextLabel').textContent = t === 'replace' ? '直す文字' : '次に置く文字';
   show('#propPanel', isSelTool(t) || !!S.editor); // 入力中は、新規作成でもテキスト欄を出す
   const styled = isSelTool(t) ? !!(a && STYLE_DEFAULTS[a.type]) : !!(STYLE_DEFAULTS[t] || TRACE_TOOLS.includes(t));
   show('#secStyle', styled);
@@ -2209,10 +2214,10 @@ function renderPanel() {
     $('#nextChips').innerHTML = S.recentTexts.map((x) => `<button data-t="${esc(x)}" title="この文字を入れる">${esc(x)}</button>`).join('');
   }
   $('#delTextBox').hidden = t !== 'del';
-  $('#rowDelFree').style.display = S.delText === '自由' ? '' : 'none';
-  if ($('#delFree') !== document.activeElement) $('#delFree').value = S.delFree;
+  $('#rowDelAki').style.display = S.delText === 'トルアキ' ? '' : 'none';
+  for (const r of document.querySelectorAll('#rowDelAki input')) r.checked = r.value === S.delAki;
   $('#textFormHint').textContent = TOOL_HINT[S.textForm];
-  const fixHint = t === 'del' ? (S.delText === '自由' ? '消す文字をなぞる → 取消線＋入力した文字' : `消す文字をなぞる → 取消線＋「${S.delText}」`)
+  const fixHint = t === 'del' ? `消す文字をなぞる → 取消線＋「${delLabel()}」`
     : TOOL_HINT[t] || '';
   $('#fixHint').textContent = fixHint + (S.fixPlace === 'inline' && t !== 'strike' ? '（印の真下に直書き）' : '');
   $('#insHint').textContent = INS_HINT[S.insMode];
@@ -2288,7 +2293,7 @@ function init() {
     const b = e.target.closest('button');
     if (b && S.tool in S.nextText) { S.nextText[S.tool] = b.dataset.t; $('#nextText').value = b.dataset.t; }
   };
-  $('#delFree').oninput = (e) => { S.delFree = e.target.value; saveUi(); };
+  $('#rowDelAki').onchange = (e) => { if (e.target.name === 'delAki') { S.delAki = e.target.value; saveUi(); renderPanel(); } };
   $('#segDelText').onclick = (e) => { const v = e.target.closest('button')?.dataset.v; if (v) { S.delText = v; saveUi(); renderPanel(); } };
   document.addEventListener('pointerdown', (e) => {
     if (!e.target.closest('#flyout, #toolGroups')) closeFlyout();

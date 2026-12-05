@@ -27,7 +27,7 @@ function state(id, { sel = {}, hint = {}, hide = [], disable = [], hideRow = [] 
   for (const hid of hide) s = s.replace(new RegExp(`<div id="${hid}"[\\s\\S]*?</div>\\s*</div>`), '');
   for (const did of disable) s = s.replace(`id="${did}"`, `id="${did}" disabled`);
   for (const rid of hideRow) s = s.replace(new RegExp(`<div class="prow" id="${rid}"[\\s\\S]*?</div>\\n`), '');
-  return s.replace(/ id="[^"]*"/g, '').replace('<input type="number" id="fixInlineH"', '<input type="number" value="2" id="fixInlineH"').replace(/<input type="number"(?![^>]*value=)/, '<input type="number" value="12"');
+  return s.replace('<input type="number" id="fixInlineH"', '<input type="number" value="2" id="fixInlineH"').replace(/ id="[^"]*"/g, '').replace(/<input type="number"(?![^>]*value=)/, '<input type="number" value="12"');
 }
 const panel = (title, body, note = '') => `<div class="m-card"><div class="m-cap">${title}</div><aside id="left" class="m-aside">${body}</aside>${note ? `<div class="m-note">${note}</div>` : ''}</div>`;
 
@@ -60,21 +60,28 @@ const propStrike = (cur, withGroup) => `<h2>選択中：取消線</h2><section c
 const TOOLS = [
   ['テキスト', ['freetext', 'callout'].map((v) => [v === 'freetext' ? 'ボックス' : '引出し線', state('secTextForm', { sel: { segTextForm: v }, hint: { textFormHint: HINT[v] } })])],
   ['赤字修正', (() => {
+    // 修正：「直す文字」の欄（実画面では「次に置く文字」の欄を修正の設定の下に置く）
+    const nextBox = state('secNext', {}).replace(/^<section[^>]*>/, '').replace(/<\/section>\s*$/, '').replace('次に置く文字', '直す文字');
     const V = [
-      ['トル（指示の文字：トル）', { segFix: 'del', segDelText: 'トル' }, '消す文字をなぞる → 取消線＋「トル」', ['rowDelFree']],
-      ['トル（指示の文字：トルツメ）', { segFix: 'del', segDelText: 'トルツメ' }, '消す文字をなぞる → 取消線＋「トルツメ」', ['rowDelFree']],
-      ['トル（指示の文字：自由入力）', { segFix: 'del', segDelText: '自由' }, '消す文字をなぞる → 取消線＋入力した文字', []],
-      ['修正', { segFix: 'replace' }, HINT.replace, ['delTextBox']],
+      ['トル', { segFix: 'del', segDelText: 'トル' }, '消す文字をなぞる → 取消線＋「トル」', ['rowDelAki']],
+      ['トルツメ', { segFix: 'del', segDelText: 'トルツメ' }, '消す文字をなぞる → 取消線＋「トルツメ」', ['rowDelAki']],
+      ['トルアキ（全角）', { segFix: 'del', segDelText: 'トルアキ' }, '消す文字をなぞる → 取消線＋「トル全角アキ」', [], 'full'],
+      ['トルアキ（半角）', { segFix: 'del', segDelText: 'トルアキ' }, '消す文字をなぞる → 取消線＋「トル半角アキ」', [], 'half'],
+      ['修正', { segFix: 'replace' }, HINT.replace, ['delTextBox', 'rowDelAki'], null, true],
     ];
-    const card = (name, sel, hint, hide, place, shape = 'line') => [
-      `${name}＋${place === 'inline' ? '直書き' : '引出し線'}${shape === 'line' ? '' : '＋' + (shape === 'diag' ? '斜線' : '四角囲み')}`,
-      state('secFix', { sel: { ...sel, segFixLine: shape, segFixPlace: place }, hint: { fixHint: hint + (place === 'inline' ? '（印の真下に直書き）' : '') },
-        hide: hide.filter((x) => x === 'delTextBox'), hideRow: [...hide.filter((x) => x !== 'delTextBox'), ...(place === 'inline' ? [] : ['rowFixInlineH'])] }),
-    ];
+    let akiN = 0;
+    const card = (name, sel, hint, hide, place, shape = 'line', aki = null, withNext = false) => {
+      let h = state('secFix', { sel: { ...sel, segFixLine: shape, segFixPlace: place }, hint: { fixHint: hint + (place === 'inline' ? '（印の真下に直書き）' : '') },
+        hide: hide.filter((x) => x === 'delTextBox'), hideRow: [...hide.filter((x) => x !== 'delTextBox'), ...(place === 'inline' ? [] : ['rowFixInlineH'])] });
+      h = h.replace(/name="delAki"/g, `name="delAki${++akiN}"`); // 同じページに並べるので、カードごとにラジオの組を分ける
+      if (aki) h = h.replace(`value="${aki}"`, `value="${aki}" checked`);
+      if (withNext) h = h.replace('<p class="hint">', nextBox + '<p class="hint">');
+      return [`${name}＋${place === 'inline' ? '直書き' : '引出し線'}${shape === 'line' ? '' : '＋' + (shape === 'diag' ? '斜線' : '四角囲み')}`, h];
+    };
     return [
-      ...V.flatMap(([n, sel, hint, hide]) => ['leader', 'inline'].map((pl) => card(n, sel, hint, hide, pl))),
-      card('トル（指示の文字：トル）', V[0][1], V[0][2], V[0][3], 'leader', 'diag'),
-      card('トル（指示の文字：トル）', V[0][1], V[0][2], V[0][3], 'leader', 'box'),
+      ...V.flatMap(([n, sel, hint, hide, aki, nx]) => ['leader', 'inline'].map((pl) => card(n, sel, hint, hide, pl, 'line', aki, nx))),
+      card('トル', V[0][1], V[0][2], V[0][3], 'leader', 'diag'),
+      card('トル', V[0][1], V[0][2], V[0][3], 'leader', 'box'),
       ['線のみ', state('secFix', { sel: { segFix: 'strike', segFixLine: 'line' }, hint: { fixHint: HINT.strike }, hide: ['delTextBox', 'fixPlaceBox'] })],
     ];
   })()],
