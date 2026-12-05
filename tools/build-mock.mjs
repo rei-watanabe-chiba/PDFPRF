@@ -27,7 +27,7 @@ function state(id, { sel = {}, hint = {}, hide = [], disable = [], hideRow = [] 
   for (const hid of hide) s = s.replace(new RegExp(`<div id="${hid}"[\\s\\S]*?</div>\\s*</div>`), '');
   for (const did of disable) s = s.replace(`id="${did}"`, `id="${did}" disabled`);
   for (const rid of hideRow) s = s.replace(new RegExp(`<div class="prow" id="${rid}"[\\s\\S]*?</div>\\n`), '');
-  return s.replace(/ id="[^"]*"/g, '').replace('<input type="number"', '<input type="number" value="12"');
+  return s.replace(/ id="[^"]*"/g, '').replace('<input type="number" id="fixInlineH"', '<input type="number" value="2" id="fixInlineH"').replace(/<input type="number"(?![^>]*value=)/, '<input type="number" value="12"');
 }
 const panel = (title, body, note = '') => `<div class="m-card"><div class="m-cap">${title}</div><aside id="left" class="m-aside">${body}</aside>${note ? `<div class="m-note">${note}</div>` : ''}</div>`;
 
@@ -56,95 +56,28 @@ const propStrike = (cur, withGroup) => `<h2>選択中：取消線</h2><section c
   <textarea></textarea>
   <div class="row"><button>${withGroup ? 'グループごと削除 (Del)' : '削除 (Del)'}</button></div></div></section>`;
 
-// ---- 検討中：赤字修正の指示の入れ方（引き出し線あり／なし）。ページ上のスケッチ（密集した行の例）
-const LINES = ['令和六年度の事業計画書を作成し、', '関係各課へ送付してください。提出', '期限は四月末日までとなっておりま', 'す。なお、不明な点がありましたら', '総務課までお問い合わせください。'];
-const CELL = 16, PITCH = 40, LM = 100, RM = 130, TOP0 = 34, NC = 16, PW = LM + NC * CELL + RM, PH = TOP0 + 5 * PITCH + 4;
-const X = (c) => LM + c * CELL, Y = (l) => TOP0 + l * PITCH;
-const RED = '#e60012';
-const MARKS = [
-  { l: 0, c: 3, n: 2, kind: 'fix', t: '修正後' }, { l: 1, c: 2, n: 2, kind: 'del', t: 'トル' }, { l: 2, c: 4, n: 2, kind: 'fix', t: '修正後' },
-  { l: 3, c: 6, n: 2, kind: 'fix', t: '修正後' }, { l: 3, c: 12, n: 2, kind: 'del', t: 'トル' }, { l: 4, c: 1, n: 2, kind: 'fix', t: '修正後' }, { l: 4, c: 6, n: 2, kind: 'del', t: 'トル' },
-];
-const INS = { l: 1, c: 3, t: 'に' }; // 挿入（引き出し線なし：∧は行の下、文字は行の上）
-const ab = (st, h = '') => `<div style="position:absolute;${st}">${h}</div>`;
-const small = (x, y, t, o = '') => ab(`left:${x}px;top:${y}px;font-size:11px;line-height:12px;color:${RED};white-space:nowrap;${o}`, t);
-function sketch(title, note, build) {
-  const base = LINES.map((t, l) => ab(`left:${LM}px;top:${Y(l)}px;font-size:16px;line-height:16px;white-space:nowrap;color:#222`, t)).join('')
-    + MARKS.map((m) => ab(`left:${X(m.c)}px;top:${Y(m.l) + 8}px;width:${m.n * CELL}px;border-top:1.5px solid ${RED}`)).join('')
-    + `<svg style="position:absolute;left:${X(INS.c) - 5}px;top:${Y(INS.l) + 17}px" width="10" height="8"><path d="M0 8 L5 1 L10 8" fill="none" stroke="${RED}" stroke-width="1.3"/></svg>`
-    + small(X(INS.c) - 5, Y(INS.l) - 14, INS.t, 'font-size:13px;line-height:13px;');
-  return `<div class="m-card" style="width:${PW}px"><div class="m-cap">${title}</div><div style="position:relative;width:${PW}px;height:${PH}px;background:#fff;border:1px solid #c9ced6">${base}${build()}</div><div class="m-note">${note}</div></div>`;
-}
-const mid = (m) => X(m.c) + (m.n * CELL) / 2;
-const leaderSketch = () => MARKS.map((m, i) => {
-  const ax = mid(m), ay = Y(m.l), bx = ax + 22, by = ay - 24;
-  return `<svg style="position:absolute;left:0;top:0" width="${PW}" height="${PH}"><line x1="${ax}" y1="${ay}" x2="${bx}" y2="${by + 10}" stroke="${RED}" stroke-width="1"/></svg>`
-    + ab(`left:${bx}px;top:${by}px;font-size:11px;line-height:14px;color:${RED};background:#fff;border:1px solid ${RED};padding:0 3px;white-space:nowrap`, m.t);
-}).join('');
-// 行間の直書き：∧とぶつかるときは横にずらす
-const gapX = (m) => mid(m) + (m.l === INS.l && Math.abs(mid(m) - X(INS.c)) < 14 ? 22 : 0);
-const gapSketch = () => MARKS.map((m) => small(gapX(m), Y(m.l) + 17, m.t, 'transform:translateX(-50%);')).join('');
-const marginSketch = () => {
-  const out = [];
-  for (let l = 0; l < 5; l++) {
-    const ms = MARKS.filter((m) => m.l === l);
-    const left = ms.filter((m) => m.c + m.n / 2 < NC / 2), right = ms.filter((m) => m.c + m.n / 2 >= NC / 2);
-    if (left.length) out.push(small(LM - 6, Y(l) + 2, left.map((m) => m.t).join('・'), 'transform:translateX(-100%);'));
-    if (right.length) out.push(small(X(NC) + 6, Y(l) + 2, right.map((m) => m.t).join('・')));
-  }
-  return out.join('');
-};
-const circ = ['①', '②', '③', '④', '⑤', '⑥', '⑦'];
-const numSketch = (marks, offset = 0) => marks.map((m, i) => small(X(m.c) + m.n * CELL - 2, Y(m.l) - 8, circ[i + offset], 'font-size:10px;')).join('');
-const numList = (marks, offset = 0) => {
-  const out = [];
-  for (let l = 0; l < 5; l++) {
-    const ms = marks.map((m, i) => [m, i]).filter(([m]) => m.l === l);
-    if (ms.length) out.push(small(X(NC) + 6, Y(l) + 2, ms.map(([m, i]) => `${circ[i + offset]}${m.t}`).join(' ')));
-  }
-  return out.join('');
-};
-const crowded = (m) => MARKS.filter((x) => x.l === m.l).length >= 2;
-const mixSketch = () => {
-  const free = MARKS.filter((m) => !crowded(m)), busy = MARKS.filter(crowded);
-  return free.map((m) => small(gapX(m), Y(m.l) + 17, m.t, 'transform:translateX(-50%);')).join('') + numSketch(busy) + numList(busy);
-};
-const insNote = '（挿入：∧は行の下、文字は行の上。赤字の指示と同じ行間を使う）';
-const FIX_SKETCHES = [
-  sketch('現状：引き出し線（印の右上へ）', '行が詰まっていると、引き出し線の箱が上の行の文字に重なる。隣の行の指示と線が交差しやすい。' + insNote, leaderSketch),
-  sketch('案1：行間に直書き（印の真下）', '引き出し線なし。印のすぐ下に書くので対応は明確。ただし行間は挿入の∧・文字と共用なので、行間が狭いと重なる（上段＝上の行の指示、下段＝下の行の挿入文字に分け、∧とぶつかるときは横にずらす）。', gapSketch),
-  sketch('案2：行端（左右の余白）に直書き', '印が行の左半分なら左余白、右半分なら右余白に、同じ行の高さで書く。同じ側に複数あるときは「・」で印の並び順に並べる。行間は使わないので挿入とぶつからない。同じ行に3つ以上は対応が分かりにくい。', marginSketch),
-  sketch('案3：番号で対応（印に①、余白に①○○）', '印の右上に番号、余白に同じ番号の指示。密集していても取り違えにくい。印を見て余白を読みに行く手間が増える。', () => numSketch(MARKS) + numList(MARKS)),
-  sketch('案4（おすすめ）：自動で使い分け', '空きのある行は「行間に直書き」、同じ行に複数ある・行間が詰まっているときだけ「番号＋余白」に自動で切り替え。どれも収まらなければ引き出し線に切り替える提案を出す。', mixSketch),
-].join('');
-const fixPanel = `<div class="m-card"><div class="m-cap">左パネル案：指示の入れ方</div><aside id="left" class="m-aside"><h2>赤字修正</h2><section class="ctx">
-  <div class="lbl">指示の入れ方</div>
-  <div class="seg tools"><button class="sel" title="引き出し線で余白へ"><svg viewBox="0 0 24 24"><text x="9" y="19" text-anchor="middle" font-size="10">字</text><line x1="2" y1="15.5" x2="16" y2="15.5" class="r"/><path d="M9 12 L16 6" class="r"/><text x="19.5" y="7.5" text-anchor="middle" font-size="6" class="rt">トル</text></svg><span>引出し線</span></button><button title="引き出し線なしで直接書く"><svg viewBox="0 0 24 24"><text x="12" y="14" text-anchor="middle" font-size="11">字</text><line x1="3" y1="10" x2="21" y2="10" class="r"/><text x="12" y="22" text-anchor="middle" font-size="7" class="rt">トル</text></svg><span>直書き</span></button></div>
-  <div class="lbl">直書きの位置</div>
-  <div class="seg"><button class="sel">自動</button><button>行間</button><button>行端</button><button>番号</button></div>
-  <p class="hint">自動：行間に空きがあれば行間、なければ行端、密集していれば番号＋余白。入れた位置は、選んでから動かして直せます。</p></section></aside><div class="m-note">「直書き」を選んだときだけ「直書きの位置」が出る。引出し線のときは今までどおり。</div></div>`;
-const FIX_NOTES = `<h3>一般の校正ルールの考え方（私の理解。JIS Z 8208 などの校正記号の趣旨で、お使いの社内ルールで要確認）</h3>
-<table class="m-t"><tr><th>考え方</th><th>内容</th><th>この提案での扱い</th></tr>
-<tr><td>本文に重ねて書かない</td><td>指示は本文の文字に重ねず、行間か版面の外（欄外）に書く。本文の文字は読める状態を保つ</td><td>案1・2・3とも文字の上には置かない。重なる位置は避ける</td></tr>
-<tr><td>誤り箇所を印で特定</td><td>直す文字に取消線（または斜線・囲み）を引き、指示と結ぶ。トル・トルツメは印＋記号</td><td>印の形（横線・斜線・四角囲み）はそのまま。指示との結び方を選ぶ</td></tr>
-<tr><td>引出し線は交差させない</td><td>同じ行に複数の指示があるときは、左右に振り分けて線を交差させない。余白に出すのが基本</td><td>案2は引出し線なしで同じ振り分け（行の左半分→左、右半分→右）を使う</td></tr>
-<tr><td>印と指示を対応させる手段</td><td>（1）引出し線　（2）同じ行の高さ・近接　（3）番号　（4）色・印の形での区別</td><td>案1＝近接、案2＝行の高さ＋左右、案3＝番号。(4)は印の形が使えるが種類が少なく補助にとどめる</td></tr>
-<tr><td>挿入記号とのすみ分け</td><td>挿入の∧と文字は行の上下の行間に書く。同じ行間に他の指示を入れるときは、位置を分ける</td><td>案1：行間を上段（上の行の指示）・下段（下の行の挿入文字）に分け、∧とぶつかるときは横にずらす。案2・3は行間を使わない</td></tr></table>
-<h3>隣接する行に指示が多い場合の確認ポイント</h3>
-<p class="m-s">・取り違えにくさ：案3（番号）＞案2（行端）＞案1（行間）＞引き出し線（交差しやすい）　・見た目の少なさ：案1＞案2＞案3　・挿入との相性：案2・3は行間を使わないので重ならない　→ 自動で使い分ける案4を提案します。<br>決めたいこと：①指示の入れ方の既定（引出し線／直書き）　②直書きの既定位置（自動のおすすめでよいか）　③番号の振り方（ページごとに①から／文書全体の通し番号）　④番号案を採るとき、Acrobat では指示がコメント（注釈）なので、番号は文字として指示の文頭に入る（例：「①修正後」）ことの了承</p>`;
-const PROPOSAL_HTML = `<h2>検討中の案：赤字修正の指示の入れ方（引出し線なし・隣接行の対応）</h2><p class="m-s">下の5枚は同じ文章・同じ指示（修正4・トル3、挿入1）を使った比べです。印は赤の横線、指示は赤い小さい文字です。見た目のイメージで、実際の画面の描画ではありません。</p><div class="m-row">${fixPanel}${FIX_SKETCHES}</div>${FIX_NOTES}`;
 // ---- 各ツールの全パターン（選択肢の組み合わせごとに1枚）
 const TOOLS = [
   ['テキスト', ['freetext', 'callout'].map((v) => [v === 'freetext' ? 'ボックス' : '引出し線', state('secTextForm', { sel: { segTextForm: v }, hint: { textFormHint: HINT[v] } })])],
-  ['赤字修正', [
-    ['トル（指示の文字：トル）', { segFix: 'del', segDelText: 'トル' }, '消す文字をなぞる → 取消線＋「トル」', ['rowDelFree']],
-    ['トル（指示の文字：トルツメ）', { segFix: 'del', segDelText: 'トルツメ' }, '消す文字をなぞる → 取消線＋「トルツメ」', ['rowDelFree']],
-    ['トル（指示の文字：自由入力）', { segFix: 'del', segDelText: '自由' }, '消す文字をなぞる → 取消線＋入力した文字', []],
-    ['修正', { segFix: 'replace' }, HINT.replace, ['delTextBox']],
-    ['線のみ', { segFix: 'strike' }, HINT.strike, ['delTextBox']],
-  ].flatMap(([name, sel, hint, hide]) => [['line', '横線'], ['diag', '斜線'], ['box', '四角囲み']].map(([v, vn]) => [
-    `${name}＋${vn}`, state('secFix', { sel: { ...sel, segFixLine: v }, hint: { fixHint: hint }, hide: hide.filter((x) => x === 'delTextBox'), hideRow: hide.filter((x) => x !== 'delTextBox') }),
-  ]))],
+  ['赤字修正', (() => {
+    const V = [
+      ['トル（指示の文字：トル）', { segFix: 'del', segDelText: 'トル' }, '消す文字をなぞる → 取消線＋「トル」', ['rowDelFree']],
+      ['トル（指示の文字：トルツメ）', { segFix: 'del', segDelText: 'トルツメ' }, '消す文字をなぞる → 取消線＋「トルツメ」', ['rowDelFree']],
+      ['トル（指示の文字：自由入力）', { segFix: 'del', segDelText: '自由' }, '消す文字をなぞる → 取消線＋入力した文字', []],
+      ['修正', { segFix: 'replace' }, HINT.replace, ['delTextBox']],
+    ];
+    const card = (name, sel, hint, hide, place, shape = 'line') => [
+      `${name}＋${place === 'inline' ? '直書き' : '引出し線'}${shape === 'line' ? '' : '＋' + (shape === 'diag' ? '斜線' : '四角囲み')}`,
+      state('secFix', { sel: { ...sel, segFixLine: shape, segFixPlace: place }, hint: { fixHint: hint + (place === 'inline' ? '（印の真下に直書き）' : '') },
+        hide: hide.filter((x) => x === 'delTextBox'), hideRow: [...hide.filter((x) => x !== 'delTextBox'), ...(place === 'inline' ? [] : ['rowFixInlineH'])] }),
+    ];
+    return [
+      ...V.flatMap(([n, sel, hint, hide]) => ['leader', 'inline'].map((pl) => card(n, sel, hint, hide, pl))),
+      card('トル（指示の文字：トル）', V[0][1], V[0][2], V[0][3], 'leader', 'diag'),
+      card('トル（指示の文字：トル）', V[0][1], V[0][2], V[0][3], 'leader', 'box'),
+      ['線のみ', state('secFix', { sel: { segFix: 'strike', segFixLine: 'line' }, hint: { fixHint: HINT.strike }, hide: ['delTextBox', 'fixPlaceBox'] })],
+    ];
+  })()],
   ['挿入', ['std', 'leader'].flatMap((m) => ['auto', 'none'].map((l) => [
     `${m === 'std' ? '標準' : '引出し線'}＋縦線${l === 'auto' ? '自動' : 'なし'}`,
     state('secIns', { sel: { segIns: m, segInsLine: l }, hint: { insHint: HINT[m] }, hideRow: l === 'none' ? ['rowInsLineH'] : [] }),
@@ -191,7 +124,7 @@ aside.m-aside { width: 236px !important; height: auto !important; box-sizing: bo
 </style></head><body>
 <h1>PDF校正ツール デザインモック</h1>
 <p class="m-s">左パネルの部品・ヒント文は実際の画面（src/index.html・src/style.css・src/app.js）から作っています。選択肢ごとの全パターンを並べています。更新: ${new Date().toISOString().slice(0, 16).replace('T', ' ')} UTC</p>
-${PROPOSAL_HTML}
+${PROPOSALS.length ? `<h2>検討中の案</h2>${row(PROPOSALS)}` : ''}
 ${TOOLS.map(([name, items]) => `<h2>${name}（${items.length}パターン）</h2>${row(items)}`).join('\n')}
 </body></html>`;
 

@@ -1,7 +1,7 @@
 // pdf.js は古いブラウザにも対応した legacy 版を同梱して使う（ネット接続不要）
 import * as pdfjsLib from '../node_modules/pdfjs-dist/legacy/build/pdf.mjs';
 import {
-  importPdf, exportPdf, layoutText, fitText, calloutJoint, calloutDotR, arrowHead, strikeLine, markShapes, FIX_MARKS, TEXT_TYPES, SUBJ, fillOf, dashArray, strokeW, DEFAULT_LAYER, DEFAULT_COLOR,
+  importPdf, exportPdf, layoutText, fitText, calloutJoint, calloutDotR, arrowHead, strikeLine, markShapes, textWidth, FIX_MARKS, TEXT_TYPES, SUBJ, fillOf, dashArray, strokeW, DEFAULT_LAYER, DEFAULT_COLOR,
 } from './pdfio.js';
 
 // ---------------------------------------------------------------- pdf.js の準備
@@ -154,12 +154,14 @@ function loadUi() {
     insMode: ['std', 'leader'].includes(u.insMode) ? u.insMode : u.insLeader ? 'leader' : 'std',
     fixMode: ['del', 'replace', 'strike'].includes(u.fixMode) ? u.fixMode : 'del',
     fixLine: ['line', 'diag', 'box'].includes(u.fixLine) ? u.fixLine : 'line',
+    fixPlace: u.fixPlace === 'inline' ? 'inline' : 'leader', // 指示の入れ方：引出し線／直書き（印の真下）
+    fixH: u.fixH >= 0 && u.fixH <= 40 ? +u.fixH : 2, // 直書き：文字認識なしのとき、印の下端から指示の文字の上端までの高さ(pt)
     toolOrder: Array.isArray(u.toolOrder) ? u.toolOrder : [],
     rightTab: u.rightTab === 'pages' ? 'pages' : 'layer',
     recentTexts: Array.isArray(u.recentTexts) ? u.recentTexts.filter((x) => typeof x === 'string').slice(0, 6) : [],
   };
 }
-const saveUi = () => localStorage.setItem('proof.ui', JSON.stringify({ textForm: S.textForm, delText: S.delText, delFree: S.delFree, groupSel: S.groupSel, propTab: S.propTab, symTab: S.symTab, symLeader: S.symLeader, insMode: S.insMode, insLine: S.insLine, insLineH: S.insLineH, fixMode: S.fixMode, fixLine: S.fixLine, toolOrder: S.toolOrder, rightTab: S.rightTab, recentTexts: S.recentTexts }));
+const saveUi = () => localStorage.setItem('proof.ui', JSON.stringify({ textForm: S.textForm, delText: S.delText, delFree: S.delFree, groupSel: S.groupSel, propTab: S.propTab, symTab: S.symTab, symLeader: S.symLeader, insMode: S.insMode, insLine: S.insLine, insLineH: S.insLineH, fixMode: S.fixMode, fixLine: S.fixLine, fixPlace: S.fixPlace, fixH: S.fixH, toolOrder: S.toolOrder, rightTab: S.rightTab, recentTexts: S.recentTexts }));
 const saveMySymbols = () => localStorage.setItem('proof.mySymbols', JSON.stringify(S.mySymbols));
 // ---- 線・塗りの既定値（ツールごと。変更すると localStorage に保存され、次回以降も使われる）
 const RED = '#e60012';
@@ -319,7 +321,7 @@ function relinkGroups() {
   for (const m of by.values()) {
     if (m.length < 2) continue;
     const base = m.find((x) => x.type === 'strike' || x.type === 'caret');
-    const txt = m.find((x) => x !== base && (x.type === 'callout' || (x.type === 'freetext' && base?.type === 'caret')));
+    const txt = m.find((x) => x !== base && (x.type === 'callout' || x.type === 'freetext'));
     if (base && txt) { base.link = txt.id; txt.link = base.id; }
   }
 }
@@ -555,7 +557,7 @@ function markSelection(type, p, sel, trace) {
   if (type === 'strike' && trace && trace !== 'none') {
     const r = scrRect(p, quads[0]);
     const pre = trace === 'replace' ? nextText('replace') : '';
-    const c = addTraceCallout(p, a, [r.x + r.w / 2, r.y], trace === 'del' ? delLabel() : pre);
+    const c = addFixNote(p, a, [r.x + r.w / 2, r.y], trace === 'del' ? delLabel() : pre);
     select(c.id, false);
     refreshAll();
     if (pre) pushRecentText(pre);
@@ -895,6 +897,48 @@ function addInsertBeside(p, caret, text) {
   fitText(t);
   return t;
 }
+// 赤字の指示を「直書き」（引出し線なし）で置く：印の真下に、線・塗りのない文字枠を中央そろえで。
+// PDFの文字が読めれば行の下端のすぐ下、読めなければ印の下端から左パネルの高さ（S.fixH）だけ下。
+// 挿入の∧や他のテキストと重なるときは、右へずらす
+function addInlineFix(p, mark, text) {
+  const fs = S.styles.freetext.fontSize || 10;
+  const q = mark.quads?.[0] || mark.rect;
+  const cx = (q[0] + q[2]) / 2, cy = (q[1] + q[3]) / 2;
+  const read = p.chars?.length && nearestChar(p, toScreen(p, [cx, cy]), 24) >= 0;
+  const top = q[1] - (read ? 1 : S.fixH);
+  const w = Math.max(30, textWidth(text || '', fs) + 8), h = fs * 1.4;
+  let r = [cx - w / 2, top - h, cx + w / 2, top];
+  if (read) {
+    // 真下の行までの空き（文字の枠どうしの間）が狭いときは、本文に重なるので直書きしない（呼び出し側が引出し線にする）
+    let below = -Infinity;
+    for (const c of p.chars) if (c.y2 <= q[1] && c.x2 > r[0] && c.x1 < r[2]) below = Math.max(below, c.y2);
+    if (top - below < fs * 0.6) return null;
+  }
+  const self = new Set([mark.id]);
+  const box = (x) => (x.type === 'caret' ? [x.pt[0] - 6, x.pt[1] - 9, x.pt[0] + 6, x.pt[1]] : ['freetext', 'callout', 'symbol'].includes(x.type) ? x.rect : null);
+  for (let k = 0; k < 6; k++) {
+    const hit = S.annots.find((x) => x.page === p.i && !self.has(x.id) && box(x) && box(x)[0] < r[2] && box(x)[2] > r[0] && box(x)[1] < r[3] && box(x)[3] > r[1]);
+    if (!hit) break;
+    const dx = box(hit)[2] + 2 - r[0];
+    r = [r[0] + dx, r[1], r[2] + dx, r[3]];
+  }
+  const pw = p.page.view?.[2] ?? Infinity; // 右端からはみ出すときは左へ寄せる
+  if (r[2] > pw - 2) { const dx = r[2] - (pw - 2); r = [r[0] - dx, r[1], r[2] - dx, r[3]]; }
+  const t = newAnnot('freetext', p, { rect: r, text, link: mark.id, autoW: true, align: 1, stroke: false, width: 0, fill: null }, { noUndo: true });
+  mark.link = t.id;
+  mark.gid = t.gid = mark.id;
+  fitText(t);
+  return t;
+}
+// 赤字の指示（引出し線／直書き）を、印（取消線など）に付ける
+function addFixNote(p, mark, anchor, text) {
+  if (S.fixPlace === 'inline') {
+    const t = addInlineFix(p, mark, text);
+    if (t) return t;
+    status('行間が狭いので、引出し線で入れました');
+  }
+  return addTraceCallout(p, mark, anchor, text);
+}
 // 挿入指示の文字を「横に置く」⇔「引出し線」で切り替える
 function convertInsert(a) {
   const caret = a.link && byId(a.link), p = S.pages[a.page];
@@ -1219,7 +1263,7 @@ function onUp() {
       // なぞって指示：取消線の上辺中央から引出し指示を出す
       const r2 = scrRect(p, a.rect);
       const pre = d.trace === 'replace' ? nextText('replace') : '';
-      const c = addTraceCallout(p, a, [r2.x + r2.w / 2, r2.y], d.trace === 'del' ? delLabel() : pre);
+      const c = addFixNote(p, a, [r2.x + r2.w / 2, r2.y], d.trace === 'del' ? delLabel() : pre);
       select(c.id, false);
       if (pre) pushRecentText(pre);
       if (d.trace === 'replace' && !pre) { refreshAll(); openEditor(c, true); return; }
@@ -2154,6 +2198,10 @@ function renderPanel() {
   $('#rowInsLineH').style.display = S.insLine ? '' : 'none'; // 縦線なしのときは高さ欄を出さない
   seg('#segDelText', S.delText);
   seg('#segFixLine', S.fixLine);
+  seg('#segFixPlace', S.fixPlace);
+  $('#fixPlaceBox').hidden = t === 'strike'; // 線のみは指示がない
+  $('#fixInlineH').value = S.fixH;
+  $('#rowFixInlineH').style.display = S.fixPlace === 'inline' ? '' : 'none';
   seg('#segSymLeader', S.symLeader ? '1' : '0');
   if (t in S.nextText) {
     const nt = $('#nextText');
@@ -2166,7 +2214,7 @@ function renderPanel() {
   $('#textFormHint').textContent = TOOL_HINT[S.textForm];
   const fixHint = t === 'del' ? (S.delText === '自由' ? '消す文字をなぞる → 取消線＋入力した文字' : `消す文字をなぞる → 取消線＋「${S.delText}」`)
     : TOOL_HINT[t] || '';
-  $('#fixHint').textContent = fixHint;
+  $('#fixHint').textContent = fixHint + (S.fixPlace === 'inline' && t !== 'strike' ? '（印の真下に直書き）' : '');
   $('#insHint').textContent = INS_HINT[S.insMode];
   $('#symHint').textContent = S.symLeader ? 'クリックした位置を指す引出し線付きで置く' : 'クリックで指示だけを置く（ドラッグで引出し線付き）';
   $('#markHint').textContent = TOOL_HINT[t] || '';
@@ -2231,6 +2279,8 @@ function init() {
   $('#segInsLine').onclick = (e) => { const v = e.target.closest('button')?.dataset.v; if (v) { S.insLine = v === 'auto'; saveUi(); renderPanel(); } };
   $('#insLineH').onchange = (e) => { const n = Math.round(+e.target.value); S.insLineH = n >= 2 && n <= 80 ? n : S.insLineH; saveUi(); renderPanel(); };
   $('#segIns').onclick = (e) => { const v = e.target.closest('button')?.dataset.v; if (v) { S.insMode = v; saveUi(); renderPanel(); } };
+  $('#segFixPlace').onclick = (e) => { const v = e.target.closest('button')?.dataset.v; if (v) { S.fixPlace = v; saveUi(); renderPanel(); } };
+  $('#fixInlineH').onchange = (e) => { const n = Math.round(+e.target.value); S.fixH = n >= 0 && n <= 40 ? n : S.fixH; saveUi(); renderPanel(); };
   $('#segFixLine').onclick = (e) => { const v = e.target.closest('button')?.dataset.v; if (v) { S.fixLine = v; saveUi(); renderPanel(); } };
   $('#nextText').oninput = (e) => { if (S.tool in S.nextText) S.nextText[S.tool] = e.target.value; };
   $('#nextText').onkeydown = (e) => e.stopPropagation();
