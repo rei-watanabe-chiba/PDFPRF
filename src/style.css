@@ -306,3 +306,6 @@ body.annot-dragging #annotList .lgroup { outline: 1px dashed #b9c6dd; outline-of
 .txbox textarea, #nextText { width: 100%; box-sizing: border-box; }
 .chips { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0; }
 .chips button { font-size: 11px; padding: 2px 8px; border: 1px solid #c8c8c8; border-radius: 10px; background: #fff; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.prow label { display: flex; align-items: center; gap: 4px; }
+.prow input[type=radio] { margin: 0; }
