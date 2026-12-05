@@ -38,12 +38,13 @@ const PROPOSALS = [];
 const TOOLS = [
   ['テキスト', ['freetext', 'callout'].map((v) => [v === 'freetext' ? 'ボックス' : '引出し線', state('secTextForm', { sel: { segTextForm: v }, hint: { textFormHint: HINT[v] } })])],
   ['赤字修正', [
-    ['トル（指示の文字：トル）', { segFix: 'del', segDelText: 'トル' }, '消す文字をなぞる → 印＋「トル」', []],
-    ['トル（指示の文字：トルツメ）', { segFix: 'del', segDelText: 'トルツメ' }, '消す文字をなぞる → 印＋「トルツメ」', []],
+    ['トル（指示の文字：トル）', { segFix: 'del', segDelText: 'トル' }, '消す文字をなぞる → 取消線＋「トル」', ['rowDelFree']],
+    ['トル（指示の文字：トルツメ）', { segFix: 'del', segDelText: 'トルツメ' }, '消す文字をなぞる → 取消線＋「トルツメ」', ['rowDelFree']],
+    ['トル（指示の文字：自由入力）', { segFix: 'del', segDelText: '自由' }, '消す文字をなぞる → 取消線＋入力した文字', []],
     ['修正', { segFix: 'replace' }, HINT.replace, ['delTextBox']],
-    ['印のみ', { segFix: 'strike' }, HINT.strike, ['delTextBox']],
+    ['線のみ', { segFix: 'strike' }, HINT.strike, ['delTextBox']],
   ].flatMap(([name, sel, hint, hide]) => [['line', '横線'], ['diag', '斜線'], ['box', '四角囲み']].map(([v, vn]) => [
-    `${name}＋${vn}`, state('secFix', { sel: { ...sel, segFixLine: v }, hint: { fixHint: hint }, hide }),
+    `${name}＋${vn}`, state('secFix', { sel: { ...sel, segFixLine: v }, hint: { fixHint: hint }, hide: hide.filter((x) => x === 'delTextBox'), hideRow: hide.filter((x) => x !== 'delTextBox') }),
   ]))],
   ['挿入', ['std', 'leader'].flatMap((m) => ['auto', 'none'].map((l) => [
     `${m === 'std' ? '標準' : '引出し線'}＋縦線${l === 'auto' ? '自動' : 'なし'}`,

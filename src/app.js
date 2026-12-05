@@ -60,7 +60,7 @@ const docParams = (bytes) => (EMB
 // ---------------------------------------------------------------- 定義
 // 縦型ツールバーのグループ（右下に▸のあるボタンは長押しで候補を切り替え）。[ツール, 名前, キー]
 // 「テキスト」は左パネルの切り替えで実際のツールが変わる（S.textForm）
-// 「赤字修正」は左パネル上部のアイコンで トル・修正・印のみ を選ぶ（S.fixMode）。「挿入」は標準・引出し線（S.insMode）
+// 「赤字修正」は左パネル上部のアイコンで トル・修正・線のみ を選ぶ（S.fixMode）。「挿入」は標準・引出し線（S.insMode）
 // ツールバーの並びはドラッグで変えられる（S.toolOrder）
 const GROUPS = [
   { id: 'sel', short: '選択', items: [['select', '選択', 'v'], ['direct', 'ダイレクト選択', 'b'], ['pan', '手のひら', 'h']] },
@@ -93,9 +93,9 @@ const TOOL_HINT = {
   callout: '指示する箇所から余白へドラッグして入力',
   line: 'ドラッグで描画', rect: 'ドラッグで描画', ellipse: 'ドラッグで描画', arrow: '始点から先端へドラッグ', ink: 'ドラッグで手書き',
   symbol: '校正指示を選んでクリックで配置、ドラッグで引出し線付き',
-  replace: '直す文字をなぞる → 印＋入力欄（空で確定すると印のみ）',
-  del: '消す文字をなぞる → 印＋「トル」または「トルツメ」',
-  strike: '消す文字をなぞる → 印のみ。文字のない所は Alt＋ドラッグで範囲',
+  replace: '直す文字をなぞる → 取消線＋入力欄（空で確定すると取消線のみ）',
+  del: '消す文字をなぞる → 取消線＋「トル」または「トルツメ」',
+  strike: '消す文字をなぞる → 取消線のみ。文字のない所は Alt＋ドラッグで範囲',
   insert: 'クリック：∧＋行の上に文字（引出し線にするときは左パネルで切り替え）',
 };
 const INS_HINT = {
@@ -147,7 +147,7 @@ function loadUi() {
   let u = {};
   try { u = JSON.parse(localStorage.getItem('proof.ui') || '{}'); } catch { /* 既定値 */ }
   return {
-    textForm: u.textForm || 'callout', delText: u.delText === 'トルツメ' ? 'トルツメ' : 'トル',
+    textForm: u.textForm || 'callout', delText: ['トル', 'トルツメ', '自由'].includes(u.delText) ? u.delText : 'トル', delFree: typeof u.delFree === 'string' ? u.delFree : '',
     groupSel: { sel: 'select', text: 'text', line: 'line', fix: 'del', sym: 'symbol', mark: 'highlight', note: 'note', ...(u.groupSel || {}) },
     propTab: u.propTab || 'color', symTab: u.symTab || SYMBOL_GROUPS[0][0], symLeader: !!u.symLeader,
     insLine: u.insLine !== false, insLineH: u.insLineH >= 2 && u.insLineH <= 80 ? +u.insLineH : 12,
@@ -158,7 +158,7 @@ function loadUi() {
     rightTab: u.rightTab === 'pages' ? 'pages' : 'layer',
   };
 }
-const saveUi = () => localStorage.setItem('proof.ui', JSON.stringify({ textForm: S.textForm, delText: S.delText, groupSel: S.groupSel, propTab: S.propTab, symTab: S.symTab, symLeader: S.symLeader, insMode: S.insMode, insLine: S.insLine, insLineH: S.insLineH, fixMode: S.fixMode, fixLine: S.fixLine, toolOrder: S.toolOrder, rightTab: S.rightTab }));
+const saveUi = () => localStorage.setItem('proof.ui', JSON.stringify({ textForm: S.textForm, delText: S.delText, delFree: S.delFree, groupSel: S.groupSel, propTab: S.propTab, symTab: S.symTab, symLeader: S.symLeader, insMode: S.insMode, insLine: S.insLine, insLineH: S.insLineH, fixMode: S.fixMode, fixLine: S.fixLine, toolOrder: S.toolOrder, rightTab: S.rightTab }));
 const saveMySymbols = () => localStorage.setItem('proof.mySymbols', JSON.stringify(S.mySymbols));
 // ---- 線・塗りの既定値（ツールごと。変更すると localStorage に保存され、次回以降も使われる）
 const RED = '#e60012';
@@ -225,6 +225,8 @@ const $ = (s) => document.querySelector(s);
 const uid = () => 'proof-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 const byId = (id) => S.annots.find((a) => a.id === id);
 const layerOf = (a) => S.layers.find((l) => l.id === a.layer);
+// 「トル」ツールが付ける指示の文字（自由入力のときは入力欄の文字）
+const delLabel = () => (S.delText === '自由' ? S.delFree.trim() : S.delText);
 const author = () => (localStorage.getItem('proof.author') || '').trim();
 
 function status(msg, ms = 2500) {
@@ -542,7 +544,7 @@ function markSelection(type, p, sel, trace) {
   const a = newAnnot(type, p, { rect: unionRect(quads), ...(quads.length > 1 ? { quads } : {}), ...(type === 'strike' && S.fixLine !== 'line' ? { mark: S.fixLine } : {}) });
   if (type === 'strike' && trace && trace !== 'none') {
     const r = scrRect(p, quads[0]);
-    const c = addTraceCallout(p, a, [r.x + r.w / 2, r.y], trace === 'del' ? S.delText : '');
+    const c = addTraceCallout(p, a, [r.x + r.w / 2, r.y], trace === 'del' ? delLabel() : '');
     select(c.id, false);
     refreshAll();
     if (trace === 'replace') openEditor(c, true);
@@ -1196,7 +1198,7 @@ function onUp() {
     if (d.trace && S.annots.includes(a)) {
       // なぞって指示：取消線の上辺中央から引出し指示を出す
       const r2 = scrRect(p, a.rect);
-      const c = addTraceCallout(p, a, [r2.x + r2.w / 2, r2.y], d.trace === 'del' ? S.delText : '');
+      const c = addTraceCallout(p, a, [r2.x + r2.w / 2, r2.y], d.trace === 'del' ? delLabel() : '');
       select(c.id, false);
       if (d.trace === 'replace') { refreshAll(); openEditor(c, true); return; }
     }
@@ -1439,7 +1441,7 @@ function renderProps() {
       // PDFの文字を選択中：その文字への操作
       const txt = selText(p, sel);
       box.innerHTML = `<div class="lbl">選択中の文字</div><div class="seltext"></div>
-        <div class="prow"><button data-act="highlight">マーカー</button><button data-act="underline">下線</button><button data-act="strike">印のみ</button><button data-act="replace">修正</button><button data-act="del">${S.delText}</button></div>
+        <div class="prow"><button data-act="highlight">マーカー</button><button data-act="underline">下線</button><button data-act="strike">線のみ</button><button data-act="replace">修正</button><button data-act="del">${S.delText}</button></div>
         <div class="prow end"><button data-act="copy">コピー (Ctrl+C)</button></div>`;
       box.querySelector('.seltext').textContent = txt.length > 200 ? txt.slice(0, 200) + '…' : txt;
       box.querySelectorAll('[data-act]').forEach((b) => {
@@ -2082,8 +2084,10 @@ function renderPanel() {
   seg('#segFixLine', S.fixLine);
   seg('#segSymLeader', S.symLeader ? '1' : '0');
   $('#delTextBox').hidden = t !== 'del';
+  $('#rowDelFree').style.display = S.delText === '自由' ? '' : 'none';
+  if ($('#delFree') !== document.activeElement) $('#delFree').value = S.delFree;
   $('#textFormHint').textContent = TOOL_HINT[S.textForm];
-  const fixHint = t === 'del' ? `消す文字をなぞる → 印＋「${S.delText}」`
+  const fixHint = t === 'del' ? (S.delText === '自由' ? '消す文字をなぞる → 取消線＋入力した文字' : `消す文字をなぞる → 取消線＋「${S.delText}」`)
     : TOOL_HINT[t] || '';
   $('#fixHint').textContent = fixHint;
   $('#insHint').textContent = INS_HINT[S.insMode];
@@ -2151,6 +2155,7 @@ function init() {
   $('#insLineH').onchange = (e) => { const n = Math.round(+e.target.value); S.insLineH = n >= 2 && n <= 80 ? n : S.insLineH; saveUi(); renderPanel(); };
   $('#segIns').onclick = (e) => { const v = e.target.closest('button')?.dataset.v; if (v) { S.insMode = v; saveUi(); renderPanel(); } };
   $('#segFixLine').onclick = (e) => { const v = e.target.closest('button')?.dataset.v; if (v) { S.fixLine = v; saveUi(); renderPanel(); } };
+  $('#delFree').oninput = (e) => { S.delFree = e.target.value; saveUi(); };
   $('#segDelText').onclick = (e) => { const v = e.target.closest('button')?.dataset.v; if (v) { S.delText = v; saveUi(); renderPanel(); } };
   document.addEventListener('pointerdown', (e) => {
     if (!e.target.closest('#flyout, #toolGroups')) closeFlyout();
