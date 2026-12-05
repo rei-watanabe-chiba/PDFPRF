@@ -27,19 +27,14 @@ const cnt = (c) => items(c).length;
 const col = (cls, cur, tab) => `<div class="${cls}">${CATS.map(([c]) => tab(c, c === cur)).join('')}</div>`;
 const side = (cls, cur, tab, body) => `<div class="symside">${col(cls, cur, tab)}<div class="symbody">${body}</div></div>`;
 const sample = (c) => items(c).slice(0, 2).join('・');
+const tb = (n, on) => `<button class="${on ? 'sel' : ''}">${n}</button>`;
 const P = [
-  ['A　現状', '選択は「左の青い線＋薄い青の背景」。分類名だけが並ぶ',
-    (c) => side('symcats', c, (n, on) => `<button class="${on ? 'sel' : ''}">${n}</button>`, grid(c))],
-  ['B　選択を塗りつぶし＋件数', '選んだ分類を青の塗りつぶし・白文字にして、遠くからでも分かるように。右に件数を添える',
-    (c) => side('t2', c, (n, on) => `<button class="${on ? 'sel' : ''}">${n}<em>${cnt(n)}</em></button>`, grid(c))],
-  ['C　選択を矢印にして一覧を指す', '選んだ分類が右向きの矢印になり、右の一覧との結び付きを示す',
-    (c) => side('t3', c, (n, on) => `<button class="${on ? 'sel' : ''}">${n}</button>`, grid(c))],
-  ['D　2段（分類名＋中身の例）', '分類名の下に、入っている指示の例を小さく出す。開く前に中身の見当が付く',
-    (c) => side('t4', c, (n, on) => `<button class="${on ? 'sel' : ''}"><b>${n}</b><small>${sample(n)}</small></button>`, grid(c))],
-  ['E　カード状のボタン＋「選んでいる指示」の●', '分類を枠付きのボタンにして、選択は青枠。いま選んでいる指示が別の分類にあるときは、その分類に●を付ける',
-    (c) => side('t5', c, (n, on) => `<button class="${on ? 'sel' : ''}">${n}${n === '体裁' && c !== '体裁' ? '<i title="選んでいる指示はこの分類">●</i>' : ''}</button>`, grid(c))],
-  ['F　一覧に見出しを付けて対応を示す', '選んだ分類の色を、右の一覧の上の見出し（分類名＋件数）にもそろえる。どの一覧か迷わない',
-    (c) => side('t6', c, (n, on) => `<button class="${on ? 'sel' : ''}">${n}</button>`, `<div class="hd"><b>${c}</b><span>${cnt(c)}件</span></div>${grid(c)}`)],
+  ['A　現状', '選択は「左の青い線＋薄い青の背景」', (c) => side('symcats', c, tb, grid(c))],
+  ['C　（前回）青の塗りつぶしの矢印', '前回の案。選んだ分類が濃い青の矢印', (c) => side('t3', c, tb, grid(c))],
+  ['C1　薄い青の矢印', '矢印の形はそのまま、塗りを薄い青・文字を青の太字に', (c) => side('t3 c1', c, tb, grid(c))],
+  ['C2　薄い青の矢印＋左に青い線', 'C1に、現状と同じ左の青い線を足す。現状からの変化が小さい', (c) => side('t3 c2', c, tb, grid(c))],
+  ['C3　薄い青の矢印＋一覧の左端に薄い青の帯', '矢印が指す先（一覧の左端）にも薄い青の帯を引き、結び付きを強める', (c) => side('t3 c1', c, tb, `<div class="m-band">${grid(c)}</div>`)],
+  ['C4　薄い青の帯＋右端に ▸', '矢印の形にせず、薄い青の帯の右端に ▸ を付ける（形が単純で崩れにくい）', (c) => side('t3 c4', c, (n, on) => `<button class="${on ? 'sel' : ''}">${n}${on ? '<i>▸</i>' : ''}</button>`, grid(c))],
 ];
 
 const card = ([t, note, f], cur) => `<div class="m-card"><div class="m-cap">${t}</div><aside class="m-aside"><section class="ctx">${top}${f(cur)}</section></aside><div class="m-note">${note}</div></div>`;
@@ -56,6 +51,12 @@ h1 { font-size: 18px; margin: 0 0 4px; } .m-s { margin: 0 0 14px; font-size: 12p
 .m-note { font-size: 11px; color: #555; margin-top: 4px; line-height: 1.5; }
 aside.m-aside { width: 256px !important; height: auto !important; box-sizing: border-box; border: 1px solid #e1e4e8; display: block !important; overflow: visible !important; background: #fff; }
 .m-hd { font-size: 11px; color: #666; margin: 10px 0 4px; }
+/* C 薄い青の案 */
+.t3.c1 button.sel, .t3.c2 button.sel { background: #dbe7fb; color: #1d5fd1; }
+.t3.c2 button.sel { box-shadow: inset 3px 0 0 #1d5fd1; }
+.t3.c4 button { padding-right: 6px; position: relative; } .t3.c4 button.sel { clip-path: none; background: #dbe7fb; color: #1d5fd1; border-radius: 4px 0 0 4px; }
+.t3.c4 button i { position: absolute; right: 3px; font-style: normal; font-size: 10px; }
+.m-band { border-left: 3px solid #dbe7fb; padding-left: 4px; }
 /* 左の縦タブの見せ方 */
 .t2, .t3, .t4, .t5, .t6 { display: flex; flex-direction: column; flex: none; gap: 2px; }
 .t2 { width: 66px; } .t3 { width: 68px; } .t4 { width: 86px; } .t5 { width: 68px; gap: 4px; } .t6 { width: 62px; }
@@ -76,9 +77,9 @@ aside.m-aside { width: 256px !important; height: auto !important; box-sizing: bo
 .hd b { font-size: 12px; color: #1d5fd1; } .hd span { font-size: 10px; color: #888; }
 </style></head><body>
 <h1>校正指示パレットの表示案（個別モック）</h1>
-<p class="m-s">配置は今のまま（左に縦の分類、右に一覧）。変えたのは、左の分類の「選択状態の見せ方」と「表示の中身」だけです。上の「示し方」「指示の入れ方」は実際の画面の部品です。分類は「体裁」を開いた例で、下に「文字種」を開いた例も並べています。</p>
+<p class="m-s">C案（選んだ分類が矢印になる）で、選択を薄い青にしたパターンです。上の「示し方」「指示の入れ方」は実際の画面の部品です。分類は「体裁」を開いた例で、下に「文字種」を開いた例も並べています（A・前回のCは比較用）。</p>
 <div class="m-row">${P.map((x) => card(x, '体裁')).join('')}</div>
-<h1 style="margin-top:24px;font-size:15px">「文字種」を開いたとき（選んでいる指示は「体裁」の半角アキ）</h1>
+<h1 style="margin-top:24px;font-size:15px">「文字種」を開いたとき</h1>
 <div class="m-row">${P.map((x) => card(x, '文字種')).join('')}</div>
 </body></html>`;
 fs.mkdirSync(path.join(root, 'mock-sym'), { recursive: true });
