@@ -34,6 +34,19 @@ const panel = (title, body, note = '') => `<div class="m-card"><div class="m-cap
 // ---- 案を出すとき：PROPOSALS に [タイトル, パネルのHTML, 補足] を足す（決まって実装したら外す）
 const PROPOSALS = [];
 
+// 注釈を選んだときの左パネル下部（propPanel）。app.js の renderProps の見た目をそろえた静的な写し。示し方のアイコンは secFix のものをそのまま使う
+const markBtns = (cur) => ['line', 'diag', 'box'].map((k) => {
+  const b = html.match(new RegExp(`<button data-v="${k}" title="([^"]*)">(<svg[\\s\\S]*?</svg>)`));
+  return `<button data-v="${k}" title="${b[1]}"${k === cur ? ' class="sel"' : ''}>${b[2]}</button>`;
+}).join('');
+const propStrike = (cur, withGroup) => `<h2>選択中：取消線</h2><section class="ctx"><div>
+  ${withGroup ? '<div class="prow"><span class="hint">グループ（2件）：まとめて移動・削除</span><button>グループ解除</button></div>' : ''}
+  <div class="lbl">修正位置の示し方</div><div class="seg tools">${markBtns(cur)}</div>
+  <div class="hint">取消線・p.1</div>
+  <label>レイヤー <select><option>赤字</option></select></label>
+  <div class="hint">コメント（Acrobatのポップアップに表示）</div>
+  <textarea></textarea>
+  <div class="row"><button>${withGroup ? 'グループごと削除 (Del)' : '削除 (Del)'}</button></div></div></section>`;
 // ---- 各ツールの全パターン（選択肢の組み合わせごとに1枚）
 const TOOLS = [
   ['テキスト', ['freetext', 'callout'].map((v) => [v === 'freetext' ? 'ボックス' : '引出し線', state('secTextForm', { sel: { segTextForm: v }, hint: { textFormHint: HINT[v] } })])],
@@ -59,6 +72,7 @@ const TOOLS = [
     ['下線', state('secMark', { hint: { markHint: HINT.underline } })],
   ]],
   ['付箋', [['付箋', state('secNote')]]],
+  ['選択中の注釈（赤字の印）：選択ツールで取消線を選んだとき', [['line', '横線', false], ['diag', '斜線', false], ['box', '四角囲み', false], ['line', '横線（引出し線とグループ）', true]].map(([v, n, g]) => [n, propStrike(v, g)])],
 ];
 const row = (items) => `<div class="m-row">${items.map(([t, b, n]) => panel(t, b, n)).join('')}</div>`;
 

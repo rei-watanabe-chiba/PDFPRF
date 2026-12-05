@@ -1441,7 +1441,7 @@ function renderProps() {
       // PDFの文字を選択中：その文字への操作
       const txt = selText(p, sel);
       box.innerHTML = `<div class="lbl">選択中の文字</div><div class="seltext"></div>
-        <div class="prow"><button data-act="highlight">マーカー</button><button data-act="underline">下線</button><button data-act="strike">線のみ</button><button data-act="replace">修正</button><button data-act="del">${S.delText}</button></div>
+        <div class="prow"><button data-act="highlight">マーカー</button><button data-act="underline">下線</button><button data-act="strike">線のみ</button><button data-act="replace">修正</button><button data-act="del">${delLabel() || '指示'}</button></div>
         <div class="prow end"><button data-act="copy">コピー (Ctrl+C)</button></div>`;
       box.querySelector('.seltext').textContent = txt.length > 200 ? txt.slice(0, 200) + '…' : txt;
       box.querySelectorAll('[data-act]').forEach((b) => {
@@ -1461,7 +1461,7 @@ function renderProps() {
   const gn = a.gid ? membersOf(a).length : 0;
   box.innerHTML = `
     ${gn ? `<div class="prow"><span class="hint">グループ（${gn}件）${S.single ? '：この注釈だけを選択中' : '：まとめて移動・削除'}</span><button id="btnUngroup">グループ解除</button></div>` : ''}
-    ${a.type === 'strike' ? `<div class="lbl">修正位置の線</div><div class="seg tools" id="segMark">${Object.keys(FIX_MARKS).map((k) => { const b = $(`#segFixLine [data-v="${k}"]`); return `<button data-v="${k}" title="${b.title}" class="${(a.mark || 'line') === k ? 'sel' : ''}">${b.innerHTML}</button>`; }).join('')}</div>` : ''}
+    ${a.type === 'strike' ? `<div class="lbl">修正位置の示し方</div><div class="seg tools" id="segMark">${Object.keys(FIX_MARKS).map((k) => { const b = $(`#segFixLine [data-v="${k}"]`); return `<button data-v="${k}" title="${b.title}" class="${(a.mark || 'line') === k ? 'sel' : ''}">${b.innerHTML}</button>`; }).join('')}</div>` : ''}
     <div class="hint">${SUBJ[a.type]}・p.${a.page + 1}${a.author ? '・' + esc(a.author) : ''}</div>
     <label>レイヤー <select data-k="layer">${S.layers.map((l) => `<option value="${l.id}" ${l.id === a.layer ? 'selected' : ''}>${esc(l.name)}</option>`).join('')}</select></label>
     <div class="hint">${isText ? 'テキスト' : 'コメント（Acrobatのポップアップに表示）'}</div>
