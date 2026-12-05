@@ -91,11 +91,11 @@ const TOOLS = [
   ]))],
   ['校正指示', (() => {
     // 下の一覧（左に分類の縦タブ、右にその分類の指示）は app.js の renderSymbols と同じ作り。マイは登録例を入れる
-    const cats = [...SYMBOL_GROUPS, ['マイ', ['以下同', '要確認', 'ママ']]];
+    const cats = [...SYMBOL_GROUPS, ['登録', ['以下同', '要確認', 'ママ']]];
     const list = (cur) => {
       const items = cats.find(([c]) => c === cur)[1];
       const tabs = cats.map(([c]) => `<button class="${c === cur ? 'sel' : ''}">${c}</button>`).join('');
-      const extra = cur === 'マイ' ? '<div class="prow"><button class="small">＋ 登録</button><button class="small sym free">自由入力…</button></div>' : '';
+      const extra = cur === '登録' ? '<div class="prow"><button class="small">＋ 追加</button><button class="small sym free">自由入力…</button></div>' : '';
       return `<div class="symside"><div class="symcats">${tabs}</div><div class="symbody"><div class="symgrid">${items.map((x) => `<button class="sym">${x}</button>`).join('')}</div>${extra}</div></div>`;
     };
     const hintOf = (place, mark) => mark === 'none' ? (place === 'inline' ? 'クリックした位置の真下に直書き（ドラッグで引出し線付き）' : 'クリックした位置を指す引出し線付きで置く')

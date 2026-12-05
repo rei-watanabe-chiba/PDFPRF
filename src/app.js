@@ -2264,7 +2264,7 @@ function armSymbol(txt) {
   status(`校正指示「${txt}」：${symHint()}`);
 }
 // 分類の一覧 [キー, 名前, 項目]。左に分類の縦タブ、右にその分類の指示を並べる
-const SYM_CATS = () => [...SYMBOL_GROUPS.map(([g, l]) => [g, g, l]), ['my', 'マイ', S.mySymbols]];
+const SYM_CATS = () => [...SYMBOL_GROUPS.map(([g, l]) => [g, g, l]), ['my', '登録', S.mySymbols]];
 function renderSymbols() {
   const cats = SYM_CATS();
   if (!cats.some(([k]) => k === S.symTab)) S.symTab = cats[0][0];
@@ -2275,8 +2275,8 @@ function renderSymbols() {
   const body = k !== 'my'
     ? `<div class="symgrid">${list.map((x, i) => btn(x, i)).join('')}</div>`
     : `<div class="symgrid">${list.map((x, i) => `<span class="mysym">${btn(x, i, true)}<button class="del" data-i="${i}" title="削除">×</button></span>`).join('')}</div>`
-      + (list.length ? '' : '<p class="hint">よく使う指示・定型文を登録できます（1〜9キーで呼び出し）</p>')
-      + `<div class="prow"><button id="btnAddMySym" class="small" title="選択中の注釈の文字、または任意の文字を登録">＋ 登録</button>
+      + (list.length ? '' : '<p class="hint">よく使う指示・定型文を追加できます（1〜9キーで呼び出し）</p>')
+      + `<div class="prow"><button id="btnAddMySym" class="small" title="選択中の注釈の文字、または任意の文字を追加">＋ 追加</button>
          <button id="btnFreeSym" class="small sym free${S.tool === 'symbol' && !known ? ' active' : ''}" title="任意の文字を指示として置く">自由入力…</button></div>`;
   const tabs = cats.map(([c, label]) => `<button data-k="${esc(c)}" class="${c === S.symTab ? 'sel' : ''}">${esc(label)}</button>`).join('');
   const html = `<div class="symside"><div class="symcats">${tabs}</div><div class="symbody">${body}</div></div>`;
@@ -2300,7 +2300,7 @@ function renderSymbols() {
 }
 function addMySymbol() {
   const a = byId(S.selected);
-  const txt = prompt('マイ記号に登録する文字（定型文も可）', a?.text || '');
+  const txt = prompt('登録に追加する文字（定型文も可）', a?.text || '');
   if (!txt) return;
   if (!S.mySymbols.includes(txt)) { S.mySymbols.push(txt); saveMySymbols(); }
   renderSymbols();
