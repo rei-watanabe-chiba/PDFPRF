@@ -76,7 +76,7 @@ const GROUP_OF = {
 // 注記ツールの種類（左パネルで切り替え）：テキスト・図形・マーカー・線引き・付箋
 const ANNO_OF = { freetext: 'text', callout: 'text', line: 'shape', rect: 'shape', ellipse: 'shape', arrow: 'shape', ink: 'shape', highlight: 'marker', underline: 'line', strike: 'line', note: 'note', caret: 'note' };
 const annoTool = () => ({ text: S.textForm, shape: S.shapeKind, marker: 'highlight', line: S.lineKind, note: 'note' })[S.annoKind] || S.textForm;
-// ショートカットキー → ツール（d：校正「削除→トル」、k：校正「文言修正」は別に処理）
+// ショートカットキー → ツール（d：校正「削除→トル」、k：校正「修正」は別に処理）
 const KEYS = { v: 'select', h: 'pan', s: 'proof', i: 'proof', t: 'text', c: 'callout', l: 'line', r: 'rect', e: 'ellipse', a: 'arrow', p: 'ink', m: 'highlight', u: 'underline', x: 'strike', n: 'note' };
 const TOOL_NAME = {
   select: '選択', direct: '選択', pan: '手のひら', proof: '校正', freetext: 'テキスト', callout: 'テキスト（引出し線）', line: '直線', rect: '矩形', ellipse: '楕円', arrow: '矢印', ink: '手書き',
@@ -136,7 +136,7 @@ const SYM_INPUT = '\u0001';
 const symInput = () => S.symbolText === SYM_INPUT;
 // 校正の「削除」の項目
 const DEL_ITEMS = ['トル', 'トルツメ', 'トル全角アキ', 'トル半角アキ'];
-// 校正の「校正指示」の分類（左に縦タブ、右に2列の一覧）
+// 校正の「指示」の分類（左に縦タブ、右に2列の一覧）
 const SYMBOL_GROUPS = [
   ['体裁', ['全角アキ', '半角アキ', 'ベタ', 'ツメ', '改行', '追込', '１字下げ', '１字ツメ']],
   ['文字種', ['大文字', '小文字', '全角', '半角', '上ツキ', '下ツキ']],
@@ -151,8 +151,8 @@ function loadUi() {
     annoKind: ['text', 'shape', 'marker', 'line', 'note'].includes(u.annoKind) ? u.annoKind : 'text', // 注記ツールの種類
     shapeKind: ['line', 'rect', 'ellipse', 'arrow', 'ink'].includes(u.shapeKind) ? u.shapeKind : 'rect',
     symTab: u.symTab || SYMBOL_GROUPS[0][0],
-    // 校正の選択（起動のたびに未選択から。保存しない）。pMode: ins／fix、pPlace: std／leader、pMark: 挿入は none／vline・修正は line／diag／box、pItem: del／sym／edit、pSym: 削除・校正指示の中身
-    pMode: null, pPlace: null, pMark: null, pItem: null, pSym: null,
+    // 校正の選択（起動のたびに初期値から。保存しない）。pPlace: std／leader（初期値 std）、pItem: del／sym／edit／ins、pMark: 挿入は none／vline・それ以外は line／diag／box、pSym: 削除・指示の中身
+    pPlace: 'std', pMark: null, pItem: null, pSym: null,
     symLeader: false, symMark: 'line', insLine: true, insLineH: u.insLineH >= 2 && u.insLineH <= 80 ? +u.insLineH : 12,
     insMode: ['std', 'leader'].includes(u.insMode) ? u.insMode : u.insLeader ? 'leader' : 'std',
     lineKind: u.lineKind === 'strike' ? 'strike' : 'underline', // 下線ツールで引く線：下線／取消線
@@ -237,24 +237,23 @@ const layerOf = (a) => S.layers.find((l) => l.id === a.layer);
 const nextText = (tool) => (S.nextText[tool] || '').trim();
 // 「次に置く文字」の欄が受け持つ種類（なければ null）：指示ツールでは「修正（入力）」のとき（キーは 'replace'）
 const nextKey = () => (S.tool === 'symbol' ? (symInput() ? 'replace' : null) : S.tool in S.nextText ? S.tool : null);
-// 校正パネルの最下段（文字入力欄）を出す条件：挿入、または 修正→文言修正
-const proofTyping = () => (S.pMode === 'ins' && !!S.pMark) || (S.pMode === 'fix' && S.pItem === 'edit');
+// 校正パネルの最下段（文字入力欄）を出す条件：挿入、または 修正
+const proofTyping = () => (S.pItem === 'ins' && !!S.pMark) || S.pItem === 'edit';
 // 指示の示し方（S.symMark）→ 印の種類・形。「なし」は印なし
 const symKind = () => ({ line: { type: 'strike' }, diag: { type: 'strike', mark: 'diag' }, box: { type: 'strike', mark: 'box' } })[S.symMark] || null;
 // いま置く指示の文字（「修正（入力）」のときは入力欄の文字。空なら置いたあとにPDF上で入力）
-// 校正ツール：5つの階層（モード→位置→示し方→項目→中身）を最後まで選ぶと、PDFに入れられる
+// 校正ツール：4つの階層（位置→項目→示し方→中身）を最後まで選ぶと、PDFに入れられる
 function proofReady() {
-  if (!S.pMode || !S.pPlace || !S.pMark) return false;
-  if (S.pMode === 'fix') return !!S.pItem && (S.pItem === 'edit' || !!S.pSym);
-  return true;
+  if (!S.pPlace || !S.pItem || !S.pMark) return false;
+  return S.pItem === 'edit' || S.pItem === 'ins' || !!S.pSym;
 }
-const proofTool = () => (!proofReady() ? 'proof' : S.pMode === 'ins' ? 'insert' : 'symbol');
+const proofTool = () => (!proofReady() ? 'proof' : S.pItem === 'ins' ? 'insert' : 'symbol');
 // 選んだ内容を、描画側が見ている値（S.symLeader など）へ写す
 function syncProof() {
   S.symLeader = S.pPlace === 'leader';
   S.insMode = S.pPlace === 'leader' ? 'leader' : 'std';
   S.insLine = S.pMark === 'vline';
-  if (S.pMode === 'fix') { S.symMark = S.pMark || 'line'; S.symbolText = S.pItem === 'edit' ? SYM_INPUT : S.pSym || ''; }
+  if (S.pItem && S.pItem !== 'ins') { S.symMark = S.pMark || 'line'; S.symbolText = S.pItem === 'edit' ? SYM_INPUT : S.pSym || ''; }
 }
 const symTextNow = () => (symInput() ? nextText('replace') : S.symbolText);
 function pushRecentText(t) {
@@ -1885,7 +1884,7 @@ function refreshAll() { drawAll(); renderProps(); renderList(); renderStyleBar()
 function styleTarget() {
   const a = byId(S.selected);
   if (a && STYLE_DEFAULTS[a.type]) return { a, type: a.type };
-  const t = STYLE_DEFAULTS[S.tool] ? S.tool : S.tool === 'proof' ? (S.pMode === 'ins' ? 'callout' : 'symbol') : TRACE_TOOLS.includes(S.tool) ? 'callout' : S.lastDrawTool;
+  const t = STYLE_DEFAULTS[S.tool] ? S.tool : S.tool === 'proof' ? (S.pItem === 'ins' ? 'callout' : 'symbol') : TRACE_TOOLS.includes(S.tool) ? 'callout' : S.lastDrawTool;
   return { a: null, type: t };
 }
 // パレット：15色＋「＋」（標準の色ダイアログ）、その下に最近使った色
@@ -2185,20 +2184,17 @@ function renderToolbar() {
 }
 
 // ---------------------------------------------------------------- 左パネル（ツールに応じて切り替え）
-// 校正パネルのボタンの絵（24×24。.r は赤）。文言は載せない（説明は title）
+// 校正パネルのボタンの絵（24×24。.r は赤、.rt は赤い文字）。位置の絵は項目によらず共通（赤い「あ」＝指示テキスト）。文言は載せない（説明は title）
 const PI = {
-  ins: '<text x="5.5" y="13" text-anchor="middle" font-size="10">文</text><text x="18.5" y="13" text-anchor="middle" font-size="10">字</text><path d="M9.5 22 L12 17.5 L14.5 22" class="r"/>',
-  fix: '<text x="9" y="17" text-anchor="middle" font-size="12">字</text><line x1="2" y1="12.5" x2="16" y2="12.5" class="r"/><path d="M9 9.5 L16 4" class="r"/><rect x="15.5" y="2.5" width="7" height="4" rx=".8" class="r"/>',
-  insStd: '<text x="12" y="9" text-anchor="middle" font-size="8" class="rt">あ</text><path d="M3 15.5h7M14 15.5h7" stroke-width="1"/><path d="M9 21 L12 16.5 L15 21" class="r"/>',
-  insLeader: '<path d="M3 15.5h7M14 15.5h7" stroke-width="1"/><path d="M9 21 L12 16.5 L15 21" class="r"/><path d="M12 16.5 L17 9" class="r"/><text x="19.5" y="8" text-anchor="middle" font-size="7" class="rt">あ</text>',
-  fixStd: '<text x="12" y="13" text-anchor="middle" font-size="10">文字</text><line x1="2" y1="9.5" x2="22" y2="9.5" class="r"/><text x="12" y="21.5" text-anchor="middle" font-size="7" class="rt">指示</text>',
-  fixLeader: '<text x="9" y="19" text-anchor="middle" font-size="8">文字</text><line x1="1" y1="15.5" x2="17" y2="15.5" class="r"/><path d="M9 12 L16 6" class="r"/><text x="19.5" y="7.5" text-anchor="middle" font-size="6" class="rt">指示</text>',
+  posStd: '<text x="12" y="11" text-anchor="middle" font-size="10">文字</text><text x="12" y="22" text-anchor="middle" font-size="9" class="rt">あ</text>',
+  posLeader: '<text x="8" y="22" text-anchor="middle" font-size="9">文字</text><circle cx="8" cy="14.5" r="1.3" class="r"/><path d="M9.2 13.5 L15 7 H16.5" class="r"/><text x="20" y="9.5" text-anchor="middle" font-size="8" class="rt">あ</text>',
+  del: '<text x="12" y="16" text-anchor="middle" font-size="11">文字</text><path d="M2 12h20" class="r"/>',
+  sym: '<text x="12" y="16" text-anchor="middle" font-size="11">文字</text><rect x="1.5" y="4.5" width="21" height="14" class="r"/>',
+  edit: '<text x="12" y="12.5" text-anchor="middle" font-size="10">文字</text><path d="M2 8.5h20" class="r"/><text x="12" y="21.5" text-anchor="middle" font-size="8.5" class="rt">あ</text>',
+  ins: '<text x="12" y="11" text-anchor="middle" font-size="10">文字</text><path d="M9.5 21.5 L12 16.5 L14.5 21.5" class="r"/><text x="19.5" y="21" text-anchor="middle" font-size="8" class="rt">あ</text>',
   line: '<text x="12" y="18" text-anchor="middle" font-size="13">字</text><line x1="3" y1="13" x2="21" y2="13" class="r"/>',
   diag: '<text x="12" y="16" text-anchor="middle" font-size="10">文字</text><line x1="4" y1="21" x2="20" y2="5" class="r"/>',
   box: '<text x="12" y="16" text-anchor="middle" font-size="10">文字</text><rect x="1.5" y="6" width="21" height="13" class="r"/>',
-  del: '<text x="12" y="12.5" text-anchor="middle" font-size="10">文字</text><line x1="1" y1="9" x2="23" y2="9" class="r"/><text x="12" y="21" text-anchor="middle" font-size="8" class="rt">トル</text>',
-  sym: '<text x="12" y="12.5" text-anchor="middle" font-size="10">文字</text><rect x="1.5" y="2.5" width="21" height="13" class="r"/><text x="12" y="22" text-anchor="middle" font-size="8" class="rt">指示</text>',
-  edit: '<text x="12" y="12.5" text-anchor="middle" font-size="10">文字</text><line x1="1" y1="9" x2="23" y2="9" class="r"/><text x="12" y="21" text-anchor="middle" font-size="8" class="rt">修正</text>',
 };
 // 挿入の示し方：位置（標準／引出し線）に合わせて絵を変える。指示の文字の位置は描かず、記号の形だけで示す
 function insMarkIcons() {
@@ -2210,8 +2206,8 @@ function insMarkIcons() {
   ];
 }
 const pBtns = (lv, cur, list, off = false) => list.map(([v, title, svg]) => `<button data-lv="${lv}" data-v="${v}" class="${cur === v ? 'sel' : ''}" title="${title}" aria-label="${title}"${off ? ' disabled' : ''}><svg viewBox="0 0 24 24">${svg}</svg></button>`).join('');
-// 階層1（モード）だけは、アイコンに文言をそえたボタン
-const pTextBtns = (lv, cur, list) => list.map(([v, title, label, svg]) => `<button data-lv="${lv}" data-v="${v}" class="${cur === v ? 'sel' : ''}" title="${title}"><svg viewBox="0 0 24 24">${svg}</svg><span>${label}</span></button>`).join('');
+// 位置・項目は、アイコンに文言をそえたボタン
+const pTextBtns = (lv, cur, list, off = false) => list.map(([v, title, label, svg]) => `<button data-lv="${lv}" data-v="${v}" class="${cur === v ? 'sel' : ''}" title="${title}"${off ? ' disabled' : ''}><svg viewBox="0 0 24 24">${svg}</svg><span>${label}</span></button>`).join('');
 function renderPanel() {
   const t = S.tool, g = GROUP_OF[t];
   const a = byId(S.selected);
@@ -2231,27 +2227,23 @@ function renderPanel() {
   }
   // ---- 校正：階層ごとに、前の階層を選ぶまで無効（グレー）で表示
   if (g === 'proof') {
-    const ins = S.pMode === 'ins', fix = S.pMode === 'fix';
-    const onPlace = !!S.pMode, onItem = fix && !!S.pPlace, onMark = ins ? !!S.pPlace : fix && !!S.pItem, onLast = (ins || fix) && !!S.pMark && (ins || !!S.pItem);
+    const item = S.pItem, ins = item === 'ins';
+    const onItem = !!S.pPlace, onMark = onItem && !!item, onLast = onMark && !!S.pMark;
     const dim = (id, on) => $(id).classList.toggle('off', !on);
-    $('#segPMode').innerHTML = pTextBtns('mode', S.pMode, [['ins', '挿入：行の間に∧で文字を入れる', '挿入', PI.ins], ['fix', '校正指示：なぞった文字に指示を付ける', '校正指示', PI.fix]]);
-    dim('#pLvPlace', onPlace);
-    $('#segPPlace').innerHTML = pBtns('place', S.pPlace, ins
-      ? [['std', '標準：行の下に∧、その上に文字', PI.insStd], ['leader', '引出し線：∧から引出し線の先に文字', PI.insLeader]]
-      : [['std', '標準：クリックした位置の真下（行間）に直接書く', PI.fixStd], ['leader', '引出し線：引出し線の先に書く', PI.fixLeader]], !onPlace);
+    $('#segPPlace').innerHTML = pTextBtns('place', S.pPlace, [['std', '標準：指示箇所のすぐ下に、指示テキストを直接書く', '標準', PI.posStd], ['leader', '引出し線：引出し線の先（余白）に、指示テキストを書く', '引出し線', PI.posLeader]]);
     $('#insLineH').value = S.insLineH; $('#fixSymH').value = S.fixH;
-    show('#rowInsLineH', ins && S.pMark === 'vline');
-    show('#rowFixSymH', fix && S.pPlace === 'std');
-    show('#pLvItem', !ins); // 指示する項目は校正指示のときだけ
     dim('#pLvItem', onItem);
-    $('#segPItem').innerHTML = pBtns('item', S.pItem, [['del', '削除（トル）', PI.del], ['sym', '校正指示（体裁・文字種・書体など）', PI.sym], ['edit', '文言修正（修正後のテキストを入力）', PI.edit]], !onItem);
+    $('#segPItem').innerHTML = pTextBtns('item', item, [['del', '削除：なぞった文字に印を付けて「トル」などを指示', '削除', PI.del], ['sym', '指示：なぞった文字に印を付けて、体裁・文字種・書体などを指示', '指示', PI.sym], ['edit', '修正：なぞった文字に印を付けて、修正後のテキストを入れる', '修正', PI.edit], ['ins', '挿入：文字の間に∧を置いて、入れる文字を指示', '挿入', PI.ins]], !onItem);
     dim('#pLvMark', onMark);
     $('#segPMark').innerHTML = pBtns('mark', S.pMark, ins ? insMarkIcons()
       : [['line', '取消線', PI.line], ['diag', '斜線', PI.diag], ['box', '囲い（四角囲み）', PI.box]], !onMark);
-    $('#lblPLast').textContent = fix && S.pItem === 'del' ? '削除の指示' : fix && S.pItem === 'sym' ? '校正指示' : ins ? '挿入するテキスト' : fix && S.pItem === 'edit' ? '修正後のテキスト' : '指示の内容';
+    // 文字認識なしPDF用の設定：挿入は縦線の高さ、それ以外は標準のときの距離
+    show('#rowInsLineH', ins && S.pMark === 'vline');
+    show('#rowFixSymH', !!item && !ins && S.pPlace === 'std');
+    $('#lblPLast').textContent = item === 'del' ? '削除の指示' : item === 'sym' ? '指示' : ins ? '挿入するテキスト' : item === 'edit' ? '修正後のテキスト' : '指示の内容';
     dim('#pLvLast', onLast);
   }
-  // 「次に置く文字」の欄：校正では最下段（挿入・文言修正）、注記のテキストでは独立した欄
+  // 「次に置く文字」の欄：校正では最下段（挿入・修正）、注記のテキストでは独立した欄
   const nk = nextKey();
   const inProof = g === 'proof';
   show('#secNext', !!nk && !inProof);
@@ -2259,7 +2251,7 @@ function renderPanel() {
   const host = inProof ? $('#proofText') : $('#secNext');
   if (nb.parentElement !== host) host.append(nb);
   nb.hidden = !nk;
-  $('#nextLabel').textContent = inProof ? (S.pMode === 'ins' ? '挿入するテキスト' : '修正後のテキスト') : '次に置く文字';
+  $('#nextLabel').textContent = inProof ? (S.pItem === 'ins' ? '挿入するテキスト' : '修正後のテキスト') : '次に置く文字';
   $('#proofText').hidden = !(inProof && nk);
   $('#lblPLast').hidden = !!(inProof && nk); // 文字入力のときは欄の見出しだけを出す
   // 入力中は新規作成でもテキスト欄を出す。ただしコメント（テキスト以外の注釈）は、選択ツールで選んだときだけ入力する
@@ -2286,11 +2278,16 @@ function symHint() {
     : `文字をなぞる → ${mark}＋指示（${how}）。クリックだけなら指示のみ`;
 }
 const symLabel = (x) => (x === SYM_INPUT ? '修正' : x);
-// 校正の「削除」「校正指示」「文言修正」のいずれかを選ぶ（キー操作・登録・自由入力からも使う）
+// 校正の項目（削除・指示・修正）を選び、中身を入れる（キー操作・登録・自由入力からも使う）
+// 項目を変えると中身をリセットし、示し方は 挿入／それ以外 で種類が違うので、またぐときだけリセット
+function setItem(v) {
+  if (S.pItem === v) return;
+  if ((S.pItem === 'ins') !== (v === 'ins')) S.pMark = null;
+  S.pItem = v; S.pSym = null;
+}
 function armSymbol(txt) {
-  S.pMode = 'fix';
-  if (txt === SYM_INPUT) S.pItem = 'edit';
-  else { S.pItem = DEL_ITEMS.includes(txt) ? 'del' : 'sym'; S.pSym = txt; }
+  setItem(txt === SYM_INPUT ? 'edit' : DEL_ITEMS.includes(txt) ? 'del' : 'sym');
+  if (txt !== SYM_INPUT) S.pSym = txt;
   setTool('proof');
   if (proofReady()) status(`指示「${symLabel(txt)}」：${symHint()}`);
   else status('校正：左パネルで、残りの項目（位置・示し方）を選んでください');
@@ -2298,7 +2295,7 @@ function armSymbol(txt) {
 // 分類の一覧 [キー, 名前, 項目]。左に分類の縦タブ、右にその分類の指示を並べる
 const SYM_CATS = () => [...SYMBOL_GROUPS.map(([g, l]) => [g, g, l]), ['my', '登録', S.mySymbols]];
 function renderSymbols() {
-  const live = S.pMode === 'fix' && (S.pItem === 'del' || S.pItem === 'sym') && !!S.pMark;
+  const live = (S.pItem === 'del' || S.pItem === 'sym') && !!S.pMark;
   $('#pLvSym').hidden = !live;
   if (!live) return;
   const del = S.pItem === 'del';
@@ -2358,10 +2355,9 @@ function init() {
     if (!b) return;
     const v = b.dataset.v;
     switch (b.dataset.lv) {
-      case 'mode': if (S.pMode !== v) { S.pMode = v; S.pMark = null; S.pItem = null; S.pSym = null; } break;
       case 'place': S.pPlace = v; break;
       case 'mark': S.pMark = v; break;
-      case 'item': if (S.pItem !== v) { S.pItem = v; S.pSym = null; } break;
+      case 'item': setItem(v); break;
     }
     setTool('proof');
   };
@@ -2524,7 +2520,7 @@ function init() {
       if (s) armSymbol(s);
       return;
     }
-    if (k === 'd' || k === 'k') { armSymbol(k === 'd' ? 'トル' : SYM_INPUT); return; } // d：校正「削除→トル」、k：校正「文言修正」
+    if (k === 'd' || k === 'k') { armSymbol(k === 'd' ? 'トル' : SYM_INPUT); return; } // d：校正「削除→トル」、k：校正「修正」
     if (KEYS[k]) setTool(KEYS[k]);
   });
   window.addEventListener('beforeunload', (e) => { if (S.dirty && S.annots.length) { e.preventDefault(); e.returnValue = ''; } });

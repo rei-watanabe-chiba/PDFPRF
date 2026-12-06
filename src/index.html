@@ -72,14 +72,11 @@
       </div>
     </section>
 
-    <!-- 校正：階層1 モード → 2 指示テキストの位置 → 3 指示箇所の示し方 → 4 指示する項目（校正指示のみ） → 5 中身。最後まで選ぶまでPDFには何も入らない。ボタンは絵だけ（説明は title） -->
+    <!-- 校正：階層1 指示テキストの位置 → 2 指示する項目（削除・指示・修正・挿入）→ 3 指示箇所の示し方 → 4 中身 -->
     <section id="secProof" class="ctx">
-      <div class="seg tools" id="segPMode"></div>
       <div id="pLvPlace">
         <div class="lbl" title="指示テキストを置く位置">指示テキストの位置</div>
         <div class="seg tools" id="segPPlace"></div>
-        <div class="prow" id="rowInsLineH" title="*文字認識なしのPDF（スキャンなど）で、縦線を引く高さ。文字が読み取れる所では文字の高さに合わせます"><span>*文字認識なしの線設定</span><span><input type="number" id="insLineH" min="2" max="80" step="1"> pt</span></div>
-        <div class="prow" id="rowFixSymH" title="*文字認識なしのPDF（スキャンなど）で、印（クリック位置）から指示の文字の上端までの距離。文字が読み取れる所では行の下端のすぐ下に書きます"><span>*文字認識なしの距離</span><span><input type="number" id="fixSymH" min="0" max="40" step="1"> pt</span></div>
       </div>
       <div id="pLvItem">
         <div class="lbl">指示する項目</div>
@@ -88,6 +85,8 @@
       <div id="pLvMark">
         <div class="lbl">指示箇所の示し方</div>
         <div class="seg tools" id="segPMark"></div>
+        <div class="prow" id="rowInsLineH" title="*文字認識なしのPDF（スキャンなど）で、縦線を引く高さ。文字が読み取れる所では文字の高さに合わせます"><span>*文字認識なしの線設定</span><span><input type="number" id="insLineH" min="2" max="80" step="1"> pt</span></div>
+        <div class="prow" id="rowFixSymH" title="*文字認識なしのPDF（スキャンなど）で、印（クリック位置）から指示の文字の上端までの距離。文字が読み取れる所では行の下端のすぐ下に書きます"><span>*文字認識なしの距離</span><span><input type="number" id="fixSymH" min="0" max="40" step="1"> pt</span></div>
       </div>
       <div id="pLvLast">
         <div class="lbl" id="lblPLast"></div>
