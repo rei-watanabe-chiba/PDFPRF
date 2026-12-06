@@ -1050,6 +1050,9 @@ function onDown(e, p) {
   e.preventDefault(); // 既定のフォーカス移動で編集中のテキスト欄が閉じないように
   // 入力中に外側をクリックしたら、入力を終えるだけ（未入力なら取り消し、入力済みなら確定）。新しくは作らない
   if (S.editor) { commitEditor(); setHover(null); return; }
+  // 左パネルなどの入力欄にフォーカスが残っていると Delete などがそちらに行くので、PDF上を押したら外す
+  const act = document.activeElement;
+  if (act?.matches?.('input, textarea, select, button')) act.blur();
   const pt = localPt(e, p);
   const pdfPt = toPdf(p, pt);
   const tool = S.tool;
