@@ -106,7 +106,7 @@ export function fitText(a) {
   if (a.type === 'symbol' || a.autoW) { // 記号は文字幅に合わせる
     const w = Math.max(...(a.text || ' ').split('\n').map((l) => textWidth(l, fs)), fs);
     const nw = w + 2 * pad + 4;
-    shift = (W - nw) / 2; W = nw; // 中央を保つ
+    shift = a.anchorL ? 0 : (W - nw) / 2; W = nw; // 中央を保つ（anchorL：左端を保つ。∧の右隣の挿入文字）
   }
   const n = wrapText(a.text, Math.max(fs, W - 2 * pad), fs).length;
   const ux = corners(a.rect, a.rot || 0);

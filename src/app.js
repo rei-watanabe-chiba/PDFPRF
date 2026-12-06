@@ -93,7 +93,7 @@ const TOOL_HINT = {
   strike: '消す文字をなぞる → 取消線のみ。文字のない所は Alt＋ドラッグで範囲',
 };
 const INS_HINT = {
-  std: 'クリック：行の下に∧、その上に文字',
+  std: 'クリック：行の下に∧、その右に文字',
   leader: 'クリック：∧＋引出し線の先に文字（ドラッグで文字の位置を指定）',
   highlight: 'PDFの文字をドラッグで選択して塗る。文字のない所は Alt＋ドラッグで範囲',
   underline: 'PDFの文字をドラッグで選択して下線を引く。文字のない所は Alt＋ドラッグで範囲',
@@ -907,27 +907,17 @@ function addTraceCallout(p, target, anchor, text) {
   return c;
 }
 
-// 挿入指示（横置き）：∧の行の上に、線・塗りのない文字枠を中央そろえで置く
+// 挿入指示（横置き）：∧の右隣に、線・塗りのない文字枠を左そろえで置く
 function addInsertBeside(p, caret, text) {
   const sc = p.viewport.scale, at = toScreen(p, caret.pt);
   const fs = proofFs(p, caret.pt);
-  // ∧の位置の文字の上端（PDFの文字が読めなければ∧の先端）の少し上
-  // ∧の先端と同じ行の文字（縦方向は文字の高さの6割まで外れていてよい）のうち、横に一番近いもの
-  const [x, y] = caret.pt;
-  let best = null, bd = Infinity;
-  for (const c of p.chars || []) {
-    const hh = (c.y2 - c.y1) * 0.6;
-    if (y < c.y1 - hh || y > c.y2 + hh) continue;
-    const dx = x < c.x1 ? c.x1 - x : x > c.x2 ? x - c.x2 : 0;
-    if (dx < bd) { bd = dx; best = c; }
-  }
-  // 上の∨：∨の開いた側（上端）の上。標準の∧：∧の位置の文字の上端（読めなければ∧の先端）の上
-  const top = caret.down ? at[1] - 7 * sc : best && bd * sc < 40 ? Math.min(at[1], toScreen(p, [best.x1, best.y2])[1]) : at[1];
-  // 枠ではなく文字の下端を、その少し上（1pt）にそろえる
-  const w = 40 * sc, h = fs * 1.4 * sc, ft = top - (1 + fs + padOf({ stroke: false })) * sc;
+  // ∧の右隣（文字の上端を∧の先端＝行の下端にそろえ、上の行に重ならないようにする）。上の∨なら行の上端に文字の下端をそろえる。左端を固定して伸びる（anchorL）
+  const pad = padOf({ stroke: false });
+  const w = (textWidth(text || ' ', fs) + 2 * pad + 4) * sc, h = fs * 1.4 * sc;
+  const x0 = at[0] + (5 + 2 - pad) * sc, y0 = at[1] - (caret.down ? fs + pad : pad) * sc;
   const t = newAnnot('freetext', p, {
-    rect: pdfRect(p, [at[0] - w / 2, ft], [at[0] + w / 2, ft + h]),
-    text, link: caret.id, autoW: true, align: 1, stroke: false, width: 0, fill: null, fontSize: fs,
+    rect: pdfRect(p, [x0, y0], [x0 + w, y0 + h]),
+    text, link: caret.id, autoW: true, anchorL: true, align: 0, stroke: false, width: 0, fill: null, fontSize: fs,
   }, { noUndo: true });
   caret.link = t.id;
   caret.gid = t.gid = caret.id;
@@ -1635,7 +1625,7 @@ function renderProps() {
       <textarea data-k="text">${esc(S.editor?.id === a.id ? S.editor.ta.value : a.text || '')}</textarea>
       <div class="prow end" id="txBtns" style="display:${S.editor?.id === a.id ? '' : 'none'}"><button class="primary" id="btnTxOk">確定 Ctrl+Enter</button><button id="btnTxCancel">取消 Esc</button></div>
     </div>
-    ${insertOf(a) ? `<div class="prow"><span class="hint">挿入指示の文字</span><button id="btnInsConv">${a.type !== 'callout' ? '引出し線にする' : '∧の上（行の上）に置く'}</button></div>` : ''}
+    ${insertOf(a) ? `<div class="prow"><span class="hint">挿入指示の文字</span><button id="btnInsConv">${a.type !== 'callout' ? '引出し線にする' : '∧の横に置く'}</button></div>` : ''}
     <div class="row"><button id="btnDel">${gn && !S.single ? 'グループごと削除 (Del)' : '削除 (Del)'}</button></div>`;
   if ($('#btnUngroup')) $('#btnUngroup').onclick = ungroupSelected;
   if ($('#segMark')) $('#segMark').onclick = (e) => {
