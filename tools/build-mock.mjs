@@ -108,8 +108,32 @@ const annoCard = (kind, sub) => {
   const hide = ['rowTextForm', 'rowShape', 'rowLineKind'].filter((r) => r !== { text: 'rowTextForm', shape: 'rowShape', line: 'rowLineKind' }[kind]);
   return '<h2>注記</h2>' + state('secAnno', { sel: { segAnno: kind, ...(kind === 'text' ? { segTextForm: sub } : kind === 'shape' ? { segShape: sub } : kind === 'line' ? { segLineKind: sub } : {}) }, hide });
 };
+// スタイルパネル：その種類で使えない項目はグレー。spec = { size, font, box, width, dash, off:[使えない項目], label }
+const PALETTE = new Function(`return ${appSrc.match(/const PALETTE = (\[[\s\S]*?\]);/)[1]}`)();
+const STYLE_CARDS = (() => {
+  const off = (...g) => g;
+  const mk = (title, spec, note = '') => [title, (() => {
+    let h = raw('secStyle').replace(' id="secStyle"', '');
+    const sel = (id, v) => { h = h.replace(new RegExp(`(<div class="seg[^"]*" id="${id}"[^>]*>)([\\s\\S]*?)(</div>)`), (m, a, inner, c) => a + inner.replace(new RegExp(`<button data-v="${v}"`), `<button class="sel" data-v="${v}"`) + c); };
+    if (spec.size) sel('stSize', spec.size); if (spec.font) sel('stFontFamily', spec.font); if (spec.width) sel('stWidth', spec.width); sel('stDash', spec.dash || 'solid');
+    if (spec.box) h = h.replace('<button id="stBox"', '<button class="sel" id="stBox"');
+    for (const g of spec.off || []) h = h.replace(`class="stg" id="stg${g}"`, `class="stg off" id="stg${g}"`);
+    h = h.replace('<div class="palette" id="palColor"></div>', `<div class="palette"><div class="prow-pal">${PALETTE.map((c, i) => `<button class="sw${i === 0 ? ' sel' : ''}" style="background:${c}"></button>`).join('')}<button class="sw plus">＋</button></div></div>`).replace('id="lblColor">色<', `id="lblColor">${spec.label || '線の色'}<`).replace('<input id="stOpacity"', '<input value="100" id="stOpacity"');
+    return '<h2>スタイル</h2><section class="ctx">' + h.replace(/^<section[^>]*>/, '').replace('</section>', '').replace(/ id="[^"]*"/g, '') + '</section>';
+  })(), note];
+  return [
+    mk('テキストボックス：囲みオン', { size: 10, box: true, width: 1, label: '色（線と文字）' }, '線幅・線種は囲みがオンのときだけ使える'),
+    mk('テキストボックス：囲みオフ', { size: 7, box: false, off: off('Width', 'Dash'), label: '色（線と文字）' }, '線なし・背景なし。線幅・線種はグレー'),
+    mk('引出し指示（校正指示・テキスト引出し線）', { size: 7, box: true, width: 1, label: '色（線と文字）' }, '引出し線があるので線幅・線種は常に使える。囲みは背景（白）だけ切り替え'),
+    mk('矩形・楕円', { width: 2.5, off: off('Size', 'Font', 'Box'), label: '線の色' }, '塗りは廃止'),
+    mk('直線・矢印・手書き', { width: 0.5, dash: 'dashed', off: off('Size', 'Font', 'Box'), label: '線の色' }),
+    mk('取消線・下線・∧', { width: 1, off: off('Size', 'Font', 'Box', 'Dash'), label: '線の色' }),
+    mk('マーカー・付箋', { off: off('Size', 'Font', 'Box', 'Width', 'Dash'), label: '色' }),
+  ];
+})();
 const TOOLS = [
   ['校正', proofCards],
+  ['スタイル（常に表示。使えない項目はグレー）', STYLE_CARDS.map(([t, h, n]) => [t, h, n])],
   ['注記', [
     ...['freetext', 'callout'].map((v) => [`テキスト：${v === 'freetext' ? 'ボックス' : '引出し線'}`, annoCard('text', v)]),
     ...[['line', '直線'], ['rect', '矩形'], ['ellipse', '楕円'], ['arrow', '矢印'], ['ink', '手書き']].map(([v, n]) => [`図形：${n}`, annoCard('shape', v)]),
@@ -151,7 +175,8 @@ aside.m-aside { width: 236px !important; height: auto !important; box-sizing: bo
 .m-i:hover .m-pop, .m-i:focus .m-pop { display: block; }
 .m-d summary { font-size: 11px; color: #1d4fa8; cursor: pointer; margin: 6px 0 2px; }
 .m-aside section[hidden] { display: block !important; }
-.m-aside .off { opacity: .4; pointer-events: none; }
+.m-aside .off, .m-aside .stg.off { opacity: .4; pointer-events: none; }
+.m-aside .psum { display: none; }
 .m-aside .fl textarea { display: block; width: 100%; box-sizing: border-box; border: 0; outline: 0; background: none; padding: 8px 8px 14px; resize: none; }
 .m-aside .symgrid button.active { background: #1d5fd1; color: #fff; }
 </style></head><body>

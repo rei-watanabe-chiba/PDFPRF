@@ -177,8 +177,9 @@ aside h2 #annotCount { font-size: 11px; font-weight: normal; color: #888; }
 
 /* ---- 左パネル下部：プロパティ（見本＋項目ごとの要約行。クリックで下の詳細を切り替え） */
 #secStyle { border-top: 1px solid #e1e4e8; padding-top: 8px; }
-.psum { display: flex; gap: 8px; margin: 4px 0 8px; padding-bottom: 8px; border-bottom: 1px solid #e1e4e8; }
-.psum .pv { width: 62px; min-height: 62px; flex: none; display: flex; align-items: center; justify-content: center; border: 1px solid #dde0e5; border-radius: 6px; background: #fff; }
+.psum { display: flex; align-items: center; gap: 8px; margin: 2px 0 6px; }
+.psum .lbl { margin: 0; }
+.psum .pv { width: 62px; height: 52px; flex: none; display: flex; align-items: center; justify-content: center; border: 1px solid #dde0e5; border-radius: 6px; background: #fff; }
 .psum .pv svg { width: 54px; height: 50px; overflow: visible; }
 .prows { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: 2px; }
 .prows button { display: flex; align-items: center; gap: 6px; height: 26px; padding: 0 6px; border: 0; border-radius: 4px; background: none; font-size: 12px; color: #222; text-align: left; cursor: pointer; }
@@ -323,3 +324,11 @@ body.annot-dragging #annotList .lgroup { outline: 1px dashed #b9c6dd; outline-of
 .prow input[type=radio] { margin: 0; }
 /* 注記パネル：種類の下に、その中の切り替えを並べる */
 #secAnno .seg.tools button, #secProof .seg.tools button { padding: 4px 0; }
+/* スタイル：使えない項目はグレー（常に表示） */
+#secStyle .stg.off { opacity: .4; pointer-events: none; }
+#secStyle .seg.tools button { padding: 4px 0; }
+#secStyle .seg.tools svg { stroke: currentColor; fill: none; }
+#secStyle .seg.tools svg text { fill: currentColor; stroke: none; }
+#secStyle #stWidth svg { width: 28px; height: 14px; }
+#secStyle #stBox { padding: 6px 4px; }
+#stFontFamily button.mincho { font-family: "Yu Mincho", "YuMincho", "MS Mincho", serif; }

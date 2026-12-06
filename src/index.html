@@ -109,38 +109,51 @@
     </section>
 
     <!-- 下部：線・塗りなどの設定（選択中の注釈、またはこれから描く注釈。変えた値はその種類の既定値として保存） -->
+    <!-- スタイル：色・文字サイズ・フォント・囲み・線幅・線種。常に全項目を出し、その種類で使えない項目はグレー -->
     <section id="secStyle" class="ctx">
-      <!-- 設定の要約：左に見本、右に項目ごとの1行。行をクリックすると下の詳細がその項目に切り替わる -->
-      <div class="psum" id="propSum">
-        <div class="pv" id="propPreview" title="見本"></div>
-        <div class="prows">
-          <button data-t="color" title="色・不透明度"><svg viewBox="0 0 20 20"><path d="M10 3a7 7 0 100 14c1 0 1.5-.7 1.5-1.4 0-1.1-.9-1.4-.9-2.3 0-.8.6-1.3 1.4-1.3h1.6A3.4 3.4 0 0017 8.6C17 5.5 13.9 3 10 3z"/><circle cx="6.5" cy="9" r=".9"/><circle cx="9" cy="6.3" r=".9"/><circle cx="12.6" cy="6.8" r=".9"/></svg><span class="v"></span></button>
-          <button data-t="text" title="文字サイズ・フォント"><svg viewBox="0 0 20 20"><path d="M3 15.5L7 4.5l4 11M4.4 12h5.2M13 9.3c.6-.6 1.3-.8 2-.8 1.3 0 2 .7 2 2v5M17 12.3c-.6-.3-1.3-.4-2-.4-1.3 0-2.2.7-2.2 1.8s.8 1.8 1.9 1.8c1 0 1.8-.6 2.3-1.3"/></svg><span class="v"></span></button>
-          <button data-t="line" title="線・塗り"><svg viewBox="0 0 20 20"><path d="M3 5h14" stroke-width="1"/><path d="M3 10h14" stroke-width="2"/><path d="M3 15.5h14" stroke-width="3.2"/></svg><span class="v"></span></button>
-        </div>
-      </div>
-      <div class="ptab" data-t="color">
+      <div class="psum"><span class="lbl">見本</span><div class="pv" id="propPreview" title="見本"></div></div>
+      <div class="stg" id="stgColor">
         <div class="lbl" id="lblColor">色</div>
         <div class="palette" id="palColor"></div>
         <div class="srow"><span>不透明度</span><span class="ctl"><input id="stOpacity" type="number" min="10" max="100" step="5"></span><span class="unit">%</span></div>
       </div>
-      <div class="ptab" data-t="text">
-        <div class="srow"><span>文字サイズ</span><span class="ctl"><input id="stFont" type="number" min="4" max="72" step="0.5"></span><span class="unit">pt</span></div>
-        <div class="srow"><span>フォント</span><span class="ctl"><select id="stFontFamily"><option value="gothic">小塚ゴシック</option><option value="mincho">小塚明朝</option></select></span><span class="unit"></span></div>
-        <p class="hint">どちらも Acrobat の標準フォントなので、受け取った側でも同じ表示になります</p>
+      <div class="stg" id="stgSize">
+        <div class="lbl">文字サイズ</div>
+        <div class="seg tools" id="stSize">
+          <button data-v="10" title="大（10pt）" aria-label="大"><svg viewBox="0 0 24 24"><text x="12" y="18" text-anchor="middle" font-size="18">文</text></svg></button>
+          <button data-v="7" title="中（7pt）" aria-label="中"><svg viewBox="0 0 24 24"><text x="12" y="17" text-anchor="middle" font-size="13">文</text></svg></button>
+          <button data-v="5" title="小（5pt）" aria-label="小"><svg viewBox="0 0 24 24"><text x="12" y="16" text-anchor="middle" font-size="9">文</text></svg></button>
+        </div>
       </div>
-      <div class="ptab" data-t="line">
-        <div class="st srow" id="rowWidth"><span>線</span><span class="ctl"><input id="stStrokeOn" type="checkbox" title="線（枠）あり／なし"><input id="stWidth" type="number" min="0" max="20" step="0.25" title="線の太さ"></span><span class="unit">pt</span></div>
-        <div class="st srow" id="rowDash"><span>線種</span><span class="ctl"><span class="seg icons" id="stDash">
+      <div class="stg" id="stgFont">
+        <div class="lbl">フォント</div>
+        <div class="seg" id="stFontFamily">
+          <button data-v="gothic" title="小塚ゴシック（Acrobat の標準フォントなので、受け取った側でも同じ表示になります）">ゴシック</button>
+          <button data-v="mincho" title="小塚明朝（Acrobat の標準フォントなので、受け取った側でも同じ表示になります）" class="mincho">明朝</button>
+        </div>
+      </div>
+      <div class="stg" id="stgBox">
+        <div class="lbl">囲み</div>
+        <div class="seg"><button id="stBox" title="オン：線で囲み、白い背景にします">線・背景</button></div>
+      </div>
+      <div class="stg" id="stgWidth">
+        <div class="lbl">線幅</div>
+        <div class="seg tools" id="stWidth">
+          <button data-v="0.5" title="0.5pt" aria-label="0.5pt"><svg viewBox="0 0 28 10"><line x1="3" y1="5" x2="25" y2="5" stroke-width="0.8"/></svg></button>
+          <button data-v="1" title="1pt" aria-label="1pt"><svg viewBox="0 0 28 10"><line x1="3" y1="5" x2="25" y2="5" stroke-width="1.6"/></svg></button>
+          <button data-v="2.5" title="2.5pt" aria-label="2.5pt"><svg viewBox="0 0 28 10"><line x1="3" y1="5" x2="25" y2="5" stroke-width="3.8"/></svg></button>
+        </div>
+      </div>
+      <div class="stg" id="stgDash">
+        <div class="lbl">線種</div>
+        <div class="seg icons" id="stDash">
           <button data-v="solid" title="実線"><svg viewBox="0 0 28 10"><line x1="2" y1="5" x2="26" y2="5"/></svg></button>
           <button data-v="dashed" title="破線"><svg viewBox="0 0 28 10"><line x1="2" y1="5" x2="26" y2="5" stroke-dasharray="5 3"/></svg></button>
           <button data-v="dotted" title="点線"><svg viewBox="0 0 28 10"><line x1="2.5" y1="5" x2="26" y2="5" stroke-dasharray="0.1 3.6" stroke-linecap="round"/></svg></button>
-        </span></span><span class="unit"></span></div>
-        <div class="st srow" id="rowFill"><span>塗り</span><span class="ctl"><input id="stFillOn" type="checkbox" title="塗りあり／なし"><span class="fillsw" id="fillSwatch"></span></span><span class="unit"></span></div>
-        <div class="palette" id="palFill"></div>
+        </div>
       </div>
       <div class="prow end"><button id="stReset" class="small" title="この種類の既定スタイルを初期値に戻す">初期値に戻す</button></div>
-      <input id="stColorCustom" type="color" hidden><input id="stFillCustom" type="color" hidden>
+      <input id="stColorCustom" type="color" hidden>
     </section>
 
     <section id="propPanel" class="ctx">

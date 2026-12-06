@@ -150,7 +150,7 @@ function loadUi() {
     textForm: u.textForm || 'callout',
     annoKind: ['text', 'shape', 'marker', 'line', 'note'].includes(u.annoKind) ? u.annoKind : 'text', // 注記ツールの種類
     shapeKind: ['line', 'rect', 'ellipse', 'arrow', 'ink'].includes(u.shapeKind) ? u.shapeKind : 'rect',
-    propTab: u.propTab || 'color', symTab: u.symTab || SYMBOL_GROUPS[0][0],
+    symTab: u.symTab || SYMBOL_GROUPS[0][0],
     // 校正の選択（起動のたびに未選択から。保存しない）。pMode: ins／fix、pPlace: std／leader、pMark: 挿入は none／vline・修正は line／diag／box、pItem: del／sym／edit、pSym: 削除・校正指示の中身
     pMode: null, pPlace: null, pMark: null, pItem: null, pSym: null,
     symLeader: false, symMark: 'line', insLine: true, insLineH: u.insLineH >= 2 && u.insLineH <= 80 ? +u.insLineH : 12,
@@ -162,35 +162,38 @@ function loadUi() {
     recentTexts: Array.isArray(u.recentTexts) ? u.recentTexts.filter((x) => typeof x === 'string').slice(0, 6) : [],
   };
 }
-const saveUi = () => localStorage.setItem('proof.ui', JSON.stringify({ textForm: S.textForm, annoKind: S.annoKind, shapeKind: S.shapeKind, propTab: S.propTab, symTab: S.symTab, insLineH: S.insLineH, lineKind: S.lineKind, fixH: S.fixH, toolOrder: S.toolOrder, rightTab: S.rightTab, recentTexts: S.recentTexts }));
+const saveUi = () => localStorage.setItem('proof.ui', JSON.stringify({ textForm: S.textForm, annoKind: S.annoKind, shapeKind: S.shapeKind, symTab: S.symTab, insLineH: S.insLineH, lineKind: S.lineKind, fixH: S.fixH, toolOrder: S.toolOrder, rightTab: S.rightTab, recentTexts: S.recentTexts }));
 const saveMySymbols = () => localStorage.setItem('proof.mySymbols', JSON.stringify(S.mySymbols));
 // ---- 線・塗りの既定値（ツールごと。変更すると localStorage に保存され、次回以降も使われる）
 const RED = '#e60012';
 const STYLE_DEFAULTS = {
   callout: { color: RED, width: 1, dash: 'solid', fill: '#ffffff', opacity: 1, font: 'gothic', fontSize: 10 },
   freetext: { color: RED, width: 1, dash: 'solid', fill: '#ffffff', opacity: 1, font: 'gothic', fontSize: 10 },
-  symbol: { color: RED, width: 1, dash: 'solid', fill: '#ffffff', opacity: 1, font: 'gothic', fontSize: 11 },
+  symbol: { color: RED, width: 1, dash: 'solid', fill: '#ffffff', opacity: 1, font: 'gothic', fontSize: 7 },
   note: { color: '#f6c600', opacity: 1 },
-  caret: { color: RED, width: 1.5, opacity: 1 },
-  strike: { color: RED, width: 1.2, opacity: 1 },
-  underline: { color: RED, width: 1.2, opacity: 1 },
+  caret: { color: RED, width: 1, opacity: 1 },
+  strike: { color: RED, width: 1, opacity: 1 },
+  underline: { color: RED, width: 1, opacity: 1 },
   highlight: { color: '#ffe600', width: 0, opacity: 1 },
-  rect: { color: RED, width: 1.5, dash: 'solid', fill: null, opacity: 1 },
-  ellipse: { color: RED, width: 1.5, dash: 'solid', fill: null, opacity: 1 },
-  arrow: { color: RED, width: 1.5, dash: 'solid', opacity: 1 },
-  line: { color: RED, width: 1.5, dash: 'solid', opacity: 1 },
-  ink: { color: RED, width: 1.5, dash: 'solid', opacity: 1 },
+  rect: { color: RED, width: 1, dash: 'solid', fill: null, opacity: 1 },
+  ellipse: { color: RED, width: 1, dash: 'solid', fill: null, opacity: 1 },
+  arrow: { color: RED, width: 1, dash: 'solid', opacity: 1 },
+  line: { color: RED, width: 1, dash: 'solid', opacity: 1 },
+  ink: { color: RED, width: 1, dash: 'solid', opacity: 1 },
 };
 // 種類ごとに設定できる項目
 const CAN = {
   width: (t) => !['note', 'highlight'].includes(t),
   dash: (t) => ['rect', 'ellipse', 'line', 'arrow', 'ink', 'freetext', 'callout', 'symbol'].includes(t),
-  fill: (t) => ['rect', 'ellipse', 'freetext', 'callout', 'symbol'].includes(t),
-  // 線（枠）のあり・なし。引出し指示は引出し線と枠が同じ線なので対象外
-  stroke: (t) => ['rect', 'ellipse', 'freetext', 'symbol'].includes(t),
+  // 囲み（線・背景）：テキスト系だけ。オンで 線＋白背景、オフで 線なし＋背景なし（引出し指示は引出し線と枠が同じ線なので背景だけ）
+  box: (t) => ['freetext', 'callout', 'symbol'].includes(t),
   fontSize: (t) => ['freetext', 'callout', 'symbol'].includes(t),
   font: (t) => ['freetext', 'callout', 'symbol'].includes(t),
 };
+// 囲みがオンか
+const boxOn = (type, st) => (type === 'callout' ? !!fillOf(st) : strokeW(st) > 0);
+const SIZES = [10, 7, 5], WIDTHS = [0.5, 1, 2.5]; // 文字サイズ（大・中・小）と線幅
+const nearest = (list, v) => list.reduce((b, x) => (Math.abs(x - v) < Math.abs(b - v) ? x : b), list[0]);
 function loadStyles() {
   let saved = {};
   try { saved = JSON.parse(localStorage.getItem('proof.styles') || '{}'); } catch { /* 壊れていたら既定値 */ }
@@ -1882,7 +1885,7 @@ function refreshAll() { drawAll(); renderProps(); renderList(); renderStyleBar()
 function styleTarget() {
   const a = byId(S.selected);
   if (a && STYLE_DEFAULTS[a.type]) return { a, type: a.type };
-  const t = STYLE_DEFAULTS[S.tool] ? S.tool : TRACE_TOOLS.includes(S.tool) ? 'callout' : S.lastDrawTool;
+  const t = STYLE_DEFAULTS[S.tool] ? S.tool : S.tool === 'proof' ? (S.pMode === 'ins' ? 'callout' : 'symbol') : TRACE_TOOLS.includes(S.tool) ? 'callout' : S.lastDrawTool;
   return { a: null, type: t };
 }
 // パレット：15色＋「＋」（標準の色ダイアログ）、その下に最近使った色
@@ -1899,61 +1902,29 @@ function renderPalette(box, current, onPick, customInput, disabled) {
     onPick(b.dataset.c);
   };
 }
-const tabsFor = (type) => ['color', ...(CAN.fontSize(type) ? ['text'] : []), ...(CAN.width(type) || CAN.fill(type) ? ['line'] : [])];
 function renderStyleBar() {
   const { a, type } = styleTarget();
   const st = a
-    ? { ...S.styles[type], color: a.color, width: a.width, dash: a.dash || 'solid', fill: fillOf(a), opacity: a.opacity ?? 1, fontSize: a.fontSize, font: a.font || 'gothic', stroke: strokeW(a) > 0 }
-    : { ...S.styles[type], stroke: strokeW(S.styles[type]) > 0 };
-  const canStroke = CAN.stroke(type);
-  // 要約行：その種類で設定できる項目だけ。クリックした項目の詳細を下に出す（既定は先頭の「色」）
-  const tabs = tabsFor(type);
-  const tab = tabs.includes(S.propTab) ? S.propTab : 'color';
-  $('#propSum').querySelectorAll('.prows button').forEach((b) => { b.hidden = !tabs.includes(b.dataset.t); b.classList.toggle('sel', b.dataset.t === tab); });
-  $('#secStyle').querySelectorAll('.ptab').forEach((d) => { d.hidden = d.dataset.t !== tab; });
-  renderStyleSummary(type, st);
-  // 色
-  $('#lblColor').textContent = TEXT_TYPES.includes(type) ? '色（文字と枠線）' : type === 'highlight' || type === 'note' ? '色' : '線の色';
+    ? { ...S.styles[type], color: a.color, width: a.width, dash: a.dash || 'solid', fill: fillOf(a), opacity: a.opacity ?? 1, fontSize: a.fontSize, font: a.font || 'gothic', stroke: a.stroke }
+    : { ...S.styles[type] };
+  const box = CAN.box(type), on = boxOn(type, st);
+  const grp = (id, usable) => $(id).classList.toggle('off', !usable);
+  const seg = (id, v) => $(id).querySelectorAll('button').forEach((b) => b.classList.toggle('sel', +b.dataset.v === +v || b.dataset.v === v));
+  // 色（常に）
+  $('#lblColor').textContent = TEXT_TYPES.includes(type) ? '色（線と文字）' : type === 'highlight' || type === 'note' ? '色' : '線の色';
   renderPalette($('#palColor'), st.color, (c) => onStyleInput('color', c), $('#stColorCustom'));
   $('#stOpacity').value = Math.round((st.opacity ?? 1) * 100);
-  // 文字
-  $('#stFont').value = st.fontSize ?? 10;
-  $('#stFontFamily').value = st.font || 'gothic';
-  // 線・塗り
-  $('#stStrokeOn').hidden = !canStroke;
-  $('#stStrokeOn').checked = !canStroke || st.stroke;
-  $('#stWidth').value = st.width ?? 1;
-  $('#stDash').querySelectorAll('button').forEach((b) => b.classList.toggle('sel', b.dataset.v === (st.dash || 'solid')));
-  $('#rowWidth').classList.toggle('off', !CAN.width(type));
-  $('#rowDash').classList.toggle('off', !CAN.dash(type));
-  $('#rowFill').classList.toggle('off', !CAN.fill(type));
-  $('#palFill').hidden = !CAN.fill(type);
-  $('#stFillOn').checked = !!st.fill;
-  $('#fillSwatch').style.background = st.fill || 'transparent';
-  $('#fillSwatch').classList.toggle('none', !st.fill);
-  if (CAN.fill(type)) renderPalette($('#palFill'), st.fill, (c) => onStyleInput('fill', c), $('#stFillCustom'), !st.fill);
-  // 線なしのときは太さ・線種を薄く
-  const noLine = canStroke && !st.stroke;
-  $('#stWidth').disabled = noLine;
-  $('#stDash').classList.toggle('dim', noLine);
-}
-// 要約行の中身と見本（色名はパレットの色だけ。それ以外はコード）
-const COLOR_NAMES = ['赤', '橙', '黄', '黄緑', '緑', '水色', '青', '紺', '紫', 'ピンク', '黒', '濃灰', '灰', '白', '茶'];
-const colorName = (c) => COLOR_NAMES[PALETTE.indexOf((c || '').toLowerCase())] || { '#f6c600': '山吹' }[(c || '').toLowerCase()] || (c || '').toUpperCase();
-const DASH_NAME = { solid: '実線', dashed: '破線', dotted: '点線' };
-function renderStyleSummary(type, st) {
-  const sw = (c) => (c ? `<span class="k" style="background:${esc(c)}"></span>` : '<span class="k none"></span>');
-  const lineOn = !CAN.stroke(type) || st.stroke;
-  const da = st.dash === 'dashed' ? ' stroke-dasharray="5 3"' : st.dash === 'dotted' ? ' stroke-dasharray="0.1 3.5" stroke-linecap="round"' : '';
-  const v = (t) => $(`#propSum button[data-t="${t}"] .v`);
-  v('color').innerHTML = `${sw(st.color)}<span>${esc(colorName(st.color))}</span><span class="m">${Math.round((st.opacity ?? 1) * 100)}%</span>`;
-  v('text').innerHTML = `<span>${st.fontSize ?? 10}pt</span><span class="m">${st.font === 'mincho' ? '明朝' : 'ゴシック'}</span>`;
-  const line = !CAN.width(type) ? '' : lineOn
-    ? `<svg viewBox="0 0 30 10"><title>${DASH_NAME[st.dash || 'solid']}</title><line x1="1" y1="5" x2="29" y2="5" stroke="${esc(st.color)}" stroke-width="${Math.min(4, Math.max(1, (st.width ?? 1) * 1.2))}"${da}/></svg><span>${st.width ?? 1}pt</span>`
-    : '<span class="m">線なし</span>';
-  v('line').innerHTML = line + (CAN.fill(type) ? `${line ? '<span class="m">塗り</span>' : ''}${sw(st.fill)}` : '');
-  $('#propSum button[data-t="line"]').title = CAN.fill(type) ? '線・塗り' : '線';
-  $('#propPreview').innerHTML = stylePreview(type, st, lineOn);
+  // 文字サイズ（大中小）・フォント
+  grp('#stgSize', CAN.fontSize(type)); seg('#stSize', nearest(SIZES, st.fontSize ?? 10));
+  grp('#stgFont', CAN.font(type)); seg('#stFontFamily', st.font || 'gothic');
+  // 囲み（線・背景）
+  grp('#stgBox', box);
+  $('#stBox').classList.toggle('sel', box && on);
+  // 線幅・線種：囲みの種類は、囲みがオンのときだけ（引出し指示は引出し線があるので常に）
+  const lineOk = type === 'callout' || !box || on;
+  grp('#stgWidth', CAN.width(type) && lineOk); seg('#stWidth', nearest(WIDTHS, st.width ?? 1));
+  grp('#stgDash', CAN.dash(type) && lineOk); seg('#stDash', st.dash || 'solid');
+  $('#propPreview').innerHTML = stylePreview(type, st, !box || on || type === 'callout');
 }
 // 見本（54×50 の枠に、その種類の注釈を今の設定で描く）
 function stylePreview(type, st, lineOn) {
@@ -1961,7 +1932,7 @@ function stylePreview(type, st, lineOn) {
   const w = lineOn ? Math.min(4, Math.max(0.6, st.width ?? 1)) : 0;
   const dash = dashArray({ width: w, dash: st.dash });
   const sa = `stroke="${lineOn ? c : 'none'}" stroke-width="${w}"${dash ? ` stroke-dasharray="${dash.join(' ')}"` : ''}`;
-  const fill = esc(st.fill || 'none');
+  const fill = lineOn && CAN.box(type) ? '#ffffff' : 'none'; // 囲みオン＝白背景
   const fs = Math.min(18, Math.max(7, (st.fontSize ?? 10) * 1.1));
   const ff = st.font === 'mincho' ? SCREEN_FONTS.mincho : SCREEN_FONT;
   const txt = (x, y, s, size = fs) => `<text x="${x}" y="${y}" font-size="${size}" font-family='${ff}' text-anchor="middle" dominant-baseline="central" fill="${c}">${s}</text>`;
@@ -1988,25 +1959,19 @@ function stylePreview(type, st, lineOn) {
 }
 function onStyleInput(key, val) {
   const { a, type } = styleTarget();
-  const lastFill = (a ? fillOf(a) : S.styles[type].fill) || S.lastFill || '#ffffff';
-  const v = val !== undefined ? val : {
-    width: Math.max(0, +$('#stWidth').value || 0),
-    fill: $('#stFillOn').checked ? lastFill : null,
-    opacity: Math.min(100, Math.max(10, +$('#stOpacity').value || 100)) / 100,
-    fontSize: Math.min(72, Math.max(4, +$('#stFont').value || 10)),
-    font: $('#stFontFamily').value,
-    stroke: $('#stStrokeOn').checked,
-  }[key];
-  if (key !== 'color' && key !== 'opacity' && !CAN[key](type)) return;
-  if (key === 'fill' && v) S.lastFill = v;
-  if ((key === 'color' || key === 'fill') && v) pushRecent(v);
-  // 線ありに戻したとき、太さが0なら1にする
-  const extra = key === 'stroke' && v && !((a ? a.width : S.styles[type].width) > 0) ? { width: 1 } : {};
-  S.styles[type] = { ...S.styles[type], [key]: v, ...extra };
+  if (key !== 'color' && key !== 'opacity' && !CAN[key === 'fontSize' ? 'fontSize' : key === 'font' ? 'font' : key === 'box' ? 'box' : key](type)) return;
+  if (key === 'color' && val) pushRecent(val);
+  const cur = a ? { ...S.styles[type], width: a.width, fill: fillOf(a), stroke: a.stroke } : S.styles[type];
+  // 囲み：オン＝線＋白背景、オフ＝線なし＋背景なし（引出し指示は背景だけ）
+  const patch = key === 'box'
+    ? (type === 'callout' ? { fill: val ? '#ffffff' : null }
+      : val ? { stroke: true, width: cur.width > 0 ? cur.width : 1, fill: '#ffffff' } : { stroke: false, fill: null })
+    : { [key]: key === 'opacity' ? Math.min(100, Math.max(10, +val || 100)) / 100 : val };
+  S.styles[type] = { ...S.styles[type], ...patch };
   saveStyles();
-  if (a && (a[key] !== v || extra.width)) {
+  if (a && Object.keys(patch).some((k) => a[k] !== patch[k])) {
     pushUndo();
-    Object.assign(a, { [key]: v }, extra); a.modified = Date.now();
+    Object.assign(a, patch); a.modified = Date.now();
     fitText(a);
     drawAll(); renderList();
   }
@@ -2299,7 +2264,7 @@ function renderPanel() {
   // 入力中は新規作成でもテキスト欄を出す。ただしコメント（テキスト以外の注釈）は、選択ツールで選んだときだけ入力する
   const fixNew = !!S.editor?.isNew && ((g === 'proof' && symInput()) || (!!a && !TEXT_TYPES.includes(a.type)));
   show('#propPanel', isSelTool(t) || (!!S.editor && !fixNew));
-  const styled = isSelTool(t) ? !!(a && STYLE_DEFAULTS[a.type]) : !!(STYLE_DEFAULTS[t] || TRACE_TOOLS.includes(t));
+  const styled = isSelTool(t) ? !!(a && STYLE_DEFAULTS[a.type]) : t === 'proof' || !!(STYLE_DEFAULTS[t] || TRACE_TOOLS.includes(t));
   show('#secStyle', styled);
   if (nk) {
     const nt = $('#nextText');
@@ -2430,11 +2395,11 @@ function init() {
   $('#btnExportCancel').onclick = () => { $('#exportPop').hidden = true; };
   $('#btnDoExport').onclick = () => { $('#exportPop').hidden = true; doExport(); };
   // スタイル（線・塗り）
-  [['#stStrokeOn', 'stroke'], ['#stWidth', 'width'], ['#stFillOn', 'fill'], ['#stOpacity', 'opacity'], ['#stFont', 'fontSize'], ['#stFontFamily', 'font']]
-    .forEach(([id, key]) => $(id).addEventListener('change', () => onStyleInput(key)));
+  const pick = (id, key, num) => { $(id).onclick = (e) => { const v = e.target.closest('button')?.dataset.v; if (v) onStyleInput(key, num ? +v : v); }; };
+  pick('#stSize', 'fontSize', true); pick('#stFontFamily', 'font'); pick('#stWidth', 'width', true);
+  $('#stBox').onclick = () => { const { a, type } = styleTarget(); onStyleInput('box', !boxOn(type, a ? { ...a } : S.styles[type])); };
+  $('#stOpacity').addEventListener('change', () => onStyleInput('opacity', $('#stOpacity').value));
   $('#stColorCustom').addEventListener('change', (e) => onStyleInput('color', e.target.value));
-  $('#stFillCustom').addEventListener('change', (e) => onStyleInput('fill', e.target.value));
-  $('#propSum').onclick = (e) => { const t = e.target.closest('button')?.dataset.t; if (t) { S.propTab = t; saveUi(); renderStyleBar(); } };
   $('#stDash').onclick = (e) => { const v = e.target.closest('button')?.dataset.v; if (v) onStyleInput('dash', v); };
   $('#stReset').onclick = () => {
     const { a, type } = styleTarget();
