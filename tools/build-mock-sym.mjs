@@ -8,7 +8,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const html = fs.readFileSync(path.join(root, 'src/index.html'), 'utf8');
 const css = fs.readFileSync(path.join(root, 'src/style.css'), 'utf8');
 const appSrc = fs.readFileSync(path.join(root, 'src/app.js'), 'utf8');
-const SYMBOL_GROUPS = new Function(`return ${appSrc.match(/const SYMBOL_GROUPS = (\[[\s\S]*?\n\]);/)[1]}`)();
+const SYMBOL_GROUPS = new Function('SYM_INPUT', `return ${appSrc.match(/const SYMBOL_GROUPS = (\[[\s\S]*?\n\]);/)[1]}`)('修正');
 const CATS = [...SYMBOL_GROUPS, ['登録', ['以下同', '要確認', 'ママ']]];
 const items = (c) => CATS.find(([n]) => n === c)[1];
 const grid = (c) => `<div class="symgrid">${items(c).map((x, i) => `<button class="sym${i === 1 && c === '体裁' ? ' active' : ''}">${x}</button>`).join('')}</div>`
