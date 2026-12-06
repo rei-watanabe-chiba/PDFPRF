@@ -16,6 +16,9 @@ const readObj = (name) => new Function(`return ${appSrc.match(new RegExp(`const 
 const SYMBOL_GROUPS = new Function('SYM_INPUT', `return ${appSrc.match(/const SYMBOL_GROUPS = (\[[\s\S]*?\n\]);/)[1]}`)('修正'); // SYM_INPUT は一覧では「修正」と表示
 const HINT = { ...readObj('TOOL_HINT'), ...readObj('INS_HINT') };
 
+const PI = readObj('PI');
+const DEL_ITEMS = new Function(`return ${appSrc.match(/const DEL_ITEMS = (\[[^\]]*\]);/)[1]}`)();
+const insMarkIcons = new Function('S', `${appSrc.match(/function insMarkIcons\(\) \{[\s\S]*?\n\}/)[0]}; return insMarkIcons();`);
 // 左パネルの部品（ids を残す）。状態（選択中のボタン・ヒント文・無効化・非表示）を指定して1枚作る
 const raw = (id) => html.match(new RegExp(`<section id="${id}"[\\s\\S]*?</section>`))[0].replace(` id="${id}"`, '');
 function state(id, { sel = {}, hint = {}, hide = [], disable = [], hideRow = [] } = {}) {
@@ -43,11 +46,8 @@ const tx = ({ label, tag, val = '', ph = '', rows = 3, focus = false, btns = tru
 const sec = (title, body) => `<h2>${title}</h2><section class="ctx">${body}</section>`;
 const PROPOSALS = [];
 
-// 注釈を選んだときの左パネル下部（propPanel）。app.js の renderProps の見た目をそろえた静的な写し。示し方のアイコンは secSym のものをそのまま使う
-const markBtns = (cur) => ['line', 'diag', 'box'].map((k) => {
-  const b = html.match(new RegExp(`<button data-v="${k}" title="([^"]*)">(<svg[\\s\\S]*?</svg>)`));
-  return `<button data-v="${k}" title="${b[1]}"${k === cur ? ' class="sel"' : ''}>${b[2]}</button>`;
-}).join('');
+// 注釈を選んだときの左パネル下部（propPanel）。app.js の renderProps の見た目をそろえた静的な写し
+const markBtns = (cur) => [['line', '取消線'], ['diag', '斜線'], ['box', '囲い（四角囲み）']].map(([k, t]) => `<button data-v="${k}" title="${t}"${k === cur ? ' class="sel"' : ''}><svg viewBox="0 0 24 24">${PI[k]}</svg></button>`).join('');
 const propStrike = (cur, withGroup) => `<h2>選択中：取消線</h2><section class="ctx"><div>
   ${withGroup ? '<div class="prow"><span class="hint">グループ（2件）：まとめて移動・削除</span><button>グループ解除</button></div>' : ''}
   <div class="lbl">修正位置の示し方</div><div class="seg tools">${markBtns(cur)}</div>
@@ -57,44 +57,70 @@ const propStrike = (cur, withGroup) => `<h2>選択中：取消線</h2><section c
   <textarea></textarea>
   <div class="row"><button>${withGroup ? 'グループごと削除 (Del)' : '削除 (Del)'}</button></div></div></section>`;
 
-// ---- 各ツールの全パターン（選択肢の組み合わせごとに1枚）
-const TOOLS = [
-  ['テキスト', ['freetext', 'callout'].map((v) => [v === 'freetext' ? 'ボックス' : '引出し線', state('secTextForm', { sel: { segTextForm: v }, hint: { textFormHint: HINT[v] } })])],
-  ['挿入', ['std', 'leader'].flatMap((m) => ['auto', 'none'].map((l) => [
-    `${m === 'std' ? '標準' : '引出し線'}＋縦線${l === 'auto' ? '自動' : 'なし'}`,
-    state('secIns', { sel: { segIns: m, segInsLine: l }, hint: { insHint: HINT[m] }, hideRow: l === 'none' ? ['rowInsLineH'] : [] }),
-  ]))],
-  ['指示（トル・修正・校正記号）', (() => {
-    // 下の一覧（左に分類の縦タブ、右にその分類の指示）は app.js の renderSymbols と同じ作り。マイは登録例を入れる
+// 校正パネル：app.js の renderPanel と同じ作りの静的な写し。st = { mode, place, mark, item, sym, tab }
+const proofCard = (st) => {
+  const { mode, place, mark, item, sym } = st;
+  const ins = mode === 'ins', fix = mode === 'fix';
+  const onPlace = !!mode, onMark = !!place, onItem = fix && !!mark, onLast = (ins && !!mark) || (fix && !!item);
+  const txt = (cur, list) => `<div class="seg">${list.map(([v, l]) => `<button${cur === v ? ' class="sel"' : ''}>${l}</button>`).join('')}</div>`;
+  const ic = (cur, list, on) => `<div class="seg tools">${list.map(([v, svg]) => `<button class="${cur === v ? 'sel' : ''}"${on ? '' : ' disabled'}><svg viewBox="0 0 24 24">${svg}</svg></button>`).join('')}</div>`;
+  const placeList = ins ? [['std', PI.insStd], ['leader', PI.insLeader]] : [['std', PI.fixStd], ['leader', PI.fixLeader]];
+  const markList = ins ? insMarkIcons({ pPlace: place }).map(([v, , svg]) => [v, svg]) : [['line', PI.line], ['diag', PI.diag], ['box', PI.box]];
+  const itemList = [['del', PI.del], ['sym', PI.sym], ['edit', PI.edit]];
+  const lbl = fix && item === 'del' ? '削除の指示' : fix && item === 'sym' ? '校正指示' : ins ? '挿入する文字' : fix && item === 'edit' ? '直す文字' : '指示の内容';
+  const typing = (ins && mark) || (fix && item === 'edit');
+  let last = '';
+  if (onLast && fix && item === 'del') last = `<div class="symside"><div class="symbody"><div class="symgrid">${DEL_ITEMS.map((x) => `<button class="sym${sym === x ? ' active' : ''}">${x}</button>`).join('')}</div></div></div>`;
+  else if (onLast && fix && item === 'sym') {
     const cats = [...SYMBOL_GROUPS, ['登録', ['以下同', '要確認', 'ママ']]];
-    const list = (cur) => {
-      const items = cats.find(([c]) => c === cur)[1];
-      const tabs = cats.map(([c]) => `<button class="${c === cur ? 'sel' : ''}">${c}</button>`).join('');
-      const extra = cur === '登録' ? '<div class="prow"><button class="small">＋ 追加</button><button class="small sym free">自由入力…</button></div>' : '';
-      return `<div class="symside"><div class="symcats">${tabs}</div><div class="symbody"><div class="symgrid">${items.map((x) => `<button class="sym">${x}</button>`).join('')}</div>${extra}</div></div>`;
-    };
-    const MARK = { line: '取消線', diag: '斜線', box: '四角囲み', underline: '下線' };
-    const hintOf = (place, mark) => mark === 'none' ? (place === 'inline' ? 'クリックした位置の真下に直書き（ドラッグで引出し線付き）' : 'クリックした位置を指す引出し線付きで置く')
-      : `文字をなぞる → ${MARK[mark]}＋指示（${place === 'inline' ? '真下に直書き' : '引出し線付き'}）。クリックだけなら指示のみ`;
-    const card = (place, cur, mark = 'none') => [`示し方${{ none: 'なし', line: '線', diag: '斜線', underline: '下線', box: '四角' }[mark]}＋${place === 'inline' ? '直書き' : '引出し線'}＋分類「${cur}」`,
-      state('secSym', { sel: { segSymPlace: place, segSymMark: mark }, hint: { symHint: hintOf(place, mark) }, hideRow: place === 'inline' ? [] : ['rowFixSymH'] })
-        .replace('<div></div>\n    </section>', list(cur) + '\n    </section>')];
-    const first = cats[0][0];
-    return [
-      ...['none', 'line', 'diag', 'box', 'underline'].flatMap((m) => ['leader', 'inline'].map((pl) => card(pl, first, m))),
-      ...cats.slice(1).map(([c]) => card('inline', c)),
-    ];
-  })()],
-  ['マーカー・線引き', [
-    ['マーカー', state('secMark', { hint: { markHint: HINT.highlight } }).replace(/<div class="seg tools" id="segLineKind"[\s\S]*?<\/div>\s*/, '')],
-    ['線引き：下線', state('secMark', { sel: { segLineKind: 'underline' } }), HINT.underline],
-    ['線引き：取消線', state('secMark', { sel: { segLineKind: 'strike' } }), HINT.strike],
+    const items = cats.find(([c]) => c === (st.tab || cats[0][0]))[1];
+    const tabs = cats.map(([c]) => `<button class="${c === (st.tab || cats[0][0]) ? 'sel' : ''}">${c}</button>`).join('');
+    const extra = (st.tab === '登録') ? '<div class="prow"><button class="small">＋ 追加</button><button class="small sym free">自由入力…</button></div>' : '';
+    last = `<div class="symside"><div class="symcats">${tabs}</div><div class="symbody"><div class="symgrid">${items.map((x) => `<button class="sym${sym === x ? ' active' : ''}">${x}</button>`).join('')}</div>${extra}</div></div>`;
+  } else if (typing) last = `<div class="lbl">${ins ? '挿入する文字' : '直す文字'}</div><textarea rows="2" placeholder="文字を入れて、PDFをクリック"></textarea>`;
+  const rowIns = ins && mark === 'vline' ? '<div class="prow"><span>*文字認識なしの線設定</span><span><input type="number" value="12"> pt</span></div>' : '';
+  const rowFix = fix && place === 'std' ? '<div class="prow"><span>*文字認識なしの距離</span><span><input type="number" value="2"> pt</span></div>' : '';
+  return `<h2>校正</h2><section class="ctx">
+    ${txt(mode, [['ins', '挿入'], ['fix', '校正指示']])}
+    <div class="${onPlace ? '' : 'off'}"><div class="lbl">指示テキストの位置</div>${ic(place, placeList, onPlace)}${rowIns}${rowFix}</div>
+    <div class="${onMark ? '' : 'off'}"><div class="lbl">指示箇所の示し方</div>${ic(mark, markList, onMark)}</div>
+    ${ins ? '' : `<div class="${onItem ? '' : 'off'}"><div class="lbl">指示する項目</div>${ic(item, itemList, onItem)}</div>`}
+    <div class="${onLast ? '' : 'off'}">${typing ? '' : `<div class="lbl">${lbl}</div>`}${last}</div></section>`;
+};
+const PN = { std: '標準', leader: '引出し線' }, MN = { line: '取消線', diag: '斜線', box: '囲い', none: '記号のみ', vline: '縦線あり' };
+const proofCards = [
+  ['起動直後（すべて無効）', proofCard({}), 'PDFをクリックしても何も入らない'],
+  ['挿入を選んだ', proofCard({ mode: 'ins' })],
+  ...['std', 'leader'].flatMap((p) => ['none', 'vline'].map((m) => [`挿入：${PN[p]}＋${MN[m]}`, proofCard({ mode: 'ins', place: p, mark: m }), m === 'vline' ? '縦線の高さ（文字認識なし用）の欄も出る。最後の階層（文字入力）まで有効' : '']))
+  ,
+  ['校正指示を選んだ', proofCard({ mode: 'fix' })],
+  ['校正指示：位置＝標準', proofCard({ mode: 'fix', place: 'std' })],
+  ['校正指示：位置＝引出し線', proofCard({ mode: 'fix', place: 'leader' })],
+  ...['line', 'diag', 'box'].map((m) => [`校正指示：標準＋${MN[m]}`, proofCard({ mode: 'fix', place: 'std', mark: m })]),
+  ['項目＝削除（未選択）', proofCard({ mode: 'fix', place: 'std', mark: 'line', item: 'del' }), '削除の中身を選ぶまでPDFには入らない'],
+  ['項目＝削除（トル選択済み）', proofCard({ mode: 'fix', place: 'leader', mark: 'box', item: 'del', sym: 'トル' }), '最後まで選んだので、PDFに入れられる'],
+  ...SYMBOL_GROUPS.map(([c]) => [`項目＝校正指示：${c}`, proofCard({ mode: 'fix', place: 'std', mark: 'diag', item: 'sym', tab: c, sym: c === SYMBOL_GROUPS[0][0] ? SYMBOL_GROUPS[0][1][0] : undefined })]),
+  ['項目＝校正指示：登録', proofCard({ mode: 'fix', place: 'std', mark: 'line', item: 'sym', tab: '登録' })],
+  ['項目＝文言修正', proofCard({ mode: 'fix', place: 'std', mark: 'line', item: 'edit' }), '直す文字の入力欄が最後の階層'],
+];
+// 注記パネル：テキスト・図形・マーカー・線引き・付箋
+const annoCard = (kind, sub) => {
+  const hide = ['rowTextForm', 'rowShape', 'rowLineKind'].filter((r) => r !== { text: 'rowTextForm', shape: 'rowShape', line: 'rowLineKind' }[kind]);
+  return '<h2>注記</h2>' + state('secAnno', { sel: { segAnno: kind, ...(kind === 'text' ? { segTextForm: sub } : kind === 'shape' ? { segShape: sub } : kind === 'line' ? { segLineKind: sub } : {}) }, hide });
+};
+const TOOLS = [
+  ['校正', proofCards],
+  ['注記', [
+    ...['freetext', 'callout'].map((v) => [`テキスト：${v === 'freetext' ? 'ボックス' : '引出し線'}`, annoCard('text', v)]),
+    ...[['line', '直線'], ['rect', '矩形'], ['ellipse', '楕円'], ['arrow', '矢印'], ['ink', '手書き']].map(([v, n]) => [`図形：${n}`, annoCard('shape', v)]),
+    ['マーカー', annoCard('marker')],
+    ['線引き：下線', annoCard('line', 'underline')], ['線引き：取消線', annoCard('line', 'strike')],
+    ['付箋', annoCard('note')],
   ]],
-  ['付箋', [['付箋', state('secNote')]]],
   ['テキスト入力欄（左パネル）', [
     ['新規作成の直後・PDF上でも入力中', sec('入力中：引出し指示', `${tx({ label: '指示の文字', tag: '編集中・PDF上と同期', val: '修正後', focus: true })}`), 'PDF上にカーソル。左の欄にも同じ文字が出て、どちらで打っても反映される。欄をクリックしても確定しない'],
     ['選択したとき', sec('選択中：引出し指示', `${tx({ label: 'テキスト', tag: '確定済み', val: 'ここを直す', btns: false })}`), '打ち始めると「編集中」になり、PDF上の枠にも打つたびに反映'],
-    ['次に置く文字（テキスト・引出し線・指示の「修正」・挿入）', state('secNext', {}), '先に入れた文字でPDFに置く。空ならPDF上で入力。最近使った文字は押して入れる'],
+    ['次に置く文字（注記のテキスト・引出し線）', state('secNext', {}), '先に入れた文字でPDFに置く。空ならPDF上で入力。最近使った文字は押して入れる'],
   ]],
   ['選択中の注釈（赤字の印）：選択ツールで取消線を選んだとき', [['line', '横線', false], ['diag', '斜線', false], ['box', '四角囲み', false], ['line', '横線（引出し線とグループ）', true]].map(([v, n, g]) => [n, propStrike(v, g)])],
 ];
@@ -125,6 +151,8 @@ aside.m-aside { width: 236px !important; height: auto !important; box-sizing: bo
 .m-i:hover .m-pop, .m-i:focus .m-pop { display: block; }
 .m-d summary { font-size: 11px; color: #1d4fa8; cursor: pointer; margin: 6px 0 2px; }
 .m-aside section[hidden] { display: block !important; }
+.m-aside .off { opacity: .4; pointer-events: none; }
+.m-aside .symgrid button.active { background: #1d5fd1; color: #fff; }
 </style></head><body>
 <h1>PDF校正ツール デザインモック</h1>
 <p class="m-s">左パネルの部品・ヒント文は実際の画面（src/index.html・src/style.css・src/app.js）から作っています。選択肢ごとの全パターンを並べています。更新: ${new Date().toISOString().slice(0, 16).replace('T', ' ')} UTC</p>
