@@ -506,11 +506,22 @@ function buildChars(tc) {
       const pts = [[s0, -0.22 * h], [s1, -0.22 * h], [s1, 0.88 * h], [s0, 0.88 * h]].map(([x, y]) => [e + u[0] * x + v[0] * y, f + u[1] * x + v[1] * y]);
       const xs = pts.map((q) => q[0]), ys = pts.map((q) => q[1]);
       // v：縦書き（文字の進む向きが縦）
-      out.push({ ch, x1: Math.min(...xs), y1: Math.min(...ys), x2: Math.max(...xs), y2: Math.max(...ys), eol: false, v: Math.abs(u[1]) > Math.abs(u[0]) });
+      out.push({ ch, x1: Math.min(...xs), y1: Math.min(...ys), x2: Math.max(...xs), y2: Math.max(...ys), eol: false, v: Math.abs(u[1]) > Math.abs(u[0]), one: chs.length === 1 });
     });
     if (it.hasEOL) out[out.length - 1].eol = true;
   }
+  markVertical(out);
   return out;
+}
+// 縦書きの列：1文字ずつ横向きの項目として書かれた縦書きPDF（Word・InDesign・ブラウザ印刷など）では、文字の向きだけでは縦書きと分からない。
+// 1文字ずつの項目が、同じ x で下へ並んでいれば縦書きとして v を付ける
+function markVertical(out) {
+  for (let i = 0; i + 1 < out.length; i++) {
+    const a = out[i], b = out[i + 1];
+    if ((a.v && b.v) || !a.one || !b.one) continue;
+    const dx = Math.abs((a.x1 + a.x2) / 2 - (b.x1 + b.x2) / 2), dy = (a.y1 + a.y2) / 2 - (b.y1 + b.y2) / 2, ha = a.y2 - a.y1;
+    if (dx < Math.min(a.x2 - a.x1, b.x2 - b.x1) * 0.3 && dy > ha * 0.5 && dy < ha * 2.2) a.v = b.v = true;
+  }
 }
 // 挿入・校正指示の位置合わせ：点の近く（画面16px以内）の文字の境目（文字の左右の近い方の端）。
 // 返り値は PDF座標 { x：境目, y1：行の下端, y2：行の上端 }。文字がない・縦書きなら null（クリック位置のまま）
@@ -552,8 +563,11 @@ function selLines(p, sel) {
   for (let i = i0; i <= i1; i++) {
     const c = p.chars[i];
     const h = c.y2 - c.y1, cy = (c.y1 + c.y2) / 2;
-    const newLine = !cur || Math.abs(cy - (prev.y1 + prev.y2) / 2) > h * 0.5 || c.x1 < prev.x1 - h * 0.3;
-    if (newLine) { cur = { r: [c.x1, c.y1, c.x2, c.y2], text: '' }; lines.push(cur); }
+    // 縦書きは列（同じ x で下へ進む）、横書きは行。向きが変わるところでも切る
+    const newLine = !cur || !!c.v !== cur.v || (c.v
+      ? Math.abs((c.x1 + c.x2) / 2 - (prev.x1 + prev.x2) / 2) > (c.x2 - c.x1) * 0.5 || cy > (prev.y1 + prev.y2) / 2 + h * 0.3
+      : Math.abs(cy - (prev.y1 + prev.y2) / 2) > h * 0.5 || c.x1 < prev.x1 - h * 0.3);
+    if (newLine) { cur = { r: [c.x1, c.y1, c.x2, c.y2], text: '', v: !!c.v }; lines.push(cur); }
     else cur.r = [Math.min(cur.r[0], c.x1), Math.min(cur.r[1], c.y1), Math.max(cur.r[2], c.x2), Math.max(cur.r[3], c.y2)];
     cur.text += c.ch;
     prev = c;
@@ -578,12 +592,14 @@ function markSelection(type, p, sel, trace) {
   const quads = lines.map((l) => l.r);
   const sym = trace === 'sym'; // 指示：示し方の印を付け、指示（S.symbolText）を入れる
   const mk = type === 'strike' && trace ? symKind()?.mark || null : null; // 取消線ツール（trace なし）は横線のみ
-  const a = newAnnot(type, p, { rect: unionRect(quads), ...(quads.length > 1 ? { quads } : {}), ...(mk ? { mark: mk } : {}) });
+  const vert = (type === 'strike' || type === 'underline') && lines.every((l) => l.v); // 縦書き：列に沿った縦線にする
+  const a = newAnnot(type, p, { rect: unionRect(quads), ...(quads.length > 1 ? { quads } : {}), ...(mk ? { mark: mk } : {}), ...(vert ? { vert: true } : {}) });
   if ((type === 'strike' || sym) && trace && trace !== 'none') {
     const r = scrRect(p, quads[0]);
+    const anchor = vert ? [r.x + r.w, r.y + r.h / 2] : [r.x + r.w / 2, r.y]; // 縦書きは列の右辺の中央を指す
     const ask = trace === 'replace' || (sym && symInput()); // 文字を入力欄（または置いたあとPDF上）で入れる
     const pre = ask ? nextText('replace') : '';
-    const c = addFixNote(p, a, [r.x + r.w / 2, r.y], sym && !ask ? S.symbolText : trace === 'del' ? 'トル' : pre);
+    const c = addFixNote(p, a, anchor, sym && !ask ? S.symbolText : trace === 'del' ? 'トル' : pre);
     select(c.id, false);
     refreshAll();
     if (pre) pushRecentText(pre);
@@ -959,6 +975,7 @@ function inlineGlyphTop(p, lineY, x1, x2, fs) {
 function addInlineFix(p, mark, text) {
   const q = mark.quads?.[0] || mark.rect;
   const cx = (q[0] + q[2]) / 2, cy = (q[1] + q[3]) / 2;
+  if (mark.vert) return addVertFix(p, mark, text, q);
   const read = p.chars?.length && nearestChar(p, toScreen(p, [cx, cy]), 24) >= 0;
   const fs = proofFs(p, [cx, cy]);
   const w = Math.max(30, textWidth(text || '', fs) + 8), h = fs * 1.4;
@@ -967,6 +984,21 @@ function addInlineFix(p, mark, text) {
   let r = [cx - w / 2, gt + pad - h, cx + w / 2, gt + pad];
   r = avoidOverlap(p, r, new Set([mark.id]));
   const t = newAnnot('freetext', p, { rect: r, text, link: mark.id, autoW: true, align: 1, stroke: false, width: 0, fill: null, fontSize: fs }, { noUndo: true });
+  mark.link = t.id;
+  mark.gid = t.gid = mark.id;
+  fitText(t);
+  return t;
+}
+// 縦書きの直書き：列の右隣に、横書きで左そろえに置く（Acrobat の文字枠は縦書きにできない）。
+// 印の列の中心の高さに文字の中心をそろえる。他の注釈と重なるときは右へずらす
+function addVertFix(p, mark, text, q) {
+  const cy = (q[1] + q[3]) / 2;
+  const fs = proofFs(p, [(q[0] + q[2]) / 2, cy]);
+  const pad = padOf({ stroke: false });
+  const w = textWidth(text || ' ', fs) + 2 * pad + 4, h = fs * 1.4;
+  let r = [q[2] + 2 - pad, cy - h / 2, q[2] + 2 - pad + w, cy + h / 2];
+  r = avoidOverlap(p, r, new Set([mark.id]));
+  const t = newAnnot('freetext', p, { rect: r, text, link: mark.id, autoW: true, anchorL: true, align: 0, stroke: false, width: 0, fill: null, fontSize: fs }, { noUndo: true });
   mark.link = t.id;
   mark.gid = t.gid = mark.id;
   fitText(t);
@@ -1354,6 +1386,7 @@ function snapMarkRect(p, a) {
   const quads = lines.map((l) => l.r);
   a.rect = unionRect(quads);
   if (quads.length > 1) a.quads = quads; else delete a.quads;
+  if (a.type === 'strike' || a.type === 'underline') { if (lines.every((l) => l.v)) a.vert = true; else delete a.vert; }
   return true;
 }
 // 部分選択での移動：取消線は行の中心・文字の境目へ、∧は文字の境目へスナップ（文字がなければそのまま）
@@ -1621,7 +1654,7 @@ function renderProps() {
   const gn = a.gid ? membersOf(a).length : 0;
   box.innerHTML = `
     ${gn ? `<div class="prow"><span class="hint">グループ（${gn}件）${S.single ? '：この注釈だけを選択中' : '：まとめて移動・削除'}</span><button id="btnUngroup">グループ解除</button></div>` : ''}
-    ${a.type === 'strike' ? `<div class="lbl">修正位置の示し方</div><div class="seg tools" id="segMark">${Object.keys(FIX_MARKS).map((k) => { const b = $(`#segSymMark [data-v="${k}"]`); return `<button data-v="${k}" title="${b.title}" class="${(a.mark || 'line') === k ? 'sel' : ''}">${b.querySelector('svg').outerHTML}</button>`; }).join('')}</div>` : ''}
+    ${a.type === 'strike' ? `<div class="lbl">修正位置の示し方</div><div class="seg tools" id="segMark">${[['line', '取消線'], ['diag', '斜線'], ['box', '囲い（四角囲み）']].map(([k, t]) => `<button data-v="${k}" title="${t}" class="${(a.mark || 'line') === k ? 'sel' : ''}"><svg viewBox="0 0 24 24">${PI[k]}</svg></button>`).join('')}</div>` : ''}
     <div class="hint">${SUBJ[a.type]}・p.${a.page + 1}${a.author ? '・' + esc(a.author) : ''}</div>
     <label>レイヤー <select data-k="layer">${S.layers.map((l) => `<option value="${l.id}" ${l.id === a.layer ? 'selected' : ''}>${esc(l.name)}</option>`).join('')}</select></label>
     <div class="txbox">

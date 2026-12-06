@@ -117,9 +117,17 @@ export function fitText(a) {
 }
 
 // 取消線・下線の線分（画面で見て水平になるように）
+// vert：縦書き。取消線は列の中心を通る縦線、下線は列の右脇の縦線
 export function strikeLine(a, rot = a.rot || 0) {
   const c = corners(a.rect, rot);
   const mid = (p, q) => [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2];
+  if (a.vert) {
+    if (a.type === 'strike') return [mid(c.tl, c.tr), mid(c.bl, c.br)];
+    const { W } = boxDims({ ...a, rot });
+    const t = Math.min(0.5, (a.width ?? 1) / 2 / (W || 1));
+    const lerp = (p, q) => [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t];
+    return [lerp(c.tr, c.tl), lerp(c.br, c.bl)];
+  }
   if (a.type === 'strike') return [mid(c.tl, c.bl), mid(c.tr, c.br)];
   const { H } = boxDims({ ...a, rot });
   const t = Math.min(0.5, (a.width ?? 1) / 2 / (H || 1));
@@ -230,21 +238,23 @@ export async function importPdf(bytes, opts = {}) {
       if (!a) { keep.push(o); continue; }
       a.rot = ((page.getRotation().angle % 360) + 360) % 360;
       // 斜線・四角囲み（/ProofMark 付きの Square／Line／Ink）は、赤字の印（strike）に戻す
-      const pm = text(d, 'ProofMark');
-      if (pm === 'box' || pm === 'diag') {
-        a.mark = pm;
-        if (a.type === 'rect') { a.type = 'strike'; delete a.fill; }
+      const pm = text(d, 'ProofMark'), pv = text(d, 'ProofVert') === '1';
+      if (pm === 'box' || pm === 'diag' || (pv && (pm === 'line' || pm === 'under'))) {
+        const ty = pm === 'under' ? 'underline' : 'strike';
+        if (pm === 'box' || pm === 'diag') a.mark = pm;
+        if (pv) a.vert = true;
+        const qn = nums(d.get(N('ProofQuads'))), quads = [];
+        for (let k = 0; qn && k + 4 <= qn.length; k += 4) quads.push(qn.slice(k, k + 4));
+        const fromQuads = () => {
+          Object.assign(a, { type: ty, rect: [Math.min(...quads.map((x) => x[0])), Math.min(...quads.map((x) => x[1])), Math.max(...quads.map((x) => x[2])), Math.max(...quads.map((x) => x[3]))], ...(quads.length > 1 ? { quads } : {}) });
+          delete a.strokes; delete a.points;
+        };
+        if (a.type === 'rect') { a.type = ty; delete a.fill; }
+        else if ((a.type === 'line' || a.type === 'ink') && quads.length) fromQuads();
         else if (a.type === 'line' && a.points) {
           const xs = a.points.map((q) => q[0]), ys = a.points.map((q) => q[1]);
-          Object.assign(a, { type: 'strike', rect: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] }); delete a.points;
-        } else if (a.type === 'ink') {
-          const qn = nums(d.get(N('ProofQuads'))), quads = [];
-          for (let k = 0; qn && k + 4 <= qn.length; k += 4) quads.push(qn.slice(k, k + 4));
-          if (quads.length) {
-            Object.assign(a, { type: 'strike', rect: [Math.min(...quads.map((x) => x[0])), Math.min(...quads.map((x) => x[1])), Math.max(...quads.map((x) => x[2])), Math.max(...quads.map((x) => x[3]))], ...(quads.length > 1 ? { quads } : {}) });
-            delete a.strokes;
-          } else delete a.mark;
-        } else delete a.mark;
+          Object.assign(a, { type: ty, rect: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] }); delete a.points;
+        } else { delete a.mark; delete a.vert; }
       }
       // レイヤー
       // /OC は OCG そのもの、または OCMD（複数の OCG をまとめたもの。先頭の OCG を使う）
@@ -579,10 +589,12 @@ export async function exportPdf(baseBytes, annots0, layers, opts = {}) {
         d.Subtype = { highlight: 'Highlight', strike: 'StrikeOut', underline: 'Underline' }[a.type];
         // 文字の選択から作ったものは行ごとの枠（quads）。QuadPoints に1行ずつ並べる
         const qs = a.quads?.length ? a.quads : [a.rect];
-        if (a.type === 'strike' && (a.mark === 'diag' || a.mark === 'box')) {
-          // 斜線・四角囲み：標準の Line／Square（複数行は Ink）として書き出し、/ProofMark で元の形に戻せるようにする
-          d.ProofMark = PDFString.of(a.mark);
-          d.Subj = PDFHexString.fromText(FIX_MARKS[a.mark]);
+        if ((a.type === 'strike' && (a.mark === 'diag' || a.mark === 'box' || a.vert)) || (a.type === 'underline' && a.vert)) {
+          // 斜線・四角囲み・縦書きの線：標準の Line／Square（複数行は Ink）として書き出し、/ProofMark（縦書きは /ProofVert も）で元の形に戻せるようにする
+          // （標準の取消線・下線は横書き用の描き方しかないため、縦書きは線注釈にする）
+          d.ProofMark = PDFString.of(a.mark || (a.type === 'underline' ? 'under' : 'line'));
+          if (a.vert) d.ProofVert = PDFString.of('1');
+          d.Subj = PDFHexString.fromText(a.mark ? FIX_MARKS[a.mark] : a.type === 'underline' ? '縦書きの下線' : '縦書きの取消線');
           const shapes = qs.flatMap((q) => markShapes({ ...a, rect: q }, pageRot));
           if (qs.length === 1 && a.mark === 'box') {
             const [bx1, by1, bx2, by2] = qs[0];
@@ -591,6 +603,7 @@ export async function exportPdf(baseBytes, annots0, layers, opts = {}) {
             ops = `${f(w)} w ${col} RG ${f(bx1)} ${f(by1)} ${f(bx2 - bx1)} ${f(by2 - by1)} re S`;
           } else if (qs.length === 1) {
             d.Subtype = 'Line'; d.L = shapes[0].flat().map(f); d.LE = ['None', 'None']; d.BS = bs;
+            if (a.vert) d.ProofQuads = qs.flat().map(f); // 縦線は幅がないので、元の枠を覚えておく
             rect = bboxOf(shapes[0], Math.max(2, w * 2));
             ops = `1 J ${f(w)} w ${col} RG ${poly(shapes[0])} S`;
           } else {
