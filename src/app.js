@@ -1116,7 +1116,7 @@ function onDown(e, p) {
       openEditor(a, false);
       return;
     }
-    const direct = tool === 'direct' || inSelGroup(a); // 選択したグループの中の指示箇所・文字をつかんだときは、その1つだけを選ぶ（部分選択）
+    const direct = (tool === 'direct' || inSelGroup(a)) && canSingle(a); // 選択したグループの中の指示箇所・文字をつかんだときは、その1つだけを選ぶ（部分選択）
     select(a.id, true, direct);
     S.drag = { mode: hEl ? hEl.dataset.handle : 'move', p, start: pt, a, orig: JSON.parse(JSON.stringify(a)), box: shapeBox(p, a), moved: false, direct };
     if (direct && S.drag.mode === 'move') {
@@ -1551,7 +1551,7 @@ function ungroupSelected() {
 // ---------------------------------------------------------------- 選択・削除
 // single：グループの一員だけを選ぶ（一覧から個別に選んだとき）
 function select(id, redraw = true, single = false) {
-  S.selected = id; S.single = single; S.picks.clear();
+  S.selected = id; S.single = single && canSingle(byId(id)); S.picks.clear();
   if (redraw) { drawAll(); renderProps(); renderList(); }
 }
 function deleteSelected() {
@@ -1580,6 +1580,8 @@ function txLabel(a) {
 }
 // 挿入（∧とその文字・縦線）のグループ：個別には消さず、まとめて削除する
 const insertGroup = (a) => !!a.gid && byId(a.gid)?.type === 'caret';
+// 個別に選べる（動かせる）のは、挿入では引出し線つきのときの∧と文字だけ。標準（横置き）や縦線は、グループ全体を動かす
+const canSingle = (a) => !a || !insertGroup(a) || (a.type !== 'line' && membersOf(a).some((x) => x.type === 'callout'));
 const insertOf = (a) => (a.link && byId(a.link)?.type === 'caret' ? byId(a.link) : null);
 function renderProps() {
   const box = $('#propBody');
