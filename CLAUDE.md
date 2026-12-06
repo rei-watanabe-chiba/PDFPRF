@@ -59,4 +59,3 @@
 - 注釈は標準のPDF注釈として書き出す（独自の項目は /ProofLayer など補助的なものだけ）
 - pdf.js のドキュメントは使い終わったら destroy する（しないと単一HTML版でワーカーのエラーになる）
 - ユーザー向けの機能を変えたら README.md も更新する
-- テキスト入力欄（校正の「挿入するテキスト」「修正後のテキスト」）の見た目案だけの個別モック: `node tools/build-mock-input.mjs`（mock-input/index.html、git管理外）。アーティファクト slug `c4f09bad-45d3-4d64-b6df-70f31dc6166d`（https://claude.ai/artifact/RKW2w4AA3EHSfxD726MgiQ）。案が決まって実装したら削除してよい

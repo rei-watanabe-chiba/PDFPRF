@@ -96,8 +96,11 @@
     <!-- 次に置く文字：テキスト・引出し線・修正・挿入で、先に入力してからPDFに置く -->
     <section id="secNext" class="ctx">
       <div id="nextBox">
-        <div class="lbl" id="nextLabel">次に置く文字</div>
-        <textarea id="nextText" rows="2" placeholder="文字を入れて、PDFをクリック"></textarea>
+        <div class="fl">
+          <span class="fll" id="nextLabel">次に置く文字</span>
+          <textarea id="nextText" rows="2" placeholder="テキストを入れて、PDFをクリック"></textarea>
+          <span class="flc" id="nextCount"></span>
+        </div>
         <div class="chips" id="nextChips"></div>
       </div>
     </section>

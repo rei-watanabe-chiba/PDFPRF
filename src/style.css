@@ -308,7 +308,14 @@ body.annot-dragging #annotList .lgroup { outline: 1px dashed #b9c6dd; outline-of
 .txh .lbl { margin: 0; }
 .txtag { font-size: 10px; color: #666; background: #eef0f3; border-radius: 8px; padding: 1px 7px; }
 .txtag.on { color: #1d4fa8; background: #e6efff; }
-.txbox textarea, #nextText { width: 100%; box-sizing: border-box; }
+.txbox textarea { width: 100%; box-sizing: border-box; }
+/* 「次に置く文字」・校正の入力欄：見出しを枠の上辺に載せる（浮かぶ見出し） */
+.fl { position: relative; margin: 12px 0 4px; border: 1px solid #c8c8c8; border-radius: 6px; background: #fff; }
+.fl:focus-within { border-color: #1d5fd1; box-shadow: 0 0 0 2px rgba(29,95,209,.18); }
+.fll { position: absolute; top: -8px; left: 8px; padding: 0 4px; background: #fafbfc; font-size: 11px; line-height: 14px; color: #666; }
+.fl:focus-within .fll { color: #1d5fd1; }
+#nextText { display: block; width: 100%; box-sizing: border-box; border: 0; outline: 0; background: none; padding: 8px 8px 14px; resize: none; }
+.flc { position: absolute; right: 8px; bottom: 2px; font-size: 10px; color: #999; }
 .chips { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0; }
 .chips button { font-size: 11px; padding: 2px 8px; border: 1px solid #c8c8c8; border-radius: 10px; background: #fff; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 

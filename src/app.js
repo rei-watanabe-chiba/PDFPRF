@@ -2304,6 +2304,7 @@ function renderPanel() {
   if (nk) {
     const nt = $('#nextText');
     if (nt !== document.activeElement) nt.value = S.nextText[nk];
+    $('#nextCount').textContent = nt.value ? nt.value.length + '文字' : '';
     $('#nextChips').innerHTML = S.recentTexts.map((x) => `<button data-t="${esc(x)}" title="この文字を入れる">${esc(x)}</button>`).join('');
   }
   $('#toolHint').textContent = t === 'insert' ? INS_HINT[S.insMode] : t === 'symbol' ? symHint() : TOOL_HINT[t] || '';
@@ -2399,12 +2400,12 @@ function init() {
     setTool('proof');
   };
   $('#insLineH').onchange = (e) => { const n = Math.round(+e.target.value); S.insLineH = n >= 2 && n <= 80 ? n : S.insLineH; saveUi(); renderPanel(); };
-  $('#nextText').oninput = (e) => { const k = nextKey(); if (k) S.nextText[k] = e.target.value; };
+  $('#nextText').oninput = (e) => { const k = nextKey(); if (k) S.nextText[k] = e.target.value; $('#nextCount').textContent = e.target.value ? e.target.value.length + '文字' : ''; };
   $('#nextText').onkeydown = (e) => e.stopPropagation();
   $('#nextChips').onclick = (e) => {
     const b = e.target.closest('button');
     const k = nextKey();
-    if (b && k) { S.nextText[k] = b.dataset.t; $('#nextText').value = b.dataset.t; }
+    if (b && k) { S.nextText[k] = b.dataset.t; $('#nextText').value = b.dataset.t; $('#nextCount').textContent = b.dataset.t.length + '文字'; }
   };
   document.addEventListener('pointerdown', (e) => {
     if (!e.target.closest('#exportPop, #btnExport')) $('#exportPop').hidden = true;
