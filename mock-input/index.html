@@ -1,0 +1,384 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>テキスト入力欄の見た目案</title>
+<style>* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; font-family: "Yu Gothic UI", "Meiryo", system-ui, sans-serif; font-size: 13px; color: #222; }
+body { display: flex; flex-direction: column; }
+button, select, input { font: inherit; }
+button { border: 1px solid #c8c8c8; background: #fff; border-radius: 4px; padding: 4px 8px; cursor: pointer; }
+button:hover:not(:disabled) { background: #f0f4fa; }
+button:disabled { opacity: .45; cursor: default; }
+button.primary { background: #1d5fd1; color: #fff; border-color: #1d5fd1; }
+button.primary:hover:not(:disabled) { background: #174eb0; }
+button.active { background: #1d5fd1; color: #fff; border-color: #1d5fd1; }
+button.small { padding: 0 6px; font-size: 12px; }
+
+
+main { flex: 1; display: flex; min-height: 0; position: relative; }
+aside { width: 230px; overflow-y: auto; background: #fafbfc; border-right: 1px solid #e1e4e8; padding: 8px; }
+/* 右パネルの幅（レイヤー／ページ共通）。ページタブのサムネイル（112px）の左右の余白を見て調整する */
+:root { --right-w: 200px; }
+aside#right { border-right: 0; border-left: 1px solid #e1e4e8; width: var(--right-w); padding: 0; display: flex; flex-direction: column; overflow: hidden; }
+aside h2 { font-size: 14px; margin: 6px 0 8px; display: flex; align-items: center; gap: 6px; }
+aside section + section { margin-top: 18px; border-top: 1px solid #e5e7ea; padding-top: 8px; }
+.hint { color: #777; font-size: 11px; line-height: 1.5; }
+
+
+#propBody label { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin: 6px 0; }
+#propBody input[type=number] { width: 70px; }
+#propBody textarea { width: 100%; min-height: 70px; resize: vertical; }
+#propBody .row { display: flex; gap: 6px; margin-top: 10px; }
+
+#viewer { flex: 1; overflow: auto; overscroll-behavior: contain; background: #8a9099; position: relative; }
+#dropHint { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; color: #fff; font-size: 16px; pointer-events: none; }
+#dropHint .hint { color: #e5e8ec; }
+#viewer.dragover { outline: 4px dashed #fff; outline-offset: -12px; }
+#pages { display: flex; flex-direction: column; align-items: safe center; gap: 16px; padding: 16px; }
+.page { position: relative; background: #fff; box-shadow: 0 1px 6px rgba(0,0,0,.35); }
+.page canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.page svg.overlay { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; touch-action: none; }
+.page .pageno { position: absolute; left: -2px; top: -15px; font-size: 11px; color: #f2f2f2; }
+svg.overlay.drawing { cursor: crosshair; }
+svg.overlay.drawing .annot { pointer-events: none; }
+body.ctrl svg.overlay.drawing .annot { pointer-events: auto; cursor: pointer; }
+svg.overlay.drawing .handle { pointer-events: auto; }
+svg.overlay .h-n, svg.overlay .h-s { cursor: ns-resize; }
+svg.overlay .h-e, svg.overlay .h-w { cursor: ew-resize; }
+svg.overlay .h-ne, svg.overlay .h-sw { cursor: nesw-resize; }
+svg.overlay .h-p0, svg.overlay .h-p1, svg.overlay .h-anchor { cursor: crosshair; }
+svg.overlay .annot { cursor: move; }
+svg.overlay .handle { fill: #fff; stroke: #1d5fd1; stroke-width: 1.5; cursor: nwse-resize; }
+svg.overlay .selbox { fill: none; stroke: #1d5fd1; stroke-dasharray: 4 3; stroke-width: 1; pointer-events: none; }
+svg.overlay .hl { mix-blend-mode: multiply; }
+
+.editor { position: absolute; z-index: 10; font-family: "Yu Gothic", "Meiryo", sans-serif; border: 2px solid #1d5fd1; padding: 2px 3px; resize: both; background: #fff; line-height: 1.25; outline: none; }
+
+
+#status { position: fixed; bottom: 12px; left: 50%; transform: translateX(-50%); background: rgba(30,30,30,.88); color: #fff; padding: 7px 14px; border-radius: 6px; opacity: 0; transition: opacity .25s; pointer-events: none; z-index: 99; }
+#status.show { opacity: 1; }
+
+/* フォームフィールド（Acrobatで作られた入力欄） */
+.formlayer { position: absolute; inset: 0; pointer-events: none; }
+.formlayer > * { position: absolute; margin: 0; box-sizing: border-box; pointer-events: auto; font-family: "Yu Gothic", "Meiryo", sans-serif; }
+.formlayer input[type=text], .formlayer textarea, .formlayer select { border: 1px solid transparent; background: rgba(0, 104, 183, .07); padding: 0 2px; resize: none; line-height: 1.15; }
+.formlayer input[type=text]:hover, .formlayer textarea:hover, .formlayer select:hover { border-color: rgba(0, 104, 183, .5); }
+.formlayer input[type=text]:focus, .formlayer textarea:focus, .formlayer select:focus { border-color: #1d5fd1; background: #fff; outline: none; }
+.formlayer input[type=checkbox], .formlayer input[type=radio] { accent-color: #1d5fd1; }
+.formlayer :disabled { background: transparent; color: inherit; }
+/* 描画ツール中は入力欄の上にも描けるようにする */
+.page.drawing .formlayer > * { pointer-events: none; }
+
+
+/* 手のひら（パン） */
+#viewer.pan, #viewer.pan * { cursor: grab !important; }
+#viewer.panning, #viewer.panning * { cursor: grabbing !important; }
+#viewer.pan .formlayer > * { pointer-events: none; }
+
+/* 校正記号パレット */
+.symgroup { display: flex; flex-wrap: wrap; gap: 3px; align-items: center; margin-bottom: 5px; }
+.symgroup > span { width: 100%; font-size: 10px; color: #888; }
+button.sym { padding: 2px 6px; font-size: 12px; border: 1px solid #d0d4da; background: #fff; border-radius: 3px; cursor: pointer; color: #c00010; }
+button.sym:hover { border-color: #e60012; }
+button.sym.active { background: #e60012; color: #fff; border-color: #e60012; }
+button.sym.free { color: #333; }
+#mySymbols { display: flex; flex-wrap: wrap; gap: 3px; margin-bottom: 4px; }
+.mysym { display: inline-flex; align-items: center; position: relative; }
+.mysym button.sym[data-no]::before { content: attr(data-no); font-size: 9px; color: #999; margin-right: 3px; }
+.mysym button.sym.active[data-no]::before { color: #fdd; }
+.mysym button.del { border: 0; background: none; color: #aaa; cursor: pointer; padding: 0 2px; font-size: 11px; }
+.mysym button.del:hover { color: #e60012; }
+
+/* 縦型ツールバー */
+#toolbox { width: 56px; flex: none; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 0; background: #2f3338; }
+#toolGroups { display: flex; flex-direction: column; gap: 2px; }
+#toolGroups button.tb.dragging { background: #5a6470; outline: 1px dashed #aab3bd; cursor: grabbing; }
+button.tb { width: 48px; height: 44px; padding: 0; flex-direction: column; gap: 1px; border: 0; border-radius: 5px; background: transparent; color: #d7dbe0; position: relative; display: flex; align-items: center; justify-content: center; }
+button.tb:hover:not(:disabled) { background: #444a52; }
+button.tb.on { background: #1d5fd1; color: #fff; }
+button.tb.grp::after { content: ""; position: absolute; right: 3px; bottom: 3px; border-left: 5px solid transparent; border-bottom: 5px solid currentColor; opacity: .75; }
+button.tb .tl { font-size: 9px; line-height: 1.1; white-space: nowrap; pointer-events: none; opacity: .85; }
+button.tb:disabled { opacity: .4; }
+button.tb svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
+.tb-sep { width: 32px; border-top: 1px solid #4a5058; margin: auto 0 4px; }
+.tb-sep.nomargin { margin: 4px 0; }
+#flyout { position: absolute; left: 58px; z-index: 50; background: #fff; border: 1px solid #c9ced5; border-radius: 6px; padding: 4px; box-shadow: 0 4px 16px rgba(0,0,0,.2); display: flex; flex-direction: column; gap: 1px; }
+#flyout[hidden] { display: none; }
+#flyout button { display: flex; align-items: center; gap: 8px; border: 0; background: none; padding: 5px 10px 5px 6px; border-radius: 4px; text-align: left; white-space: nowrap; }
+#flyout button:hover { background: #eef3fb; }
+#flyout button.cur { color: #1d5fd1; }
+#flyout svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+#flyout kbd { margin-left: auto; padding-left: 16px; color: #999; font: 11px inherit; }
+
+/* 書き出し設定 */
+#exportPop { position: absolute; left: 60px; bottom: 60px; z-index: 50; width: 280px; background: #fff; border: 1px solid #c9ced5; border-radius: 8px; padding: 10px 12px; box-shadow: 0 4px 16px rgba(0,0,0,.2); }
+#exportPop[hidden] { display: none; }
+#exportPop h3 { font-size: 13px; margin: 0 0 8px; }
+
+/* 左パネル */
+aside#left { width: 236px; }
+#panelTitle { margin-top: 2px; }
+aside#left section.ctx[hidden] { display: none; }
+aside#left section + section { margin-top: 12px; padding-top: 8px; }
+.lbl { font-size: 11px; color: #666; margin: 6px 0 4px; display: flex; align-items: center; gap: 6px; }
+.prow { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin: 5px 0; font-size: 12px; }
+.prow.chk { justify-content: flex-start; }
+.prow.end { justify-content: flex-end; }
+.prow input[type=number] { width: 64px; }
+.prow input[type=text] { flex: 1; min-width: 0; }
+.prow input[type=color] { width: 32px; height: 24px; padding: 0 1px; border: 1px solid #c8c8c8; border-radius: 4px; background: #fff; vertical-align: middle; }
+.st.off { display: none; }
+.seg[hidden], .prow[hidden], #secProof div[hidden], #secAnno div[hidden] { display: none; }
+/* 校正：前の階層を選ぶまで無効の階層はグレーにして、押せなくする。タイトル下の区切り線は出さない */
+#secProof .off { opacity: .4; pointer-events: none; }
+aside#left #secProof, aside#left #secAnno { border-top: 0; margin-top: 0; padding-top: 0; }
+
+.seg { display: flex; border: 1px solid #c8c8c8; border-radius: 5px; overflow: hidden; }
+.seg button { flex: 1; border: 0; border-radius: 0; padding: 4px 2px; font-size: 12px; background: #fff; }
+.seg button + button { border-left: 1px solid #d8d8d8; }
+.seg button.sel { background: #1d5fd1; color: #fff; }
+
+/* 中央：表示部とステータスバー */
+#center { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+#statusbar { height: 30px; flex: none; display: flex; align-items: center; gap: 6px; padding: 0 10px; border-top: 1px solid #d9dce1; background: #f6f7f9; font-size: 12px; color: #555; }
+#statusbar .sp { flex: 1; }
+#statusbar select { font-size: 12px; }
+#toolHint { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* PDFの文字の選択 */
+svg.overlay .tsel { fill: rgba(29, 95, 209, .28); pointer-events: none; }
+svg.overlay.marking { cursor: text; }
+svg.overlay.ongap { cursor: text; }
+svg.overlay line.gaphint { stroke: #e60012; stroke-width: 1.5; pointer-events: none; }
+.seltext { font-size: 12px; background: #fff; border: 1px solid #e1e4e8; border-radius: 4px; padding: 4px 6px; max-height: 120px; overflow: auto; white-space: pre-wrap; word-break: break-all; }
+#propBody .prow button { flex: 1; padding: 4px 2px; font-size: 12px; }
+
+/* 線・塗りの行：名前 ／ 操作（同じ幅の1列）／ 単位 */
+.srow { display: grid; grid-template-columns: 1fr 112px 18px; align-items: center; gap: 6px; margin: 5px 0; font-size: 12px; }
+.srow .ctl { display: flex; align-items: center; gap: 4px; }
+.srow .ctl > input[type=number] { width: 100%; text-align: right; }
+.srow .ctl > input[type=color] { flex: 1; min-width: 0; height: 24px; padding: 0 1px; border: 1px solid #c8c8c8; border-radius: 4px; background: #fff; }
+.srow .ctl > input[type=color]:disabled { opacity: .35; }
+.srow .ctl > input[type=checkbox] { margin: 0; }
+.srow .unit { font-size: 11px; color: #666; }
+.srow.st.off { display: none; }
+.seg.icons { flex: 1; }
+.seg.icons button { padding: 3px 0; line-height: 0; }
+.seg.icons svg { width: 28px; height: 10px; stroke: currentColor; stroke-width: 2; fill: none; }
+.seg.dim { opacity: .4; }
+
+/* 近くの注釈：クリックで選択される予告 */
+svg.overlay .grpbox { fill: none; stroke: #1d5fd1; stroke-width: 1; stroke-dasharray: 1 3; opacity: .8; pointer-events: none; }
+svg.overlay .pickbox { fill: rgba(29, 95, 209, .08); stroke: #1d5fd1; stroke-width: 1.5; pointer-events: none; }
+svg.overlay .hoverbox { fill: rgba(29, 95, 209, .06); stroke: #1d5fd1; stroke-width: 1; stroke-dasharray: 2 2; pointer-events: none; }
+svg.overlay.hovering, svg.overlay.hovering .annot { cursor: move; }
+
+/* 注釈一覧（レイヤーごと） */
+
+/* ---- 右パネル：レイヤー行 */
+aside h2 .sp { flex: 1; }
+aside h2 #annotCount { font-size: 11px; font-weight: normal; color: #888; }
+
+/* ---- 左パネル下部：プロパティ（見本＋項目ごとの要約行。クリックで下の詳細を切り替え） */
+#secStyle { border-top: 1px solid #e1e4e8; padding-top: 8px; }
+.psum { display: flex; gap: 8px; margin: 4px 0 8px; padding-bottom: 8px; border-bottom: 1px solid #e1e4e8; }
+.psum .pv { width: 62px; min-height: 62px; flex: none; display: flex; align-items: center; justify-content: center; border: 1px solid #dde0e5; border-radius: 6px; background: #fff; }
+.psum .pv svg { width: 54px; height: 50px; overflow: visible; }
+.prows { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: 2px; }
+.prows button { display: flex; align-items: center; gap: 6px; height: 26px; padding: 0 6px; border: 0; border-radius: 4px; background: none; font-size: 12px; color: #222; text-align: left; cursor: pointer; }
+.prows button:hover { background: #eef1f5; }
+.prows button.sel { background: #e3ecfb; color: #1d5fd1; }
+.prows button[hidden] { display: none; }
+.prows button > svg { width: 16px; height: 16px; flex: none; fill: none; stroke: #666; stroke-width: 1.3; stroke-linecap: round; stroke-linejoin: round; }
+.prows button.sel > svg { stroke: #1d5fd1; }
+.prows button > svg circle { fill: #666; stroke: none; }
+.prows button.sel > svg circle { fill: #1d5fd1; }
+.prows .v { flex: 1; min-width: 0; display: flex; align-items: center; gap: 5px; white-space: nowrap; overflow: hidden; }
+.prows .v .k { width: 13px; height: 13px; flex: none; border: 1px solid #b8bcc2; border-radius: 3px; }
+.prows .v .k.none { background: linear-gradient(135deg, #fff 44%, #e60012 44% 56%, #fff 56%) !important; }
+.prows .v .m { color: #888; overflow: hidden; text-overflow: ellipsis; }
+.prows .v svg { width: 30px; height: 10px; flex: none; }
+.palette { margin: 4px 0 6px; }
+.palette.dim { opacity: .35; pointer-events: none; }
+.palette[hidden] { display: none; }
+.prow-pal { display: grid; grid-template-columns: repeat(8, 1fr); gap: 4px; }
+.palette .sw { aspect-ratio: 1; min-width: 0; padding: 0; border: 1px solid #c0c4ca; border-radius: 4px; cursor: pointer; }
+.palette .sw.sel { outline: 2px solid #1d5fd1; outline-offset: 1px; }
+.palette .sw.plus { background: #fff; font-size: 13px; color: #555; line-height: 1; }
+.palette .recent { display: flex; align-items: center; gap: 4px; margin-top: 6px; font-size: 11px; color: #666; }
+.palette .recent span { margin-right: 2px; white-space: nowrap; }
+.palette .sw.sm { width: 16px; height: 16px; aspect-ratio: auto; flex: none; }
+.fillsw { flex: 1; height: 20px; border: 1px solid #c8c8c8; border-radius: 4px; }
+.fillsw.none { background: repeating-linear-gradient(135deg, #fff 0 5px, #eee 5px 10px) !important; }
+.srow .ctl > select { width: 100%; }
+
+/* ---- 記号パネル：上段の操作アイコン行、下段のカテゴリタブ */
+.seg.tools button { display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 4px 0 3px; font-size: 11px; }
+.seg.tools svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.3; }
+.seg.tools svg text { fill: currentColor; stroke: none; font-family: "Yu Gothic UI", "Meiryo", sans-serif; }
+.seg.tools svg .r { stroke: #e60012; stroke-width: 1.5; }
+.seg.tools svg text.rt { fill: #e60012; }
+.seg.tools button.sel svg .r { stroke: #ffd0d4; }
+.seg.tools button.sel svg text.rt { fill: #ffd0d4; }
+.symgrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; margin-bottom: 6px; }
+.symgrid button.sym { width: 100%; padding: 5px 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.symgrid .mysym { display: flex; }
+.symgrid .mysym button.sym { flex: 1; min-width: 0; }
+#symGrid { margin-top: 8px; }
+/* 指示の一覧：左に分類の縦タブ、右に指示 */
+.symside { display: flex; gap: 6px; }
+.symcats { display: flex; flex-direction: column; gap: 1px; width: 66px; flex: none; }
+.symcats button { border: 0; background: none; padding: 5px 14px 5px 6px; font-size: 11px; color: #555; text-align: left; cursor: pointer; white-space: nowrap; }
+.symcats button:hover { background: #f2f5f9; }
+.symcats button.sel { background: #dbe7fb; color: #1d5fd1; font-weight: bold; clip-path: polygon(0 0, calc(100% - 9px) 0, 100% 50%, calc(100% - 9px) 100%, 0 100%); } /* 選んだ分類は薄い青の矢印で右の一覧を指す */
+.symbody { flex: 1; min-width: 0; }
+.symside .symgrid { grid-template-columns: repeat(2, 1fr); }
+
+
+/* グループ */
+
+/* 右パネルのタブ・ページサムネイル */
+#rtabs { display: flex; flex: none; border-bottom: 1px solid #d0d7de; background: #f0f2f5; }
+#rtabs button { flex: 1; height: 36px; border: 0; border-bottom: 3px solid transparent; border-radius: 0; background: none; color: #57606a; font-weight: 700; }
+#rtabs button.on { background: #fafbfc; color: #1d5fd1; border-bottom-color: #1d5fd1; }
+#right .rbody { flex: 1; min-height: 0; overflow-y: auto; padding: 8px; }
+#right .rbody[hidden] { display: none; }
+#thumbs { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 4px 0 8px; }
+#thumbs .th { position: relative; display: block; padding: 0; border: 0; background: none; }
+#thumbs .th .im { background: #fff; border: 1px solid #c9ced5; box-sizing: border-box; display: block; overflow: hidden; }
+#thumbs .th .im canvas { display: block; width: 100%; height: 100%; }
+/* ページ番号はサムネイルの左下に重ねる（行を増やさず、見える枚数を稼ぐ） */
+#thumbs .th .no { position: absolute; left: 0; bottom: 0; min-width: 18px; padding: 1px 4px; font-size: 11px; line-height: 14px; text-align: center; color: #fff; background: rgba(60, 66, 76, .75); border-radius: 0 4px 0 0; }
+#thumbs .th:hover .im { border-color: #8aa4d6; }
+#thumbs .th.cur .im { border: 2px solid #1d5fd1; box-shadow: 0 0 0 3px rgba(29, 95, 209, .25); }
+#thumbs .th.cur .no { background: #1d5fd1; font-weight: 700; }
+#authorBar { display: flex; align-items: center; gap: 6px; margin: 0 0 10px; padding-bottom: 8px; border-bottom: 1px solid #e5e7ea; font-size: 12px; font-weight: 600; white-space: nowrap; }
+#authorBar input { flex: 1; min-width: 0; font-weight: normal; }
+#authorBar input:placeholder-shown { border-color: #e0a030; background: #fff8e8; } /* 未設定のときは目立たせる */
+
+/* ---- 右パネル：レイヤー＋注釈一覧
+   見た目の調整は --row-h（行の高さ）・--ic（アイコン）・--fs（文字）で行う */
+#annotList { --row-h: 22px; --ic: 14px; --fs: 12px; }
+#annotList .lgroup { margin-bottom: 10px; border-radius: 6px; }
+#annotList .lgroup.dropover { outline: 2px dashed #1d5fd1; outline-offset: 1px; background: #eef4ff; }
+body.annot-dragging #annotList .lgroup { outline: 1px dashed #b9c6dd; outline-offset: 1px; }
+/* レイヤー見出し（2段：名前／操作） */
+#annotList h3 { margin: 0; padding: 3px 4px; border-radius: 5px; font-size: 13px; cursor: pointer; user-select: none; }
+#annotList h3:hover { background: #eef1f5; }
+#annotList .lgroup.active > h3 { background: #e4edfb; }
+#annotList h3 .l1 { display: flex; align-items: center; gap: 4px; }
+#annotList h3 .l2 { display: flex; align-items: center; gap: 6px; padding-left: 14px; margin-top: 2px; font-size: 11px; font-weight: normal; color: #666; }
+#annotList .tw::before { content: "▾"; display: inline-block; width: 10px; color: #777; }
+#annotList .closed .tw::before { content: "▸"; }
+#annotList .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; }
+#annotList .sp { flex: 1; }
+#annotList .cnt { color: #888; }
+#annotList .hiddenly h3 { color: #999; }
+#annotList h3 .eye { border: 0; background: none; padding: 0 2px; line-height: 0; cursor: pointer; }
+#annotList h3 .eye svg { width: 18px; height: 13px; fill: none; stroke: #444; stroke-width: 1.4; }
+#annotList .hiddenly h3 .eye svg { stroke: #aaa; }
+#annotList h3 .lcol { width: 18px; height: 18px; padding: 0; border: 0; background: none; flex: none; cursor: pointer; }
+#annotList h3 .pen { width: 12px; color: #1d5fd1; }
+#annotList h3 .del { border: 0; background: none; color: #999; padding: 0 3px; cursor: pointer; }
+#annotList h3 .del:hover { color: #d00; }
+#annotList h3 input.rename { flex: 1; min-width: 0; font-size: 12px; padding: 1px 4px; }
+/* ページ見出し */
+#annotList ul { list-style: none; margin: 2px 0 0; padding: 0; }
+#annotList .closed ul { display: none; }
+#annotList li.pghead { display: flex; align-items: center; gap: 4px; margin: 5px 2px 3px; padding: 0; font-size: 11px; font-weight: 600; color: #57606a; cursor: pointer; user-select: none; border-bottom: 1px solid #e5e7ea; }
+#annotList li.pghead:hover { color: #1d5fd1; }
+#annotList .ptw::before { content: "▾"; display: inline-block; width: 10px; color: #777; }
+#annotList .pghead.closed .ptw::before { content: "▸"; }
+#annotList .pghead .pn { flex: 1; }
+#annotList .pghead .pc { color: #888; font-weight: normal; }
+/* 注釈の行：種類アイコン＋本文1行（長いときは…で省略） */
+#annotList li.item { display: flex; align-items: center; height: var(--row-h); margin-bottom: 2px; padding: 0 6px 0 0; border-left: 3px solid var(--c, #888); border-radius: 4px; background: #fff; cursor: pointer; font-size: var(--fs); overflow: hidden; }
+#annotList li.item:hover { background: #f0f4fa; }
+#annotList li.item.sel { background: #e4edfb; }
+#annotList li.item.pick { background: #e6eefc; }
+#annotList li.item.dragging { opacity: .4; }
+#annotList .hiddenly li.item { opacity: .55; }
+#annotList li.item .ic { flex: none; width: calc(var(--ic) + 10px); display: flex; align-items: center; justify-content: center; color: var(--c, #666); }
+#annotList li.item .ic svg { width: var(--ic); height: var(--ic); fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
+#annotList li.item .t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#annotList li.item .t.k { color: #999; }
+#annotList li.grp .gtw { flex: none; width: 16px; text-align: center; cursor: pointer; color: #1d5fd1; }
+#annotList li.sub { margin-left: 14px; }
+#annotList li.empty { font-size: 11px; color: #aaa; padding: 6px; border: 1px dashed #d5d9df; border-radius: 4px; }
+
+/* テキスト入力欄（選択中・入力中）と「次に置く文字」 */
+.txbox { margin: 4px 0 8px; }
+.txh { display: flex; justify-content: space-between; align-items: center; margin-bottom: 3px; }
+.txh .lbl { margin: 0; }
+.txtag { font-size: 10px; color: #666; background: #eef0f3; border-radius: 8px; padding: 1px 7px; }
+.txtag.on { color: #1d4fa8; background: #e6efff; }
+.txbox textarea, #nextText { width: 100%; box-sizing: border-box; }
+.chips { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0; }
+.chips button { font-size: 11px; padding: 2px 8px; border: 1px solid #c8c8c8; border-radius: 10px; background: #fff; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.prow label { display: flex; align-items: center; gap: 4px; }
+.prow input[type=radio] { margin: 0; }
+/* 注記パネル：種類の下に、その中の切り替えを並べる */
+#secAnno > div + div, #secAnno > .seg + div { margin-top: 6px; }
+#secProof .seg.tools button { padding: 4px 0; }
+</style>
+<style>
+html, body { display: block !important; height: auto !important; overflow: auto !important; background: #e5e7eb; }
+body { margin: 0; padding: 18px; font-family: "Yu Gothic UI", "Meiryo", sans-serif; color: #222; }
+h1 { font-size: 18px; margin: 0 0 4px; } .m-s { margin: 0 0 14px; font-size: 12px; color: #555; }
+.m-row { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; }
+.m-card { width: 252px; } .m-cap { font-size: 13px; font-weight: bold; } .m-note0 { font-size: 11px; color: #555; margin: 2px 0 6px; min-height: 44px; }
+.m-st { font-size: 10px; color: #888; margin: 6px 0 2px; }
+aside.m-aside { width: 236px !important; height: auto !important; box-sizing: border-box; border: 1px solid #e1e4e8; display: block !important; overflow: visible !important; padding: 8px 10px 4px; }
+.m-aside textarea, .m-aside input[type=text] { font: 13px "Yu Gothic UI", "Meiryo", sans-serif; }
+/* B・E・F 1行入力 */
+.v-in { position: relative; display: flex; align-items: center; border: 1px solid #c8c8c8; border-radius: 6px; background: #fff; }
+.v-in.on, .v-card.on, .v-fl.on { border-color: #1d5fd1; box-shadow: 0 0 0 2px rgba(29,95,209,.18); }
+.v-in input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; padding: 7px 8px; }
+.v-x, .v-dd { padding: 0 8px; color: #888; font-size: 14px; cursor: pointer; } .v-dd { border-left: 1px solid #e1e4e8; line-height: 30px; }
+.v-menu { margin: 2px 0 6px; border: 1px solid #c8c8c8; border-radius: 6px; background: #fff; box-shadow: 0 4px 12px rgba(0,0,0,.15); font-size: 12px; } .v-menu div { padding: 6px 10px; } .v-menu div:hover, .v-menu div:first-child { background: #eef3fb; }
+/* C 浮かぶ見出し */
+.v-fl { position: relative; margin: 10px 0 4px; border: 1px solid #c8c8c8; border-radius: 6px; background: #fff; }
+.v-fll { position: absolute; top: -8px; left: 8px; padding: 0 4px; background: #fafbfc; font-size: 11px; color: #666; } .v-fl.on .v-fll { color: #1d5fd1; }
+.v-fl textarea { width: 100%; box-sizing: border-box; border: 0; outline: 0; background: none; padding: 8px 8px 14px; resize: none; }
+.v-cnt { position: absolute; right: 8px; bottom: 2px; font-size: 10px; color: #999; }
+/* D 枠＋下部バー */
+.v-card { border: 1px solid #c8c8c8; border-radius: 6px; background: #fff; margin-bottom: 4px; }
+.v-card textarea { width: 100%; box-sizing: border-box; border: 0; outline: 0; background: none; padding: 8px 8px 2px; resize: none; }
+.v-bar { display: flex; align-items: center; padding: 3px 8px; border-top: 1px solid #eef0f3; font-size: 11px; color: #1d4fa8; background: #f7f9fc; border-radius: 0 0 6px 6px; } .v-sp { flex: 1; } .v-clr { color: #888; }
+/* F 見本 */
+.v-pv { padding: 8px; margin-bottom: 6px; background: #f3f4f6; border-radius: 6px; min-height: 26px; }
+.v-pvb { display: inline-block; padding: 2px 6px; border: 1px solid #e60012; background: #fff; color: #e60012; font-size: 11px; } .v-pvb i { color: #bbb; font-style: normal; }
+/* G 赤字 */
+.v-red { color: #e60012; }
+.v-redta { width: 100%; box-sizing: border-box; border: 1px solid #e60012; background: #fff; color: #e60012; border-radius: 0; padding: 4px 6px; font-size: 12px !important; resize: none; } .v-redta::placeholder { color: #f3a0a8; } .v-redta.on { box-shadow: 0 0 0 2px rgba(230,0,18,.18); outline: 0; }
+/* H 先にボタン */
+.v-big { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 6px; } .v-big button { flex: 1 1 30%; padding: 7px 4px; border: 1px solid #c8c8c8; border-radius: 6px; background: #fff; font-size: 12px; } .v-big button.sel { background: #1d5fd1; color: #fff; border-color: #1d5fd1; }
+</style></head><body>
+<h1>テキスト入力欄の見た目案</h1>
+<p class="m-s">校正ツールの最後の階層（修正後のテキスト／挿入するテキスト）の入力欄です。左パネルと同じ幅で、案ごとに「空」「入力中」「挿入のとき」を並べています。更新: 2026-12-06 04:30 UTC</p>
+<div class="m-row"><div class="m-card"><div class="m-cap">A. 現状（参考）</div><div class="m-note0">見出し＋2行の入力欄＋最近使った文字。</div>
+  <div class="m-st">空（最後の階層に着いたとき）</div><aside id="left" class="m-aside"><div class="lbl">修正後のテキスト</div><textarea rows="2" placeholder="テキストを入れて、PDFをクリック"></textarea><div class="chips"><button>令和六年</button><button>株式会社</button><button>要確認</button></div></aside>
+  <div class="m-st">入力中</div><aside id="left" class="m-aside"><div class="lbl">修正後のテキスト</div><textarea rows="2" placeholder="テキストを入れて、PDFをクリック">令和六年</textarea><div class="chips"><button>令和六年</button><button>株式会社</button><button>要確認</button></div></aside>
+  <div class="m-st">挿入のとき</div><aside id="left" class="m-aside"><div class="lbl">挿入するテキスト</div><textarea rows="2" placeholder="テキストを入れて、PDFをクリック"></textarea><div class="chips"><button>令和六年</button><button>株式会社</button><button>要確認</button></div></aside></div><div class="m-card"><div class="m-cap">B. 1行入力＋クリア</div><div class="m-note0">1行が基本（長ければ折り返して伸びる）。右端の×で消す。フォーカス時は青い枠。</div>
+  <div class="m-st">空（最後の階層に着いたとき）</div><aside id="left" class="m-aside"><div class="lbl">修正後のテキスト</div><div class="v-in"><input type="text" value="" placeholder="テキストを入れて、PDFをクリック"></div><div class="chips"><button>令和六年</button><button>株式会社</button><button>要確認</button></div></aside>
+  <div class="m-st">入力中</div><aside id="left" class="m-aside"><div class="lbl">修正後のテキスト</div><div class="v-in on"><input type="text" value="令和六年" placeholder="テキストを入れて、PDFをクリック"><span class="v-x" title="クリア">×</span></div><div class="chips"><button>令和六年</button><button>株式会社</button><button>要確認</button></div></aside>
+  <div class="m-st">挿入のとき</div><aside id="left" class="m-aside"><div class="lbl">挿入するテキスト</div><div class="v-in"><input type="text" value="" placeholder="テキストを入れて、PDFをクリック"></div><div class="chips"><button>令和六年</button><button>株式会社</button><button>要確認</button></div></aside></div><div class="m-card"><div class="m-cap">C. 浮かぶ見出し</div><div class="m-note0">見出しを枠の上辺に載せる。省スペースで、入力中も何の欄か分かる。</div>
+  <div class="m-st">空（最後の階層に着いたとき）</div><aside id="left" class="m-aside"><div class="v-fl"><span class="v-fll">修正後のテキスト</span><textarea rows="2" placeholder="テキストを入れて、PDFをクリック"></textarea><span class="v-cnt"></span></div><div class="chips"><button>令和六年</button><button>株式会社</button><button>要確認</button></div></aside>
+  <div class="m-st">入力中</div><aside id="left" class="m-aside"><div class="v-fl on"><span class="v-fll">修正後のテキスト</span><textarea rows="2" placeholder="テキストを入れて、PDFをクリック">令和六年</textarea><span class="v-cnt">4文字</span></div><div class="chips"><button>令和六年</button><button>株式会社</button><button>要確認</button></div></aside>
+  <div class="m-st">挿入のとき</div><aside id="left" class="m-aside"><div class="v-fl"><span class="v-fll">挿入するテキスト</span><textarea rows="2" placeholder="テキストを入れて、PDFをクリック"></textarea><span class="v-cnt"></span></div><div class="chips"><button>令和六年</button><button>株式会社</button><button>要確認</button></div></aside></div><div class="m-card"><div class="m-cap">D. 枠＋下部バー</div><div class="m-note0">欄と「最近使った」「クリア」を1つの枠にまとめる。下のバーは横に並ぶ。</div>
+  <div class="m-st">空（最後の階層に着いたとき）</div><aside id="left" class="m-aside"><div class="lbl">修正後のテキスト</div><div class="v-card"><textarea rows="2" placeholder="テキストを入れて、PDFをクリック"></textarea><div class="v-bar"><span class="v-recent">最近 ▾</span><span class="v-sp"></span><span class="v-clr"></span></div></div></aside>
+  <div class="m-st">入力中</div><aside id="left" class="m-aside"><div class="lbl">修正後のテキスト</div><div class="v-card on"><textarea rows="2" placeholder="テキストを入れて、PDFをクリック">令和六年</textarea><div class="v-bar"><span class="v-recent">最近 ▾</span><span class="v-sp"></span><span class="v-clr">クリア</span></div></div></aside>
+  <div class="m-st">挿入のとき</div><aside id="left" class="m-aside"><div class="lbl">挿入するテキスト</div><div class="v-card"><textarea rows="2" placeholder="テキストを入れて、PDFをクリック"></textarea><div class="v-bar"><span class="v-recent">最近 ▾</span><span class="v-sp"></span><span class="v-clr"></span></div></div></aside></div><div class="m-card"><div class="m-cap">E. 履歴プルダウン</div><div class="m-note0">1行の入力欄の右端の▾から、最近使った文字を選ぶ（開いた状態も表示）。</div>
+  <div class="m-st">空（最後の階層に着いたとき）</div><aside id="left" class="m-aside"><div class="lbl">修正後のテキスト</div><div class="v-in"><input type="text" value="" placeholder="テキストを入れて、PDFをクリック"><span class="v-dd">▾</span></div></aside>
+  <div class="m-st">入力中</div><aside id="left" class="m-aside"><div class="lbl">修正後のテキスト</div><div class="v-in on"><input type="text" value="令和六年" placeholder="テキストを入れて、PDFをクリック"><span class="v-dd">▾</span></div><div class="v-menu"><div>令和六年</div><div>株式会社</div><div>要確認</div></div></aside>
+  <div class="m-st">挿入のとき</div><aside id="left" class="m-aside"><div class="lbl">挿入するテキスト</div><div class="v-in"><input type="text" value="" placeholder="テキストを入れて、PDFをクリック"><span class="v-dd">▾</span></div></aside></div><div class="m-card"><div class="m-cap">F. 指示ボックスの見本つき</div><div class="m-note0">入力した文字が、PDFに入るときの見た目（赤枠・白地）で上に出る。</div>
+  <div class="m-st">空（最後の階層に着いたとき）</div><aside id="left" class="m-aside"><div class="lbl">修正後のテキスト</div><div class="v-pv"><span class="v-pvb"><i>（見本）</i></span></div><div class="v-in"><input type="text" value="" placeholder="テキストを入れて、PDFをクリック"></div><div class="chips"><button>令和六年</button><button>株式会社</button><button>要確認</button></div></aside>
+  <div class="m-st">入力中</div><aside id="left" class="m-aside"><div class="lbl">修正後のテキスト</div><div class="v-pv"><span class="v-pvb">令和六年</span></div><div class="v-in on"><input type="text" value="令和六年" placeholder="テキストを入れて、PDFをクリック"><span class="v-x" title="クリア">×</span></div><div class="chips"><button>令和六年</button><button>株式会社</button><button>要確認</button></div></aside>
+  <div class="m-st">挿入のとき</div><aside id="left" class="m-aside"><div class="lbl">挿入するテキスト</div><div class="v-pv"><span class="v-pvb"><i>（見本）</i></span></div><div class="v-in"><input type="text" value="" placeholder="テキストを入れて、PDFをクリック"></div><div class="chips"><button>令和六年</button><button>株式会社</button><button>要確認</button></div></aside></div><div class="m-card"><div class="m-cap">G. 赤字そのまま</div><div class="m-note0">入力欄を、PDFの指示と同じ赤い文字・赤い枠にする（見たまま入力）。</div>
+  <div class="m-st">空（最後の階層に着いたとき）</div><aside id="left" class="m-aside"><div class="lbl v-red">修正後のテキスト</div><textarea class="v-redta" rows="2" placeholder="テキストを入れて、PDFをクリック"></textarea><div class="chips"><button>令和六年</button><button>株式会社</button><button>要確認</button></div></aside>
+  <div class="m-st">入力中</div><aside id="left" class="m-aside"><div class="lbl v-red">修正後のテキスト</div><textarea class="v-redta on" rows="2" placeholder="テキストを入れて、PDFをクリック">令和六年</textarea><div class="chips"><button>令和六年</button><button>株式会社</button><button>要確認</button></div></aside>
+  <div class="m-st">挿入のとき</div><aside id="left" class="m-aside"><div class="lbl v-red">挿入するテキスト</div><textarea class="v-redta" rows="2" placeholder="テキストを入れて、PDFをクリック"></textarea><div class="chips"><button>令和六年</button><button>株式会社</button><button>要確認</button></div></aside></div><div class="m-card"><div class="m-cap">H. よく使う文字を先に</div><div class="m-note0">最近使った文字を大きめのボタンで先に出し、押すと入力欄に入る。入力欄は下に小さめ。</div>
+  <div class="m-st">空（最後の階層に着いたとき）</div><aside id="left" class="m-aside"><div class="lbl">修正後のテキスト</div><div class="v-big"><button class="">令和六年</button><button class="">株式会社</button><button class="">要確認</button></div><div class="v-in"><input type="text" value="" placeholder="直接入力…"></div></aside>
+  <div class="m-st">入力中</div><aside id="left" class="m-aside"><div class="lbl">修正後のテキスト</div><div class="v-big"><button class="sel">令和六年</button><button class="">株式会社</button><button class="">要確認</button></div><div class="v-in on"><input type="text" value="令和六年" placeholder="直接入力…"></div></aside>
+  <div class="m-st">挿入のとき</div><aside id="left" class="m-aside"><div class="lbl">挿入するテキスト</div><div class="v-big"><button class="">令和六年</button><button class="">株式会社</button><button class="">要確認</button></div><div class="v-in"><input type="text" value="" placeholder="直接入力…"></div></aside></div></div>
+</body></html>

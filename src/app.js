@@ -1430,7 +1430,7 @@ function openEditor(a, isNew, opts = {}) {
   } else {
     const anchor = a.pt ? toScreen(p, a.pt) : (() => { const r = scrRect(p, a.rect); return [r.x, r.y + r.h]; })();
     Object.assign(ta.style, { left: anchor[0] + 10 + 'px', top: anchor[1] + 4 + 'px', width: '220px', height: '80px', fontSize: '13px' });
-    ta.placeholder = a.type === 'caret' ? '挿入する文字' : 'コメント';
+    ta.placeholder = a.type === 'caret' ? '挿入するテキスト' : 'コメント';
   }
   ta.value = a.text || '';
   p.el.append(ta);
@@ -1581,7 +1581,7 @@ function deleteSelected() {
 // ---------------------------------------------------------------- パネル
 // テキスト欄の見出し（どの文字を入れる欄か）
 function txLabel(a) {
-  if (a.type === 'caret' || insertOf(a)) return '挿入する文字';
+  if (a.type === 'caret' || insertOf(a)) return '挿入するテキスト';
   if (a.link && byId(a.link)?.type === 'strike') return '指示の文字';
   if (a.type === 'symbol') return '指示';
   return TEXT_TYPES.includes(a.type) ? 'テキスト' : 'コメント';
@@ -2278,11 +2278,11 @@ function renderPanel() {
     show('#rowFixSymH', fix && S.pPlace === 'std');
     show('#pLvItem', !ins); // 指示する項目は校正指示のときだけ
     dim('#pLvItem', onItem);
-    $('#segPItem').innerHTML = pBtns('item', S.pItem, [['del', '削除（トル）', PI.del], ['sym', '校正指示（体裁・文字種・書体など）', PI.sym], ['edit', '文言修正（直す文字を入力）', PI.edit]], !onItem);
+    $('#segPItem').innerHTML = pBtns('item', S.pItem, [['del', '削除（トル）', PI.del], ['sym', '校正指示（体裁・文字種・書体など）', PI.sym], ['edit', '文言修正（修正後のテキストを入力）', PI.edit]], !onItem);
     dim('#pLvMark', onMark);
     $('#segPMark').innerHTML = pBtns('mark', S.pMark, ins ? insMarkIcons()
       : [['line', '取消線', PI.line], ['diag', '斜線', PI.diag], ['box', '囲い（四角囲み）', PI.box]], !onMark);
-    $('#lblPLast').textContent = fix && S.pItem === 'del' ? '削除の指示' : fix && S.pItem === 'sym' ? '校正指示' : ins ? '挿入する文字' : fix && S.pItem === 'edit' ? '直す文字' : '指示の内容';
+    $('#lblPLast').textContent = fix && S.pItem === 'del' ? '削除の指示' : fix && S.pItem === 'sym' ? '校正指示' : ins ? '挿入するテキスト' : fix && S.pItem === 'edit' ? '修正後のテキスト' : '指示の内容';
     dim('#pLvLast', onLast);
   }
   // 「次に置く文字」の欄：校正では最下段（挿入・文言修正）、注記のテキストでは独立した欄
@@ -2293,7 +2293,7 @@ function renderPanel() {
   const host = inProof ? $('#proofText') : $('#secNext');
   if (nb.parentElement !== host) host.append(nb);
   nb.hidden = !nk;
-  $('#nextLabel').textContent = inProof ? (S.pMode === 'ins' ? '挿入する文字' : '直す文字') : '次に置く文字';
+  $('#nextLabel').textContent = inProof ? (S.pMode === 'ins' ? '挿入するテキスト' : '修正後のテキスト') : '次に置く文字';
   $('#proofText').hidden = !(inProof && nk);
   $('#lblPLast').hidden = !!(inProof && nk); // 文字入力のときは欄の見出しだけを出す
   // 入力中は新規作成でもテキスト欄を出す。ただしコメント（テキスト以外の注釈）は、選択ツールで選んだときだけ入力する

@@ -67,7 +67,7 @@ const proofCard = (st) => {
   const placeList = ins ? [['std', PI.insStd], ['leader', PI.insLeader]] : [['std', PI.fixStd], ['leader', PI.fixLeader]];
   const markList = ins ? insMarkIcons({ pPlace: place }).map(([v, , svg]) => [v, svg]) : [['line', PI.line], ['diag', PI.diag], ['box', PI.box]];
   const itemList = [['del', PI.del], ['sym', PI.sym], ['edit', PI.edit]];
-  const lbl = fix && item === 'del' ? '削除の指示' : fix && item === 'sym' ? '校正指示' : ins ? '挿入する文字' : fix && item === 'edit' ? '直す文字' : '指示の内容';
+  const lbl = fix && item === 'del' ? '削除の指示' : fix && item === 'sym' ? '校正指示' : ins ? '挿入するテキスト' : fix && item === 'edit' ? '修正後のテキスト' : '指示の内容';
   const typing = (ins && mark) || (fix && item === 'edit');
   let last = '';
   if (onLast && fix && item === 'del') last = `<div class="symside"><div class="symbody"><div class="symgrid">${DEL_ITEMS.map((x) => `<button class="sym${sym === x ? ' active' : ''}">${x}</button>`).join('')}</div></div></div>`;
@@ -77,7 +77,7 @@ const proofCard = (st) => {
     const tabs = cats.map(([c]) => `<button class="${c === (st.tab || cats[0][0]) ? 'sel' : ''}">${c}</button>`).join('');
     const extra = (st.tab === '登録') ? '<div class="prow"><button class="small">＋ 追加</button><button class="small sym free">自由入力…</button></div>' : '';
     last = `<div class="symside"><div class="symcats">${tabs}</div><div class="symbody"><div class="symgrid">${items.map((x) => `<button class="sym${sym === x ? ' active' : ''}">${x}</button>`).join('')}</div>${extra}</div></div>`;
-  } else if (typing) last = `<div class="lbl">${ins ? '挿入する文字' : '直す文字'}</div><textarea rows="2" placeholder="文字を入れて、PDFをクリック"></textarea>`;
+  } else if (typing) last = `<div class="lbl">${ins ? '挿入するテキスト' : '修正後のテキスト'}</div><textarea rows="2" placeholder="文字を入れて、PDFをクリック"></textarea>`;
   const rowIns = ins && mark === 'vline' ? '<div class="prow"><span>*文字認識なしの線設定</span><span><input type="number" value="12"> pt</span></div>' : '';
   const rowFix = fix && place === 'std' ? '<div class="prow"><span>*文字認識なしの距離</span><span><input type="number" value="2"> pt</span></div>' : '';
   return `<h2>校正</h2><section class="ctx">
@@ -101,7 +101,7 @@ const proofCards = [
   ['削除：トル選択済み', proofCard({ mode: 'fix', place: 'leader', item: 'del', mark: 'box', sym: 'トル' }), '最後まで選んだので、PDFに入れられる'],
   ...SYMBOL_GROUPS.map(([c]) => [`校正指示：${c}`, proofCard({ mode: 'fix', place: 'std', item: 'sym', mark: 'box', tab: c, sym: c === SYMBOL_GROUPS[0][0] ? SYMBOL_GROUPS[0][1][0] : undefined })]),
   ['校正指示：登録', proofCard({ mode: 'fix', place: 'std', item: 'sym', mark: 'box', tab: '登録' })],
-  ['文言修正：示し方＝取消線', proofCard({ mode: 'fix', place: 'std', item: 'edit', mark: 'line' }), '直す文字の入力欄が最後の階層'],
+  ['文言修正：示し方＝取消線', proofCard({ mode: 'fix', place: 'std', item: 'edit', mark: 'line' }), '修正後のテキストの入力欄が最後の階層'],
 ];
 // 注記パネル：テキスト・図形・マーカー・線引き・付箋
 const annoCard = (kind, sub) => {
