@@ -59,3 +59,4 @@
 - 注釈は標準のPDF注釈として書き出す（独自の項目は /ProofLayer など補助的なものだけ）
 - pdf.js のドキュメントは使い終わったら destroy する（しないと単一HTML版でワーカーのエラーになる）
 - ユーザー向けの機能を変えたら README.md も更新する
+- スタイル行（文字サイズ・フォント・囲み・線幅・線種）の見た目案だけの個別モック: `node tools/build-mock-style.mjs`（mock-style/index.html、git管理外）。アーティファクト slug `178d5c6a-1cc2-4350-b1bb-3294f3dc5e9b`（https://claude.ai/artifact/3ugc7EZKVb6ChE3Vv7Ec66）。案が決まって実装したら削除してよい
