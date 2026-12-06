@@ -2461,7 +2461,11 @@ function init() {
       setZoom(e.key === '-' ? S.zoom / 1.2 : e.key === '0' ? 1 : S.zoom * 1.2);
       return;
     }
-    if (e.target.matches?.('input, textarea, select')) return;
+    if (e.target.matches?.('input, textarea, select')) {
+      // 入力欄で Esc：フォーカスを外して、Delete などのキーがPDF画面に効くようにする（文字の編集・名前の変更中は各欄の Esc が先に処理する）
+      if (e.key === 'Escape' && !e.defaultPrevented) { e.preventDefault(); e.target.blur(); }
+      return;
+    }
     if (e.code === 'Space') { // Space を押している間は手のひら
       e.preventDefault();
       if (!S.space) { S.space = true; $('#viewer').classList.add('pan'); }
