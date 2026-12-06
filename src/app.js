@@ -1,7 +1,7 @@
 // pdf.js は古いブラウザにも対応した legacy 版を同梱して使う（ネット接続不要）
 import * as pdfjsLib from '../node_modules/pdfjs-dist/legacy/build/pdf.mjs';
 import {
-  importPdf, exportPdf, layoutText, fitText, calloutJoint, calloutDotR, arrowHead, strikeLine, markShapes, textWidth, FIX_MARKS, TEXT_TYPES, SUBJ, fillOf, dashArray, strokeW, DEFAULT_LAYER, DEFAULT_COLOR,
+  importPdf, exportPdf, layoutText, fitText, calloutJoint, calloutDotR, arrowHead, strikeLine, markShapes, textWidth, FIX_MARKS, TEXT_TYPES, SUBJ, fillOf, dashArray, strokeW, padOf, DEFAULT_LAYER, DEFAULT_COLOR,
 } from './pdfio.js';
 
 // ---------------------------------------------------------------- pdf.js の準備
@@ -828,18 +828,20 @@ function placeSymbol(p, pt, txt, gap = null) {
     if (S.symLeader) { // 「クリックで：引出し線」：クリック位置を指す引出し線付きで、右上に置く
     const sc = p.viewport.scale;
     const c = newAnnot('callout', p, {
-      anchor: toPdf(p, pt), text: txt, autoW: true, align: 1, fontSize: S.styles.symbol.fontSize,
+      anchor: toPdf(p, pt), text: txt, autoW: true, align: 1, fontSize: proofFs(p, toPdf(p, pt)),
       rect: pdfRect(p, [pt[0] + 20 * sc, pt[1] - 45 * sc], [pt[0] + 60 * sc, pt[1] - 25 * sc]),
     });
     fitText(c);
     return c;
   }
-  const a = newAnnot('symbol', p, { text: txt, rect: pdfRect(p, pt, [pt[0] + 40, pt[1] + 20]) });
+  const fs = proofFs(p, gap ? [gap.x, (gap.y1 + gap.y2) / 2] : toPdf(p, pt));
+  const a = newAnnot('symbol', p, { text: txt, fontSize: fs, rect: pdfRect(p, pt, [pt[0] + 40, pt[1] + 20]) });
   fitText(a);
   const r = scrRect(p, a.rect);
   const sc = p.viewport.scale;
+  // 枠ではなく文字の上端で合わせる（行間の中央、読めなければクリック位置から S.fixH 下）
   const x = gap ? toScreen(p, [gap.x, gap.y1])[0] : pt[0];
-  const top = gap ? toScreen(p, [gap.x, gap.y1])[1] + 1 * sc : pt[1] + S.fixH * sc;
+  const top = (gap ? toScreen(p, [gap.x, inlineGlyphTop(p, gap.y1, gap.x - r.w / sc / 2, gap.x + r.w / sc / 2, fs)])[1] : pt[1] + S.fixH * sc) - padOf(a) * sc;
   shiftScreen(p, a, x - (r.x + r.w / 2), top - r.y);
   const nr = avoidOverlap(p, a.rect, new Set([a.id])); // 重なるときは右へずらす
   if (nr[0] !== a.rect[0]) moveAnnot(a, JSON.parse(JSON.stringify(a)), nr[0] - a.rect[0], 0);
@@ -866,7 +868,7 @@ function addTraceCallout(p, target, anchor, text) {
   if (x + w > p.viewport.width - 2) x = Math.max(2, anchor[0] - 20 * sc - w);
   if (y < 2) y = anchor[1] + 25 * sc;
   const c = newAnnot('callout', p, {
-    anchor: toPdf(p, anchor), rect: pdfRect(p, [x, y], [x + w, y + h]), text, link: target.id,
+    anchor: toPdf(p, anchor), rect: pdfRect(p, [x, y], [x + w, y + h]), text, link: target.id, fontSize: proofFs(p, toPdf(p, anchor)),
     ...(text ? { autoW: true, align: 1 } : {}),
   }, { noUndo: true });
   target.link = c.id;
@@ -878,7 +880,7 @@ function addTraceCallout(p, target, anchor, text) {
 // 挿入指示（横置き）：∧の行の上に、線・塗りのない文字枠を中央そろえで置く
 function addInsertBeside(p, caret, text) {
   const sc = p.viewport.scale, at = toScreen(p, caret.pt);
-  const fs = S.styles.freetext.fontSize || 10;
+  const fs = proofFs(p, caret.pt);
   // ∧の位置の文字の上端（PDFの文字が読めなければ∧の先端）の少し上
   // ∧の先端と同じ行の文字（縦方向は文字の高さの6割まで外れていてよい）のうち、横に一番近いもの
   const [x, y] = caret.pt;
@@ -891,10 +893,11 @@ function addInsertBeside(p, caret, text) {
   }
   // 上の∨：∨の開いた側（上端）の上。標準の∧：∧の位置の文字の上端（読めなければ∧の先端）の上
   const top = caret.down ? at[1] - 7 * sc : best && bd * sc < 40 ? Math.min(at[1], toScreen(p, [best.x1, best.y2])[1]) : at[1];
-  const w = 40 * sc, h = fs * 1.4 * sc;
+  // 枠ではなく文字の下端を、その少し上（1pt）にそろえる
+  const w = 40 * sc, h = fs * 1.4 * sc, ft = top - (1 + fs + padOf({ stroke: false })) * sc;
   const t = newAnnot('freetext', p, {
-    rect: pdfRect(p, [at[0] - w / 2, top - 1 * sc - h], [at[0] + w / 2, top - 1 * sc]),
-    text, link: caret.id, autoW: true, align: 1, stroke: false, width: 0, fill: null,
+    rect: pdfRect(p, [at[0] - w / 2, ft], [at[0] + w / 2, ft + h]),
+    text, link: caret.id, autoW: true, align: 1, stroke: false, width: 0, fill: null, fontSize: fs,
   }, { noUndo: true });
   caret.link = t.id;
   caret.gid = t.gid = caret.id;
@@ -914,19 +917,36 @@ function avoidOverlap(p, r, self) {
   if (r[2] > pw - 2) { const dx = r[2] - (pw - 2); r = [r[0] - dx, r[1], r[2] - dx, r[3]]; }
   return r;
 }
+// 校正の文字の大きさ：PDFの文字が読めれば、その文字（点 pt の近く）より少し小さく（8割・0.5pt刻み）。読めなければ 7pt
+function proofFs(p, pt) {
+  const ci = p.chars?.length ? nearestChar(p, toScreen(p, pt), 24) : -1;
+  if (ci < 0) return 7;
+  const c = p.chars[ci];
+  const h = (c.v ? c.x2 - c.x1 : c.y2 - c.y1) / 1.1; // 文字の枠（buildChars）は文字の大きさの 1.1倍
+  return Math.max(4, Math.round(h * 0.8 * 2) / 2);
+}
+// 直書きの文字の上端（PDF座標）：行の下端 lineY の真下。すぐ下に行があれば、行間の中央に文字（大きさ fs）がくるように
+function inlineGlyphTop(p, lineY, x1, x2, fs) {
+  let below = -Infinity;
+  for (const c of p.chars || []) if (!c.v && c.y2 <= lineY && c.x2 > x1 && c.x1 < x2) below = Math.max(below, c.y2);
+  const g = lineY - below;
+  return g > fs + 2 ? lineY - 1 : lineY - (g - fs) / 2;
+}
 // 赤字の指示を「直書き」（引出し線なし）で置く：印の真下に、線・塗りのない文字枠を中央そろえで。
-// PDFの文字が読めれば行の下端のすぐ下、読めなければ印の下端から左パネルの高さ（S.fixH）だけ下。
-// 挿入の∧や他のテキストと重なるときは、右へずらす。行間が狭くても引出し線には切り替えない
+// 位置は枠ではなく文字そのもので合わせる：PDFの文字が読めれば行間（すぐ下に行があれば行間の中央）、
+// 読めなければ印の下端から左パネルの高さ（S.fixH）だけ下に文字の上端。行間が狭くても引出し線には切り替えない。
+// 挿入の∧や他のテキストと重なるときは、右へずらす
 function addInlineFix(p, mark, text) {
-  const fs = S.styles.freetext.fontSize || 10;
   const q = mark.quads?.[0] || mark.rect;
   const cx = (q[0] + q[2]) / 2, cy = (q[1] + q[3]) / 2;
   const read = p.chars?.length && nearestChar(p, toScreen(p, [cx, cy]), 24) >= 0;
-  const top = q[1] - (read ? 1 : S.fixH);
+  const fs = proofFs(p, [cx, cy]);
   const w = Math.max(30, textWidth(text || '', fs) + 8), h = fs * 1.4;
-  let r = [cx - w / 2, top - h, cx + w / 2, top];
+  const gt = read ? inlineGlyphTop(p, q[1], cx - w / 2, cx + w / 2, fs) : q[1] - S.fixH;
+  const pad = padOf({ stroke: false });
+  let r = [cx - w / 2, gt + pad - h, cx + w / 2, gt + pad];
   r = avoidOverlap(p, r, new Set([mark.id]));
-  const t = newAnnot('freetext', p, { rect: r, text, link: mark.id, autoW: true, align: 1, stroke: false, width: 0, fill: null }, { noUndo: true });
+  const t = newAnnot('freetext', p, { rect: r, text, link: mark.id, autoW: true, align: 1, stroke: false, width: 0, fill: null, fontSize: fs }, { noUndo: true });
   mark.link = t.id;
   mark.gid = t.gid = mark.id;
   fitText(t);
