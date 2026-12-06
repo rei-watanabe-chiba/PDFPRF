@@ -2243,7 +2243,9 @@ function insMarkIcons() {
     ['vline', '縦線あり（∧の先端から縦線）', base + (lead ? '<path d="M12 17 V9.5 L14.5 3.5 H21.5" class="r"/>' : '<path d="M12 17 V3" class="r"/>')],
   ];
 }
-const pBtns = (lv, cur, list) => list.map(([v, title, svg]) => `<button data-lv="${lv}" data-v="${v}" class="${cur === v ? 'sel' : ''}" title="${title}" aria-label="${title}"><svg viewBox="0 0 24 24">${svg}</svg></button>`).join('');
+const pBtns = (lv, cur, list, off = false) => list.map(([v, title, svg]) => `<button data-lv="${lv}" data-v="${v}" class="${cur === v ? 'sel' : ''}" title="${title}" aria-label="${title}"${off ? ' disabled' : ''}><svg viewBox="0 0 24 24">${svg}</svg></button>`).join('');
+// 階層1（モード）だけは文言つきのボタン
+const pTextBtns = (lv, cur, list) => list.map(([v, title, label]) => `<button data-lv="${lv}" data-v="${v}" class="${cur === v ? 'sel' : ''}" title="${title}">${label}</button>`).join('');
 function renderPanel() {
   const t = S.tool, g = GROUP_OF[t];
   const a = byId(S.selected);
@@ -2261,24 +2263,27 @@ function renderPanel() {
     show('#rowShape', S.annoKind === 'shape'); seg('#segShape', S.shapeKind);
     show('#rowLineKind', S.annoKind === 'line'); seg('#segLineKind', S.lineKind);
   }
-  // ---- 校正：階層ごとに、前の階層を選ぶと次が出る
+  // ---- 校正：階層ごとに、前の階層を選ぶまで無効（グレー）で表示
   if (g === 'proof') {
     const ins = S.pMode === 'ins', fix = S.pMode === 'fix';
-    $('#segPMode').innerHTML = pBtns('mode', S.pMode, [['ins', '挿入：行の間に∧で文字を入れる', PI.ins], ['fix', '校正指示：なぞった文字に指示を付ける', PI.fix]]);
-    show('#pLvPlace', !!S.pMode);
+    const onPlace = !!S.pMode, onMark = !!S.pPlace, onItem = fix && !!S.pMark, onLast = (ins && !!S.pMark) || (fix && !!S.pItem);
+    const dim = (id, on) => $(id).classList.toggle('off', !on);
+    $('#segPMode').innerHTML = pTextBtns('mode', S.pMode, [['ins', '挿入：行の間に∧で文字を入れる', '挿入'], ['fix', '校正指示：なぞった文字に指示を付ける', '校正指示']]);
+    dim('#pLvPlace', onPlace);
     $('#segPPlace').innerHTML = pBtns('place', S.pPlace, ins
       ? [['std', '標準：行の下に∧、その上に文字', PI.insStd], ['leader', '引出し線：∧から引出し線の先に文字', PI.insLeader]]
-      : [['std', '標準：クリックした位置の真下（行間）に直接書く', PI.fixStd], ['leader', '引出し線：引出し線の先に書く', PI.fixLeader]]);
+      : [['std', '標準：クリックした位置の真下（行間）に直接書く', PI.fixStd], ['leader', '引出し線：引出し線の先に書く', PI.fixLeader]], !onPlace);
     $('#insLineH').value = S.insLineH; $('#fixSymH').value = S.fixH;
     show('#rowInsLineH', ins && S.pMark === 'vline');
     show('#rowFixSymH', fix && S.pPlace === 'std');
-    show('#pLvMark', !!S.pPlace);
+    dim('#pLvMark', onMark);
     $('#segPMark').innerHTML = pBtns('mark', S.pMark, ins ? insMarkIcons()
-      : [['line', '取消線', PI.line], ['diag', '斜線', PI.diag], ['box', '囲い（四角囲み）', PI.box]]);
-    show('#pLvItem', fix && !!S.pMark);
-    $('#segPItem').innerHTML = pBtns('item', S.pItem, [['del', '削除（トル）', PI.del], ['sym', '校正指示（体裁・文字種・書体など）', PI.sym], ['edit', '文言修正（直す文字を入力）', PI.edit]]);
-    $('#lblPLast').textContent = fix && S.pItem === 'del' ? '削除の指示' : fix && S.pItem === 'sym' ? '校正指示' : ins ? '挿入する文字' : '直す文字';
-    show('#pLvLast', (ins && !!S.pMark) || (fix && !!S.pItem));
+      : [['line', '取消線', PI.line], ['diag', '斜線', PI.diag], ['box', '囲い（四角囲み）', PI.box]], !onMark);
+    show('#pLvItem', !ins); // 指示する項目は校正指示のときだけ
+    dim('#pLvItem', onItem);
+    $('#segPItem').innerHTML = pBtns('item', S.pItem, [['del', '削除（トル）', PI.del], ['sym', '校正指示（体裁・文字種・書体など）', PI.sym], ['edit', '文言修正（直す文字を入力）', PI.edit]], !onItem);
+    $('#lblPLast').textContent = fix && S.pItem === 'del' ? '削除の指示' : fix && S.pItem === 'sym' ? '校正指示' : ins ? '挿入する文字' : fix && S.pItem === 'edit' ? '直す文字' : '指示の内容';
+    dim('#pLvLast', onLast);
   }
   // 「次に置く文字」の欄：校正では最下段（挿入・文言修正）、注記のテキストでは独立した欄
   const nk = nextKey();
