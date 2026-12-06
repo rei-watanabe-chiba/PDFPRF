@@ -190,8 +190,8 @@ const CAN = {
   fontSize: (t) => ['freetext', 'callout', 'symbol'].includes(t),
   font: (t) => ['freetext', 'callout', 'symbol'].includes(t),
 };
-// 囲みがオンか
-const boxOn = (type, st) => (type === 'callout' ? !!fillOf(st) : strokeW(st) > 0);
+// 囲みの状態：none（囲みなし）／line（線のみ）／bg（線＋白背景）。引出し指示は引出し線があるので none にならない
+const boxMode = (type, st) => (type !== 'callout' && !(strokeW(st) > 0) ? 'none' : fillOf(st) ? 'bg' : 'line');
 const SIZES = [10, 7, 5], WIDTHS = [0.5, 1, 2.5]; // 文字サイズ（大・中・小）と線幅
 const nearest = (list, v) => list.reduce((b, x) => (Math.abs(x - v) < Math.abs(b - v) ? x : b), list[0]);
 function loadStyles() {
@@ -1907,7 +1907,7 @@ function renderStyleBar() {
   const st = a
     ? { ...S.styles[type], color: a.color, width: a.width, dash: a.dash || 'solid', fill: fillOf(a), opacity: a.opacity ?? 1, fontSize: a.fontSize, font: a.font || 'gothic', stroke: a.stroke }
     : { ...S.styles[type] };
-  const box = CAN.box(type), on = boxOn(type, st);
+  const box = CAN.box(type), mode = box ? boxMode(type, st) : 'none', on = mode !== 'none';
   const grp = (id, usable) => $(id).classList.toggle('off', !usable);
   const seg = (id, v) => $(id).querySelectorAll('button').forEach((b) => b.classList.toggle('sel', +b.dataset.v === +v || b.dataset.v === v));
   // 色（常に）
@@ -1919,7 +1919,7 @@ function renderStyleBar() {
   grp('#stgFont', CAN.font(type)); seg('#stFontFamily', st.font || 'gothic');
   // 囲み（線・背景）
   grp('#stgBox', box);
-  $('#stBox').classList.toggle('sel', box && on);
+  seg('#stBox', mode);
   // 線幅・線種：囲みの種類は、囲みがオンのときだけ（引出し指示は引出し線があるので常に）
   const lineOk = type === 'callout' || !box || on;
   grp('#stgWidth', CAN.width(type) && lineOk); seg('#stWidth', nearest(WIDTHS, st.width ?? 1));
@@ -1932,7 +1932,7 @@ function stylePreview(type, st, lineOn) {
   const w = lineOn ? Math.min(4, Math.max(0.6, st.width ?? 1)) : 0;
   const dash = dashArray({ width: w, dash: st.dash });
   const sa = `stroke="${lineOn ? c : 'none'}" stroke-width="${w}"${dash ? ` stroke-dasharray="${dash.join(' ')}"` : ''}`;
-  const fill = lineOn && CAN.box(type) ? '#ffffff' : 'none'; // 囲みオン＝白背景
+  const fill = CAN.box(type) && st.fill ? '#ffffff' : 'none'; // 囲みが「線・背景」＝白背景
   const fs = Math.min(18, Math.max(7, (st.fontSize ?? 10) * 1.1));
   const ff = st.font === 'mincho' ? SCREEN_FONTS.mincho : SCREEN_FONT;
   const txt = (x, y, s, size = fs) => `<text x="${x}" y="${y}" font-size="${size}" font-family='${ff}' text-anchor="middle" dominant-baseline="central" fill="${c}">${s}</text>`;
@@ -1962,10 +1962,10 @@ function onStyleInput(key, val) {
   if (key !== 'color' && key !== 'opacity' && !CAN[key === 'fontSize' ? 'fontSize' : key === 'font' ? 'font' : key === 'box' ? 'box' : key](type)) return;
   if (key === 'color' && val) pushRecent(val);
   const cur = a ? { ...S.styles[type], width: a.width, fill: fillOf(a), stroke: a.stroke } : S.styles[type];
-  // 囲み：オン＝線＋白背景、オフ＝線なし＋背景なし（引出し指示は背景だけ）
+  // 囲み（val = none／line／bg）：線のみ＝線＋背景なし、bg＝線＋白背景、none＝線も背景もなし（引出し指示は背景だけ）
   const patch = key === 'box'
-    ? (type === 'callout' ? { fill: val ? '#ffffff' : null }
-      : val ? { stroke: true, width: cur.width > 0 ? cur.width : 1, fill: '#ffffff' } : { stroke: false, fill: null })
+    ? (type === 'callout' ? { fill: val === 'bg' ? '#ffffff' : null }
+      : val === 'none' ? { stroke: false, fill: null } : { stroke: true, width: cur.width > 0 ? cur.width : 1, fill: val === 'bg' ? '#ffffff' : null })
     : { [key]: key === 'opacity' ? Math.min(100, Math.max(10, +val || 100)) / 100 : val };
   S.styles[type] = { ...S.styles[type], ...patch };
   saveStyles();
@@ -2397,7 +2397,13 @@ function init() {
   // スタイル（線・塗り）
   const pick = (id, key, num) => { $(id).onclick = (e) => { const v = e.target.closest('button')?.dataset.v; if (v) onStyleInput(key, num ? +v : v); }; };
   pick('#stSize', 'fontSize', true); pick('#stFontFamily', 'font'); pick('#stWidth', 'width', true);
-  $('#stBox').onclick = () => { const { a, type } = styleTarget(); onStyleInput('box', !boxOn(type, a ? { ...a } : S.styles[type])); };
+  // 囲み：押したボタンの状態にする。いま選んでいるボタンをもう一度押すと囲みなし（引出し指示は「線のみ」に戻る）
+  $('#stBox').onclick = (e) => {
+    const v = e.target.closest('button')?.dataset.v;
+    if (!v) return;
+    const { a, type } = styleTarget();
+    onStyleInput('box', boxMode(type, a ? { ...a } : S.styles[type]) === v ? (type === 'callout' ? 'line' : 'none') : v);
+  };
   $('#stOpacity').addEventListener('change', () => onStyleInput('opacity', $('#stOpacity').value));
   $('#stColorCustom').addEventListener('change', (e) => onStyleInput('color', e.target.value));
   $('#stDash').onclick = (e) => { const v = e.target.closest('button')?.dataset.v; if (v) onStyleInput('dash', v); };

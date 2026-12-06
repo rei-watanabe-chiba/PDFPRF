@@ -113,18 +113,19 @@ const PALETTE = new Function(`return ${appSrc.match(/const PALETTE = (\[[\s\S]*?
 const STYLE_CARDS = (() => {
   const off = (...g) => g;
   const mk = (title, spec, note = '') => [title, (() => {
-    let h = raw('secStyle').replace(' id="secStyle"', '');
-    const sel = (id, v) => { h = h.replace(new RegExp(`(<div class="seg[^"]*" id="${id}"[^>]*>)([\\s\\S]*?)(</div>)`), (m, a, inner, c) => a + inner.replace(new RegExp(`<button data-v="${v}"`), `<button class="sel" data-v="${v}"`) + c); };
-    if (spec.size) sel('stSize', spec.size); if (spec.font) sel('stFontFamily', spec.font); if (spec.width) sel('stWidth', spec.width); sel('stDash', spec.dash || 'solid');
-    if (spec.box) h = h.replace('<button id="stBox"', '<button class="sel" id="stBox"');
+    let h = raw('secStyle');
+    const sel = (id, v) => { h = h.replace(new RegExp(`(<div class="(?:seg[^"]*|rb)" id="${id}"[^>]*>)([\\s\\S]*?)(</div>)`), (m, a, inner, c) => a + inner.replace(new RegExp(`<button data-v="${v}"`), `<button class="sel" data-v="${v}"`) + c); };
+    if (spec.size) sel('stSize', spec.size); if (spec.font || !(spec.off || []).includes('Font')) sel('stFontFamily', spec.font || 'gothic'); if (spec.width) sel('stWidth', spec.width); sel('stDash', spec.dash || 'solid');
+    if (spec.box) sel('stBox', spec.box);
     for (const g of spec.off || []) h = h.replace(`class="stg" id="stg${g}"`, `class="stg off" id="stg${g}"`);
     h = h.replace('<div class="palette" id="palColor"></div>', `<div class="palette"><div class="prow-pal">${PALETTE.map((c, i) => `<button class="sw${i === 0 ? ' sel' : ''}" style="background:${c}"></button>`).join('')}<button class="sw plus">＋</button></div></div>`).replace('id="lblColor">色<', `id="lblColor">${spec.label || '線の色'}<`).replace('<input id="stOpacity"', '<input value="100" id="stOpacity"');
-    return '<h2>スタイル</h2><section class="ctx">' + h.replace(/^<section[^>]*>/, '').replace('</section>', '').replace(/ id="[^"]*"/g, '') + '</section>';
+    return '<h2>スタイル</h2><section class="ctx" id="secStyle">' + h.replace(/^<section[^>]*>/, '').replace('</section>', '').replace(/ id="(lblColor|stOpacity|palColor|stColorCustom|stReset|propPreview)"/g, '') + '</section>';
   })(), note];
   return [
-    mk('テキストボックス：囲みオン', { size: 10, box: true, width: 1, label: '色（線と文字）' }, '線幅・線種は囲みがオンのときだけ使える'),
-    mk('テキストボックス：囲みオフ', { size: 7, box: false, off: off('Width', 'Dash'), label: '色（線と文字）' }, '線なし・背景なし。線幅・線種はグレー'),
-    mk('引出し指示（校正指示・テキスト引出し線）', { size: 7, box: true, width: 1, label: '色（線と文字）' }, '引出し線があるので線幅・線種は常に使える。囲みは背景（白）だけ切り替え'),
+    mk('テキストボックス：囲み＝線・背景', { size: 10, box: 'bg', width: 1, label: '色（線と文字）' }, '線幅・線種は囲みがあるときだけ使える'),
+    mk('テキストボックス：囲み＝線のみ', { size: 7, font: 'mincho', box: 'line', width: 2.5, dash: 'dashed', label: '色（線と文字）' }),
+    mk('テキストボックス：囲みなし', { size: 7, off: off('Width', 'Dash'), label: '色（線と文字）' }, '選んでいる囲みをもう一度押すと囲みなし。線幅・線種はグレー'),
+    mk('引出し指示（校正指示・テキスト引出し線）', { size: 7, box: 'line', width: 1, label: '色（線と文字）' }, '引出し線があるので線幅・線種は常に使える。囲みは「線のみ」と「線・背景」の切り替え（囲みなしにはならない）'),
     mk('矩形・楕円', { width: 2.5, off: off('Size', 'Font', 'Box'), label: '線の色' }, '塗りは廃止'),
     mk('直線・矢印・手書き', { width: 0.5, dash: 'dashed', off: off('Size', 'Font', 'Box'), label: '線の色' }),
     mk('取消線・下線・∧', { width: 1, off: off('Size', 'Font', 'Box', 'Dash'), label: '線の色' }),
