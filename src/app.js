@@ -190,7 +190,7 @@ const CAN = {
   fontSize: (t) => ['freetext', 'callout', 'symbol'].includes(t),
   font: (t) => ['freetext', 'callout', 'symbol'].includes(t),
 };
-// 囲みの状態：none（囲みなし）／line（線のみ）／bg（線＋白背景）。引出し指示は引出し線があるので none にならない
+// 囲みの状態：none（囲みなし）／line（線）／bg（線＋白背景）。引出し指示は引出し線があるので none にならない
 const boxMode = (type, st) => (type !== 'callout' && !(strokeW(st) > 0) ? 'none' : fillOf(st) ? 'bg' : 'line');
 const SIZES = [10, 7, 5], WIDTHS = [0.5, 1, 2.5]; // 文字サイズ（大・中・小）と線幅
 const nearest = (list, v) => list.reduce((b, x) => (Math.abs(x - v) < Math.abs(b - v) ? x : b), list[0]);
@@ -1920,6 +1920,7 @@ function renderStyleBar() {
   // 囲み（線・背景）
   grp('#stgBox', box);
   seg('#stBox', mode);
+  $('#stBox button[data-v="none"]').disabled = type === 'callout'; // 引出し指示は引出し線があるので「囲みなし」はない
   // 線幅・線種：囲みの種類は、囲みがオンのときだけ（引出し指示は引出し線があるので常に）
   const lineOk = type === 'callout' || !box || on;
   grp('#stgWidth', CAN.width(type) && lineOk); seg('#stWidth', nearest(WIDTHS, st.width ?? 1));
@@ -1962,7 +1963,7 @@ function onStyleInput(key, val) {
   if (key !== 'color' && key !== 'opacity' && !CAN[key === 'fontSize' ? 'fontSize' : key === 'font' ? 'font' : key === 'box' ? 'box' : key](type)) return;
   if (key === 'color' && val) pushRecent(val);
   const cur = a ? { ...S.styles[type], width: a.width, fill: fillOf(a), stroke: a.stroke } : S.styles[type];
-  // 囲み（val = none／line／bg）：線のみ＝線＋背景なし、bg＝線＋白背景、none＝線も背景もなし（引出し指示は背景だけ）
+  // 囲み（val = none／line／bg）：line＝線＋背景なし、bg＝線＋白背景、none＝線も背景もなし（引出し指示は背景だけ）
   const patch = key === 'box'
     ? (type === 'callout' ? { fill: val === 'bg' ? '#ffffff' : null }
       : val === 'none' ? { stroke: false, fill: null } : { stroke: true, width: cur.width > 0 ? cur.width : 1, fill: val === 'bg' ? '#ffffff' : null })
@@ -2397,13 +2398,7 @@ function init() {
   // スタイル（線・塗り）
   const pick = (id, key, num) => { $(id).onclick = (e) => { const v = e.target.closest('button')?.dataset.v; if (v) onStyleInput(key, num ? +v : v); }; };
   pick('#stSize', 'fontSize', true); pick('#stFontFamily', 'font'); pick('#stWidth', 'width', true);
-  // 囲み：押したボタンの状態にする。いま選んでいるボタンをもう一度押すと囲みなし（引出し指示は「線のみ」に戻る）
-  $('#stBox').onclick = (e) => {
-    const v = e.target.closest('button')?.dataset.v;
-    if (!v) return;
-    const { a, type } = styleTarget();
-    onStyleInput('box', boxMode(type, a ? { ...a } : S.styles[type]) === v ? (type === 'callout' ? 'line' : 'none') : v);
-  };
+  $('#stBox').onclick = (e) => { const v = e.target.closest('button')?.dataset.v; if (v) onStyleInput('box', v); }; // 囲み：なし／線／線＋背景
   $('#stOpacity').addEventListener('change', () => onStyleInput('opacity', $('#stOpacity').value));
   $('#stColorCustom').addEventListener('change', (e) => onStyleInput('color', e.target.value));
   $('#stDash').onclick = (e) => { const v = e.target.closest('button')?.dataset.v; if (v) onStyleInput('dash', v); };

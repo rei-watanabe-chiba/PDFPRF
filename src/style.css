@@ -334,6 +334,7 @@ body.annot-dragging #annotList .lgroup { outline: 1px dashed #b9c6dd; outline-of
 #secStyle .rb button.sel { color: #1d5fd1; background: #e3ecfb; }
 #secStyle .rb svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; }
 #secStyle .rb svg text { fill: currentColor; stroke: none; font-family: "Yu Gothic UI", "Meiryo", sans-serif; }
-#secStyle #stBox svg { width: 44px; }
+#secStyle #stBox svg { width: 32px; }
+#secStyle .rb button:disabled { opacity: .35; pointer-events: none; }
 #secStyle #stBox svg .bgf { fill: currentColor; fill-opacity: .2; }
 #stFontFamily button.mincho { font-family: "Yu Mincho", "YuMincho", "MS Mincho", serif; }

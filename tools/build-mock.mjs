@@ -122,10 +122,10 @@ const STYLE_CARDS = (() => {
     return '<h2>スタイル</h2><section class="ctx" id="secStyle">' + h.replace(/^<section[^>]*>/, '').replace('</section>', '').replace(/ id="(lblColor|stOpacity|palColor|stColorCustom|stReset|propPreview)"/g, '') + '</section>';
   })(), note];
   return [
-    mk('テキストボックス：囲み＝線・背景', { size: 10, box: 'bg', width: 1, label: '色（線と文字）' }, '線幅・線種は囲みがあるときだけ使える'),
-    mk('テキストボックス：囲み＝線のみ', { size: 7, font: 'mincho', box: 'line', width: 2.5, dash: 'dashed', label: '色（線と文字）' }),
-    mk('テキストボックス：囲みなし', { size: 7, off: off('Width', 'Dash'), label: '色（線と文字）' }, '選んでいる囲みをもう一度押すと囲みなし。線幅・線種はグレー'),
-    mk('引出し指示（校正指示・テキスト引出し線）', { size: 7, box: 'line', width: 1, label: '色（線と文字）' }, '引出し線があるので線幅・線種は常に使える。囲みは「線のみ」と「線・背景」の切り替え（囲みなしにはならない）'),
+    mk('テキストボックス：囲み＝線＋背景', { size: 10, box: 'bg', width: 1, label: '色（線と文字）' }, '線幅・線種は囲みがあるときだけ使える'),
+    mk('テキストボックス：囲み＝線', { size: 7, font: 'mincho', box: 'line', width: 2.5, dash: 'dashed', label: '色（線と文字）' }),
+    mk('テキストボックス：囲みなし', { size: 7, box: 'none', off: off('Width', 'Dash'), label: '色（線と文字）' }, '囲みなし。線幅・線種はグレー'),
+    mk('引出し指示（校正指示・テキスト引出し線）', { size: 7, box: 'line', width: 1, label: '色（線と文字）' }, '引出し線があるので線幅・線種は常に使える。囲みは「線」と「線＋背景」の切り替え（「なし」は使えない）'),
     mk('矩形・楕円', { width: 2.5, off: off('Size', 'Font', 'Box'), label: '線の色' }, '塗りは廃止'),
     mk('直線・矢印・手書き', { width: 0.5, dash: 'dashed', off: off('Size', 'Font', 'Box'), label: '線の色' }),
     mk('取消線・下線・∧', { width: 1, off: off('Size', 'Font', 'Box', 'Dash'), label: '線の色' }),
