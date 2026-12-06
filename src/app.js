@@ -2244,8 +2244,8 @@ function insMarkIcons() {
   ];
 }
 const pBtns = (lv, cur, list, off = false) => list.map(([v, title, svg]) => `<button data-lv="${lv}" data-v="${v}" class="${cur === v ? 'sel' : ''}" title="${title}" aria-label="${title}"${off ? ' disabled' : ''}><svg viewBox="0 0 24 24">${svg}</svg></button>`).join('');
-// 階層1（モード）だけは文言つきのボタン
-const pTextBtns = (lv, cur, list) => list.map(([v, title, label]) => `<button data-lv="${lv}" data-v="${v}" class="${cur === v ? 'sel' : ''}" title="${title}">${label}</button>`).join('');
+// 階層1（モード）だけは、アイコンに文言をそえたボタン
+const pTextBtns = (lv, cur, list) => list.map(([v, title, label, svg]) => `<button data-lv="${lv}" data-v="${v}" class="${cur === v ? 'sel' : ''}" title="${title}"><svg viewBox="0 0 24 24">${svg}</svg><span>${label}</span></button>`).join('');
 function renderPanel() {
   const t = S.tool, g = GROUP_OF[t];
   const a = byId(S.selected);
@@ -2268,7 +2268,7 @@ function renderPanel() {
     const ins = S.pMode === 'ins', fix = S.pMode === 'fix';
     const onPlace = !!S.pMode, onMark = !!S.pPlace, onItem = fix && !!S.pMark, onLast = (ins && !!S.pMark) || (fix && !!S.pItem);
     const dim = (id, on) => $(id).classList.toggle('off', !on);
-    $('#segPMode').innerHTML = pTextBtns('mode', S.pMode, [['ins', '挿入：行の間に∧で文字を入れる', '挿入'], ['fix', '校正指示：なぞった文字に指示を付ける', '校正指示']]);
+    $('#segPMode').innerHTML = pTextBtns('mode', S.pMode, [['ins', '挿入：行の間に∧で文字を入れる', '挿入', PI.ins], ['fix', '校正指示：なぞった文字に指示を付ける', '校正指示', PI.fix]]);
     dim('#pLvPlace', onPlace);
     $('#segPPlace').innerHTML = pBtns('place', S.pPlace, ins
       ? [['std', '標準：行の下に∧、その上に文字', PI.insStd], ['leader', '引出し線：∧から引出し線の先に文字', PI.insLeader]]

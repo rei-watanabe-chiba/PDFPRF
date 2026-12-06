@@ -62,7 +62,7 @@ const proofCard = (st) => {
   const { mode, place, mark, item, sym } = st;
   const ins = mode === 'ins', fix = mode === 'fix';
   const onPlace = !!mode, onMark = !!place, onItem = fix && !!mark, onLast = (ins && !!mark) || (fix && !!item);
-  const txt = (cur, list) => `<div class="seg">${list.map(([v, l]) => `<button${cur === v ? ' class="sel"' : ''}>${l}</button>`).join('')}</div>`;
+  const txt = (cur, list) => `<div class="seg tools">${list.map(([v, l, svg]) => `<button${cur === v ? ' class="sel"' : ''}><svg viewBox="0 0 24 24">${svg}</svg><span>${l}</span></button>`).join('')}</div>`;
   const ic = (cur, list, on) => `<div class="seg tools">${list.map(([v, svg]) => `<button class="${cur === v ? 'sel' : ''}"${on ? '' : ' disabled'}><svg viewBox="0 0 24 24">${svg}</svg></button>`).join('')}</div>`;
   const placeList = ins ? [['std', PI.insStd], ['leader', PI.insLeader]] : [['std', PI.fixStd], ['leader', PI.fixLeader]];
   const markList = ins ? insMarkIcons({ pPlace: place }).map(([v, , svg]) => [v, svg]) : [['line', PI.line], ['diag', PI.diag], ['box', PI.box]];
@@ -81,7 +81,7 @@ const proofCard = (st) => {
   const rowIns = ins && mark === 'vline' ? '<div class="prow"><span>*文字認識なしの線設定</span><span><input type="number" value="12"> pt</span></div>' : '';
   const rowFix = fix && place === 'std' ? '<div class="prow"><span>*文字認識なしの距離</span><span><input type="number" value="2"> pt</span></div>' : '';
   return `<h2>校正</h2><section class="ctx">
-    ${txt(mode, [['ins', '挿入'], ['fix', '校正指示']])}
+    ${txt(mode, [['ins', '挿入', PI.ins], ['fix', '校正指示', PI.fix]])}
     <div class="${onPlace ? '' : 'off'}"><div class="lbl">指示テキストの位置</div>${ic(place, placeList, onPlace)}${rowIns}${rowFix}</div>
     <div class="${onMark ? '' : 'off'}"><div class="lbl">指示箇所の示し方</div>${ic(mark, markList, onMark)}</div>
     ${ins ? '' : `<div class="${onItem ? '' : 'off'}"><div class="lbl">指示する項目</div>${ic(item, itemList, onItem)}</div>`}
@@ -133,7 +133,7 @@ const page = `<!DOCTYPE html>
 <style>
 html, body { display: block !important; height: auto !important; overflow: auto !important; background: #e5e7eb; }
 body { margin: 0; padding: 18px; font-family: "Yu Gothic UI", "Meiryo", sans-serif; color: #222; }
-h1 { font-size: 18px; margin: 0 0 4px; } h2 { font-size: 15px; margin: 26px 0 8px; border-bottom: 1px solid #c9ced6; padding-bottom: 4px; }
+h1 { font-size: 18px; margin: 0 0 4px; } body > h2 { font-size: 15px; margin: 26px 0 8px; border-bottom: 1px solid #c9ced6; padding-bottom: 4px; }
 .m-s { margin: 0 0 12px; font-size: 12px; color: #555; }
 .m-row { display: flex; flex-wrap: wrap; gap: 14px; align-items: flex-start; }
 .m-card { width: 240px; } .m-cap { font-size: 12px; font-weight: bold; margin-bottom: 6px; min-height: 18px; }
