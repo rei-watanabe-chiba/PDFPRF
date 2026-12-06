@@ -10,7 +10,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const test = readFileSync(process.argv[2] || join(root, 'tools/smoke.js'), 'utf8');
 const exe = process.env.EDGE || 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
-const port = 9333;
+const port = +process.env.CDP_PORT || 9333;
 
 const work = mkdtempSync(join(tmpdir(), 'proof-cdp-'));
 const html = join(work, 'test.html');

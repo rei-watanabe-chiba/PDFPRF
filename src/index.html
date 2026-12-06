@@ -9,7 +9,7 @@
 </head>
 <body>
 <main>
-  <!-- 縦型ツールバー（右下に▸のあるボタンは長押し・右クリックで候補を切り替え） -->
+  <!-- 縦型ツールバー：選択・手のひら・校正・注記 -->
   <nav id="toolbox">
     <div id="toolGroups"></div>
     <div class="tb-sep"></div>
@@ -20,7 +20,6 @@
     <button id="btnExport" class="tb" disabled title="注釈付きPDFを書き出す (Ctrl+S)"></button>
     <input id="fileInput" type="file" accept="application/pdf" hidden>
   </nav>
-  <div id="flyout" hidden></div>
   <div id="exportPop" hidden>
     <h3>注釈付きPDFを書き出す</h3>
     <label class="prow chk" title="オン：レイヤーをPDFのレイヤーとして書き出し、Acrobatのレイヤーパネルで切り替え可能にします（Acrobatでは注釈の選択・文字編集ができなくなる場合があります）&#10;オフ：通常のコメントとして書き出し、Acrobatで自由に編集できます（非表示レイヤーの注釈は書き出しません）"><input type="checkbox" id="ocgExport"> PDFレイヤー化</label>
@@ -38,56 +37,62 @@
       <p class="hint">ドラッグで表示を移動します。どのツールでも Space を押しながらドラッグ、またはマウス中ボタンのドラッグで同じ操作ができます。</p>
     </section>
 
-    <section id="secTextForm" class="ctx">
-      <div class="seg" id="segTextForm">
-        <button data-v="freetext" title="テキストボックス (T)">ボックス</button>
-        <button data-v="callout" title="引出し線付きのテキストボックス (C)">引出し線</button>
+    <!-- 注記：校正指示ではない、デザイン・注記としての書き込み（テキスト・図形・マーカー・線引き・付箋） -->
+    <section id="secAnno" class="ctx">
+      <div class="seg tools" id="segAnno">
+        <button data-v="text" title="テキスト"><svg viewBox="0 0 20 20"><path d="M4 5V3.5h12V5M10 3.5v13M7.5 16.5h5"/></svg><span>テキスト</span></button>
+        <button data-v="shape" title="図形"><svg viewBox="0 0 20 20"><rect x="2.5" y="8" width="9" height="8" rx="1"/><circle cx="13" cy="7" r="4.5"/></svg><span>図形</span></button>
+        <button data-v="marker" title="マーカー"><svg viewBox="0 0 20 20"><path d="M12.5 3.5l4 4-6.5 6.5H6v-4z"/><path d="M3 17h14" stroke-width="2.6" opacity=".55"/></svg><span>マーカー</span></button>
+        <button data-v="line" title="線引き"><svg viewBox="0 0 20 20"><path d="M8 3.5h4M10 3.5v10M8 13.5h4" stroke-width="1.5"/><path d="M2.5 17.5h15" stroke-width="1.9"/></svg><span>線引き</span></button>
+        <button data-v="note" title="付箋"><svg viewBox="0 0 20 20"><path d="M4 4h12v9l-3.5 3.5H4z"/><path d="M16 13h-3.5v3.5M7 8h6M7 11h4"/></svg><span>付箋</span></button>
+      </div>
+      <div id="rowTextForm">
+        <div class="seg" id="segTextForm">
+          <button data-v="freetext" title="テキストボックス (T)">ボックス</button>
+          <button data-v="callout" title="引出し線付きのテキストボックス (C)">引出し線</button>
+        </div>
+      </div>
+      <div id="rowShape">
+        <div class="seg tools" id="segShape">
+          <button data-v="line" title="直線 (L)"><svg viewBox="0 0 20 20"><path d="M4 16L16 4"/></svg></button>
+          <button data-v="rect" title="矩形 (R)"><svg viewBox="0 0 20 20"><rect x="3.5" y="5" width="13" height="10" rx="1"/></svg></button>
+          <button data-v="ellipse" title="楕円 (E)"><svg viewBox="0 0 20 20"><ellipse cx="10" cy="10" rx="7" ry="5.5"/></svg></button>
+          <button data-v="arrow" title="矢印 (A)"><svg viewBox="0 0 20 20"><path d="M4 16L16 4M9 4h7v7"/></svg></button>
+          <button data-v="ink" title="手書き (P)"><svg viewBox="0 0 20 20"><path d="M3 14c2-5 4-7 5-5s-1 6 1 6 3-7 5-7 1 5 3 4"/></svg></button>
+        </div>
+      </div>
+      <div id="rowLineKind">
+        <div class="seg tools" id="segLineKind">
+          <button data-v="underline" title="文字をなぞる → 下線 (U)"><svg viewBox="0 0 24 24"><text x="12" y="16" text-anchor="middle" font-size="13">字</text><line x1="4" y1="20" x2="20" y2="20" class="r"/></svg><span>下線</span></button>
+          <button data-v="strike" title="文字をなぞる → 取消線 (X)"><svg viewBox="0 0 24 24"><text x="12" y="17" text-anchor="middle" font-size="11">字</text><line x1="3" y1="13.5" x2="21" y2="13.5" class="r"/></svg><span>取消線</span></button>
+        </div>
       </div>
     </section>
 
-    <!-- 挿入：標準（行の下に∧）・引出し線 -->
-    <section id="secIns" class="ctx">
-      <div class="seg tools" id="segIns">
-        <button data-v="std" title="行の下に∧、その上に文字"><svg viewBox="0 0 24 24"><text x="12" y="9" text-anchor="middle" font-size="8" class="rt">あ</text><path d="M3 15.5h7M14 15.5h7" stroke-width="1"/><path d="M9 21 L12 16.5 L15 21" class="r"/></svg><span>標準</span></button>
-        <button data-v="leader" title="∧＋引出し線の先に文字"><svg viewBox="0 0 24 24"><path d="M3 15.5h7M14 15.5h7" stroke-width="1"/><path d="M9 21 L12 16.5 L15 21" class="r"/><path d="M12 16.5 L17 9" class="r"/><text x="19.5" y="8" text-anchor="middle" font-size="7" class="rt">あ</text></svg><span>引出し線</span></button>
+    <!-- 校正：階層1 モード → 2 指示テキストの位置 → 3 指示箇所の示し方 → 4 指示する項目（校正指示のみ） → 5 中身。最後まで選ぶまでPDFには何も入らない。ボタンは絵だけ（説明は title） -->
+    <section id="secProof" class="ctx">
+      <div class="lbl">モード</div>
+      <div class="seg tools" id="segPMode"></div>
+      <div id="pLvPlace" hidden>
+        <div class="lbl" title="指示テキストを置く位置">指示テキストの位置</div>
+        <div class="seg tools" id="segPPlace"></div>
+        <div class="prow" id="rowInsLineH" title="*文字認識なしのPDF（スキャンなど）で、縦線を引く高さ。文字が読み取れる所では文字の高さに合わせます"><span>*文字認識なしの線設定</span><span><input type="number" id="insLineH" min="2" max="80" step="1"> pt</span></div>
+        <div class="prow" id="rowFixSymH" title="*文字認識なしのPDF（スキャンなど）で、印（クリック位置）から指示の文字の上端までの距離。文字が読み取れる所では行の下端のすぐ下に書きます"><span>*文字認識なしの距離</span><span><input type="number" id="fixSymH" min="0" max="40" step="1"> pt</span></div>
       </div>
-      <div class="lbl" title="∧の先端から挿入文字までつなぐ縦線（∧と同じグループの線注釈）を付けるかどうか">挿入記号</div>
-      <div class="seg tools" id="segInsLine">
-          <button data-v="none" title="縦線なし"><svg viewBox="0 0 24 24"><text x="12" y="9" text-anchor="middle" font-size="8" class="rt">あ</text><path d="M3 15.5h7M14 15.5h7" stroke-width="1"/><path d="M9 21 L12 16.5 L15 21" class="r"/></svg></button>
-          <button data-v="auto" title="縦線あり（自動）：文字の高さに合わせる"><svg viewBox="0 0 24 24"><text x="12" y="8" text-anchor="middle" font-size="7" class="rt">あ</text><path d="M3 15.5h7M14 15.5h7" stroke-width="1"/><path d="M12 16.5 V10" class="r"/><path d="M9 21 L12 16.5 L15 21" class="r"/></svg></button>
+      <div id="pLvMark" hidden>
+        <div class="lbl">指示箇所の示し方</div>
+        <div class="seg tools" id="segPMark"></div>
       </div>
-      <div class="prow" id="rowInsLineH" title="*文字認識なしのPDF（スキャンなど）で、縦線を引く高さ。文字が読み取れる所では文字の高さに合わせます"><span>*文字認識なしの線設定</span><span><input type="number" id="insLineH" min="2" max="80" step="1"> pt</span></div>
-    </section>
-
-    <!-- 指示：示し方・入れ方を選び、下の一覧（左に分類の縦タブ）から指示（トル・修正・校正記号）を選ぶ -->
-    <section id="secSym" class="ctx">
-      <div class="lbl">示し方</div>
-      <div class="seg tools" id="segSymMark">
-        <button data-v="line" title="文字をなぞる → 横線（取消線）＋指示"><svg viewBox="0 0 24 24"><text x="12" y="18" text-anchor="middle" font-size="13">字</text><line x1="3" y1="13" x2="21" y2="13" class="r"/></svg><span>線</span></button>
-        <button data-v="diag" title="文字をなぞる → 斜線＋指示"><svg viewBox="0 0 24 24"><text x="12" y="18" text-anchor="middle" font-size="13">字</text><line x1="5" y1="21" x2="19" y2="4" class="r"/></svg><span>斜線</span></button>
-        <button data-v="box" title="文字をなぞる → 四角囲み＋指示"><svg viewBox="0 0 24 24"><text x="12" y="18" text-anchor="middle" font-size="13">字</text><rect x="4" y="3.5" width="16" height="17" class="r"/></svg><span>四角</span></button>
-        <button data-v="underline" title="文字をなぞる → 下線＋指示"><svg viewBox="0 0 24 24"><text x="12" y="16" text-anchor="middle" font-size="13">字</text><line x1="4" y1="20" x2="20" y2="20" class="r"/></svg><span>下線</span></button>
-        <button data-v="none" title="印なし：クリックした位置に指示だけを置く"><svg viewBox="0 0 24 24"><text x="12" y="18" text-anchor="middle" font-size="13">字</text></svg><span>なし</span></button>
+      <div id="pLvItem" hidden>
+        <div class="lbl">指示する項目</div>
+        <div class="seg tools" id="segPItem"></div>
       </div>
-      <div class="lbl" title="校正指示を、引出し線で指すか、クリックした位置の真下に直接書くか">指示の入れ方</div>
-      <div class="seg tools" id="segSymPlace">
-        <button data-v="leader" title="引出し線付きで置く"><svg viewBox="0 0 24 24"><text x="9" y="19" text-anchor="middle" font-size="10">字</text><line x1="2" y1="15.5" x2="16" y2="15.5" class="r"/><path d="M9 12 L16 6" class="r"/><text x="19.5" y="7.5" text-anchor="middle" font-size="6" class="rt">指示</text></svg></button>
-        <button data-v="inline" title="引出し線なし：クリックした位置の真下（行間）に直接書く（ドラッグで引出し線付き）"><svg viewBox="0 0 24 24"><text x="12" y="14" text-anchor="middle" font-size="11">字</text><line x1="3" y1="10" x2="21" y2="10" class="r"/><text x="12" y="22" text-anchor="middle" font-size="7" class="rt">指示</text></svg></button>
-      </div>
-      <div class="prow" id="rowFixSymH" title="*文字認識なしのPDF（スキャンなど）で、印（クリック位置）から指示の文字の上端までの距離。文字が読み取れる所では行の下端のすぐ下に書きます"><span>*文字認識なしの距離</span><span><input type="number" id="fixSymH" min="0" max="40" step="1"> pt</span></div>
-      <div class="lbl">指示する項目</div>
-      <div id="symGrid"></div>
-    </section>
-
-    <section id="secMark" class="ctx">
-      <div class="seg tools" id="segLineKind">
-        <button data-v="underline" title="文字をなぞる → 下線 (U)"><svg viewBox="0 0 24 24"><text x="12" y="16" text-anchor="middle" font-size="13">字</text><line x1="4" y1="20" x2="20" y2="20" class="r"/></svg><span>下線</span></button>
-        <button data-v="strike" title="文字をなぞる → 取消線 (X)"><svg viewBox="0 0 24 24"><text x="12" y="17" text-anchor="middle" font-size="11">字</text><line x1="3" y1="13.5" x2="21" y2="13.5" class="r"/></svg><span>取消線</span></button>
+      <div id="pLvLast" hidden>
+        <div class="lbl" id="lblPLast"></div>
+        <div id="pLvSym" hidden><div id="symGrid"></div></div>
+        <div id="proofText" hidden></div>
       </div>
     </section>
-
-    <section id="secNote" class="ctx">
-      </section>
 
     <!-- 次に置く文字：テキスト・引出し線・修正・挿入で、先に入力してからPDFに置く -->
     <section id="secNext" class="ctx">

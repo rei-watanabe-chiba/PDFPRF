@@ -124,7 +124,7 @@ aside#left section + section { margin-top: 12px; padding-top: 8px; }
 .prow input[type=text] { flex: 1; min-width: 0; }
 .prow input[type=color] { width: 32px; height: 24px; padding: 0 1px; border: 1px solid #c8c8c8; border-radius: 4px; background: #fff; vertical-align: middle; }
 .st.off { display: none; }
-.seg[hidden] { display: none; }
+.seg[hidden], .prow[hidden], #secProof div[hidden], #secAnno div[hidden] { display: none; }
 .seg { display: flex; border: 1px solid #c8c8c8; border-radius: 5px; overflow: hidden; }
 .seg button { flex: 1; border: 0; border-radius: 0; padding: 4px 2px; font-size: 12px; background: #fff; }
 .seg button + button { border-left: 1px solid #d8d8d8; }
@@ -310,3 +310,6 @@ body.annot-dragging #annotList .lgroup { outline: 1px dashed #b9c6dd; outline-of
 
 .prow label { display: flex; align-items: center; gap: 4px; }
 .prow input[type=radio] { margin: 0; }
+/* 注記パネル：種類の下に、その中の切り替えを並べる */
+#secAnno > div + div, #secAnno > .seg + div { margin-top: 6px; }
+#secProof .seg.tools button { padding: 4px 0; }
