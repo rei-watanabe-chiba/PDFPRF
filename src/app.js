@@ -89,7 +89,7 @@ const TOOL_HINT = {
   pan: 'ドラッグで表示を移動',
   freetext: 'クリックで配置（ドラッグで幅を指定）',
   callout: '指示する箇所から余白へドラッグして入力',
-  line: 'ドラッグで描画', rect: 'ドラッグで描画', ellipse: 'ドラッグで描画', arrow: '始点から先端へドラッグ', ink: 'ドラッグで手書き',
+  line: '<text x="12" y="16" text-anchor="middle" font-size="10">文字</text><line x1="1" y1="12.5" x2="23" y2="12.5" class="r"/>',
   strike: '消す文字をなぞる → 取消線のみ。文字のない所は Alt＋ドラッグで範囲',
 };
 const INS_HINT = {
@@ -111,7 +111,7 @@ const ICONS = {
   arrow: '<path d="M4 16L16 4M9 4h7v7"/>',
   ink: '<path d="M3 14c2-5 4-7 5-5s-1 6 1 6 3-7 5-7 1 5 3 4"/>',
   symbol: '<circle cx="4.5" cy="15.5" r="1.3" style="fill:currentColor;stroke:none"/><path d="M5.5 14.5L10 10"/><rect x="9" y="3" width="9" height="7" rx="1.2"/><path d="M11.5 6.5h4"/>',
-  fix: '<text x="10" y="15" font-size="13" text-anchor="middle" font-family="Yu Gothic UI,Meiryo,sans-serif" style="fill:currentColor;stroke:none">字</text><path d="M2 10.5h16" stroke-width="1.8"/>',
+  fix: '<text x="9.5" y="17" text-anchor="middle" font-size="9">文字</text><line x1="1" y1="13.5" x2="18" y2="13.5" class="r"/><path d="M10 10.5 L16 4.5" class="r"/><rect x="15.5" y="2.5" width="7" height="4" rx=".8" class="r"/>',
   insert: '<path d="M5 17.5l5-6.5 5 6.5"/><rect x="6" y="2.5" width="8" height="5" rx="1"/>',
   highlight: '<path d="M12.5 3.5l4 4-6.5 6.5H6v-4z"/><path d="M3 17h14" stroke-width="2.6" opacity=".55"/>',
   strike: '<path d="M14 5.5c-.8-1.3-2.2-2-4-2-2.3 0-4 1.2-4 3 0 3.8 8 2.3 8 6.3 0 1.9-1.8 3.2-4.2 3.2-2 0-3.5-.8-4.3-2.3M3 10h14"/>',
@@ -2221,22 +2221,22 @@ function renderToolbar() {
 // ---------------------------------------------------------------- 左パネル（ツールに応じて切り替え）
 // 校正パネルのボタンの絵（24×24。.r は赤）。文言は載せない（説明は title）
 const PI = {
-  ins: '<text x="6" y="14" text-anchor="middle" font-size="11">字</text><text x="18" y="14" text-anchor="middle" font-size="11">字</text><path d="M9.5 22 L12 17.5 L14.5 22" class="r"/>',
+  ins: '<text x="5.5" y="13" text-anchor="middle" font-size="10">文</text><text x="18.5" y="13" text-anchor="middle" font-size="10">字</text><path d="M9.5 22 L12 17.5 L14.5 22" class="r"/>',
   fix: '<text x="9" y="17" text-anchor="middle" font-size="12">字</text><line x1="2" y1="12.5" x2="16" y2="12.5" class="r"/><path d="M9 9.5 L16 4" class="r"/><rect x="15.5" y="2.5" width="7" height="4" rx=".8" class="r"/>',
   insStd: '<text x="12" y="9" text-anchor="middle" font-size="8" class="rt">あ</text><path d="M3 15.5h7M14 15.5h7" stroke-width="1"/><path d="M9 21 L12 16.5 L15 21" class="r"/>',
   insLeader: '<path d="M3 15.5h7M14 15.5h7" stroke-width="1"/><path d="M9 21 L12 16.5 L15 21" class="r"/><path d="M12 16.5 L17 9" class="r"/><text x="19.5" y="8" text-anchor="middle" font-size="7" class="rt">あ</text>',
-  fixStd: '<text x="12" y="14" text-anchor="middle" font-size="11">字</text><line x1="3" y1="10" x2="21" y2="10" class="r"/><text x="12" y="22" text-anchor="middle" font-size="7" class="rt">指示</text>',
-  fixLeader: '<text x="9" y="19" text-anchor="middle" font-size="10">字</text><line x1="2" y1="15.5" x2="16" y2="15.5" class="r"/><path d="M9 12 L16 6" class="r"/><text x="19.5" y="7.5" text-anchor="middle" font-size="6" class="rt">指示</text>',
+  fixStd: '<text x="12" y="13" text-anchor="middle" font-size="10">文字</text><line x1="2" y1="9.5" x2="22" y2="9.5" class="r"/><text x="12" y="21.5" text-anchor="middle" font-size="7" class="rt">指示</text>',
+  fixLeader: '<text x="9" y="19" text-anchor="middle" font-size="8">文字</text><line x1="1" y1="15.5" x2="17" y2="15.5" class="r"/><path d="M9 12 L16 6" class="r"/><text x="19.5" y="7.5" text-anchor="middle" font-size="6" class="rt">指示</text>',
   line: '<text x="12" y="18" text-anchor="middle" font-size="13">字</text><line x1="3" y1="13" x2="21" y2="13" class="r"/>',
-  diag: '<text x="12" y="18" text-anchor="middle" font-size="13">字</text><line x1="5" y1="21" x2="19" y2="4" class="r"/>',
-  box: '<text x="12" y="18" text-anchor="middle" font-size="13">字</text><rect x="4" y="3.5" width="16" height="17" class="r"/>',
-  del: '<text x="12" y="19" text-anchor="middle" font-size="12">字</text><path d="M3 9 C6 2 11 2 9 7 C7 12 14 11 12 6 C11 3 17 2 21 5" class="r" fill="none"/>',
-  sym: '<circle cx="5" cy="19" r="1.5" fill="#e60012" stroke="none"/><path d="M6 18 L11 12" class="r"/><rect x="10" y="3.5" width="12" height="9" rx="1.5" class="r"/><path d="M13 8h6" class="r"/>',
-  edit: '<text x="8" y="17" text-anchor="middle" font-size="12">字</text><path d="M13 21 L14 16.5 L20.5 10 L23 12.5 L16.5 19 Z" class="r"/>',
+  diag: '<text x="12" y="16" text-anchor="middle" font-size="10">文字</text><line x1="4" y1="21" x2="20" y2="5" class="r"/>',
+  box: '<text x="12" y="16" text-anchor="middle" font-size="10">文字</text><rect x="1.5" y="6" width="21" height="13" class="r"/>',
+  del: '<text x="12" y="12.5" text-anchor="middle" font-size="10">文字</text><line x1="1" y1="9" x2="23" y2="9" class="r"/><text x="12" y="21" text-anchor="middle" font-size="8" class="rt">トル</text>',
+  sym: '<text x="12" y="12.5" text-anchor="middle" font-size="10">文字</text><rect x="1.5" y="2.5" width="21" height="13" class="r"/><text x="12" y="22" text-anchor="middle" font-size="8" class="rt">指示</text>',
+  edit: '<text x="12" y="12.5" text-anchor="middle" font-size="10">文字</text><line x1="1" y1="9" x2="23" y2="9" class="r"/><text x="12" y="21" text-anchor="middle" font-size="8" class="rt">修正</text>',
 };
 // 挿入の示し方：位置（標準／引出し線）に合わせて絵を変える。指示の文字の位置は描かず、記号の形だけで示す
 function insMarkIcons() {
-  const base = '<text x="5.5" y="14" text-anchor="middle" font-size="9">字</text><text x="18.5" y="14" text-anchor="middle" font-size="9">字</text><path d="M9.5 21.5 L12 17 L14.5 21.5" class="r"/>';
+  const base = '<text x="5.5" y="14" text-anchor="middle" font-size="9">文</text><text x="18.5" y="14" text-anchor="middle" font-size="9">字</text><path d="M9.5 21.5 L12 17 L14.5 21.5" class="r"/>';
   const lead = S.pPlace === 'leader';
   return [
     ['none', '記号のみ（∧だけ）', base + (lead ? '<path d="M12 17 L14 3.5 H21.5" class="r"/>' : '')],
@@ -2266,7 +2266,7 @@ function renderPanel() {
   // ---- 校正：階層ごとに、前の階層を選ぶまで無効（グレー）で表示
   if (g === 'proof') {
     const ins = S.pMode === 'ins', fix = S.pMode === 'fix';
-    const onPlace = !!S.pMode, onMark = !!S.pPlace, onItem = fix && !!S.pMark, onLast = (ins && !!S.pMark) || (fix && !!S.pItem);
+    const onPlace = !!S.pMode, onItem = fix && !!S.pPlace, onMark = ins ? !!S.pPlace : fix && !!S.pItem, onLast = (ins || fix) && !!S.pMark && (ins || !!S.pItem);
     const dim = (id, on) => $(id).classList.toggle('off', !on);
     $('#segPMode').innerHTML = pTextBtns('mode', S.pMode, [['ins', '挿入：行の間に∧で文字を入れる', '挿入', PI.ins], ['fix', '校正指示：なぞった文字に指示を付ける', '校正指示', PI.fix]]);
     dim('#pLvPlace', onPlace);
@@ -2276,12 +2276,12 @@ function renderPanel() {
     $('#insLineH').value = S.insLineH; $('#fixSymH').value = S.fixH;
     show('#rowInsLineH', ins && S.pMark === 'vline');
     show('#rowFixSymH', fix && S.pPlace === 'std');
-    dim('#pLvMark', onMark);
-    $('#segPMark').innerHTML = pBtns('mark', S.pMark, ins ? insMarkIcons()
-      : [['line', '取消線', PI.line], ['diag', '斜線', PI.diag], ['box', '囲い（四角囲み）', PI.box]], !onMark);
     show('#pLvItem', !ins); // 指示する項目は校正指示のときだけ
     dim('#pLvItem', onItem);
     $('#segPItem').innerHTML = pBtns('item', S.pItem, [['del', '削除（トル）', PI.del], ['sym', '校正指示（体裁・文字種・書体など）', PI.sym], ['edit', '文言修正（直す文字を入力）', PI.edit]], !onItem);
+    dim('#pLvMark', onMark);
+    $('#segPMark').innerHTML = pBtns('mark', S.pMark, ins ? insMarkIcons()
+      : [['line', '取消線', PI.line], ['diag', '斜線', PI.diag], ['box', '囲い（四角囲み）', PI.box]], !onMark);
     $('#lblPLast').textContent = fix && S.pItem === 'del' ? '削除の指示' : fix && S.pItem === 'sym' ? '校正指示' : ins ? '挿入する文字' : fix && S.pItem === 'edit' ? '直す文字' : '指示の内容';
     dim('#pLvLast', onLast);
   }
@@ -2331,7 +2331,7 @@ function armSymbol(txt) {
 // 分類の一覧 [キー, 名前, 項目]。左に分類の縦タブ、右にその分類の指示を並べる
 const SYM_CATS = () => [...SYMBOL_GROUPS.map(([g, l]) => [g, g, l]), ['my', '登録', S.mySymbols]];
 function renderSymbols() {
-  const live = S.pMode === 'fix' && (S.pItem === 'del' || S.pItem === 'sym');
+  const live = S.pMode === 'fix' && (S.pItem === 'del' || S.pItem === 'sym') && !!S.pMark;
   $('#pLvSym').hidden = !live;
   if (!live) return;
   const del = S.pItem === 'del';

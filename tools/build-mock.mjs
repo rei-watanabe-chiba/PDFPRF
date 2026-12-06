@@ -61,7 +61,7 @@ const propStrike = (cur, withGroup) => `<h2>選択中：取消線</h2><section c
 const proofCard = (st) => {
   const { mode, place, mark, item, sym } = st;
   const ins = mode === 'ins', fix = mode === 'fix';
-  const onPlace = !!mode, onMark = !!place, onItem = fix && !!mark, onLast = (ins && !!mark) || (fix && !!item);
+  const onPlace = !!mode, onItem = fix && !!place, onMark = ins ? !!place : fix && !!item, onLast = !!mark && (ins || !!item);
   const txt = (cur, list) => `<div class="seg tools">${list.map(([v, l, svg]) => `<button${cur === v ? ' class="sel"' : ''}><svg viewBox="0 0 24 24">${svg}</svg><span>${l}</span></button>`).join('')}</div>`;
   const ic = (cur, list, on) => `<div class="seg tools">${list.map(([v, svg]) => `<button class="${cur === v ? 'sel' : ''}"${on ? '' : ' disabled'}><svg viewBox="0 0 24 24">${svg}</svg></button>`).join('')}</div>`;
   const placeList = ins ? [['std', PI.insStd], ['leader', PI.insLeader]] : [['std', PI.fixStd], ['leader', PI.fixLeader]];
@@ -83,8 +83,8 @@ const proofCard = (st) => {
   return `<h2>校正</h2><section class="ctx">
     ${txt(mode, [['ins', '挿入', PI.ins], ['fix', '校正指示', PI.fix]])}
     <div class="${onPlace ? '' : 'off'}"><div class="lbl">指示テキストの位置</div>${ic(place, placeList, onPlace)}${rowIns}${rowFix}</div>
-    <div class="${onMark ? '' : 'off'}"><div class="lbl">指示箇所の示し方</div>${ic(mark, markList, onMark)}</div>
     ${ins ? '' : `<div class="${onItem ? '' : 'off'}"><div class="lbl">指示する項目</div>${ic(item, itemList, onItem)}</div>`}
+    <div class="${onMark ? '' : 'off'}"><div class="lbl">指示箇所の示し方</div>${ic(mark, markList, onMark)}</div>
     <div class="${onLast ? '' : 'off'}">${typing ? '' : `<div class="lbl">${lbl}</div>`}${last}</div></section>`;
 };
 const PN = { std: '標準', leader: '引出し線' }, MN = { line: '取消線', diag: '斜線', box: '囲い', none: '記号のみ', vline: '縦線あり' };
@@ -96,12 +96,12 @@ const proofCards = [
   ['校正指示を選んだ', proofCard({ mode: 'fix' })],
   ['校正指示：位置＝標準', proofCard({ mode: 'fix', place: 'std' })],
   ['校正指示：位置＝引出し線', proofCard({ mode: 'fix', place: 'leader' })],
-  ...['line', 'diag', 'box'].map((m) => [`校正指示：標準＋${MN[m]}`, proofCard({ mode: 'fix', place: 'std', mark: m })]),
-  ['項目＝削除（未選択）', proofCard({ mode: 'fix', place: 'std', mark: 'line', item: 'del' }), '削除の中身を選ぶまでPDFには入らない'],
-  ['項目＝削除（トル選択済み）', proofCard({ mode: 'fix', place: 'leader', mark: 'box', item: 'del', sym: 'トル' }), '最後まで選んだので、PDFに入れられる'],
-  ...SYMBOL_GROUPS.map(([c]) => [`項目＝校正指示：${c}`, proofCard({ mode: 'fix', place: 'std', mark: 'diag', item: 'sym', tab: c, sym: c === SYMBOL_GROUPS[0][0] ? SYMBOL_GROUPS[0][1][0] : undefined })]),
-  ['項目＝校正指示：登録', proofCard({ mode: 'fix', place: 'std', mark: 'line', item: 'sym', tab: '登録' })],
-  ['項目＝文言修正', proofCard({ mode: 'fix', place: 'std', mark: 'line', item: 'edit' }), '直す文字の入力欄が最後の階層'],
+  ...[['del', '削除'], ['sym', '校正指示'], ['edit', '文言修正']].map(([i, n]) => [`項目＝${n}（示し方は未選択）`, proofCard({ mode: 'fix', place: 'std', item: i }), '次の階層：指示箇所の示し方']),
+  ...['line', 'diag', 'box'].map((m) => [`削除：示し方＝${MN[m]}（中身は未選択）`, proofCard({ mode: 'fix', place: 'std', item: 'del', mark: m }), m === 'line' ? '削除の中身を選ぶまでPDFには入らない' : '']),
+  ['削除：トル選択済み', proofCard({ mode: 'fix', place: 'leader', item: 'del', mark: 'box', sym: 'トル' }), '最後まで選んだので、PDFに入れられる'],
+  ...SYMBOL_GROUPS.map(([c]) => [`校正指示：${c}`, proofCard({ mode: 'fix', place: 'std', item: 'sym', mark: 'box', tab: c, sym: c === SYMBOL_GROUPS[0][0] ? SYMBOL_GROUPS[0][1][0] : undefined })]),
+  ['校正指示：登録', proofCard({ mode: 'fix', place: 'std', item: 'sym', mark: 'box', tab: '登録' })],
+  ['文言修正：示し方＝取消線', proofCard({ mode: 'fix', place: 'std', item: 'edit', mark: 'line' }), '直す文字の入力欄が最後の階層'],
 ];
 // 注記パネル：テキスト・図形・マーカー・線引き・付箋
 const annoCard = (kind, sub) => {

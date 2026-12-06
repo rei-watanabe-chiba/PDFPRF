@@ -63,8 +63,8 @@
       </div>
       <div id="rowLineKind">
         <div class="seg tools" id="segLineKind">
-          <button data-v="underline" title="文字をなぞる → 下線 (U)"><svg viewBox="0 0 24 24"><text x="12" y="16" text-anchor="middle" font-size="13">字</text><line x1="4" y1="20" x2="20" y2="20" class="r"/></svg><span>下線</span></button>
-          <button data-v="strike" title="文字をなぞる → 取消線 (X)"><svg viewBox="0 0 24 24"><text x="12" y="17" text-anchor="middle" font-size="11">字</text><line x1="3" y1="13.5" x2="21" y2="13.5" class="r"/></svg><span>取消線</span></button>
+          <button data-v="underline" title="文字をなぞる → 下線 (U)"><svg viewBox="0 0 24 24"><text x="12" y="16" text-anchor="middle" font-size="10">文字</text><line x1="3" y1="20" x2="21" y2="20" class="r"/></svg><span>下線</span></button>
+          <button data-v="strike" title="文字をなぞる → 取消線 (X)"><svg viewBox="0 0 24 24"><text x="12" y="17" text-anchor="middle" font-size="10">文字</text><line x1="2" y1="13" x2="21" y2="13.5" class="r"/></svg><span>取消線</span></button>
         </div>
       </div>
     </section>
@@ -78,13 +78,13 @@
         <div class="prow" id="rowInsLineH" title="*文字認識なしのPDF（スキャンなど）で、縦線を引く高さ。文字が読み取れる所では文字の高さに合わせます"><span>*文字認識なしの線設定</span><span><input type="number" id="insLineH" min="2" max="80" step="1"> pt</span></div>
         <div class="prow" id="rowFixSymH" title="*文字認識なしのPDF（スキャンなど）で、印（クリック位置）から指示の文字の上端までの距離。文字が読み取れる所では行の下端のすぐ下に書きます"><span>*文字認識なしの距離</span><span><input type="number" id="fixSymH" min="0" max="40" step="1"> pt</span></div>
       </div>
-      <div id="pLvMark">
-        <div class="lbl">指示箇所の示し方</div>
-        <div class="seg tools" id="segPMark"></div>
-      </div>
       <div id="pLvItem">
         <div class="lbl">指示する項目</div>
         <div class="seg tools" id="segPItem"></div>
+      </div>
+      <div id="pLvMark">
+        <div class="lbl">指示箇所の示し方</div>
+        <div class="seg tools" id="segPMark"></div>
       </div>
       <div id="pLvLast">
         <div class="lbl" id="lblPLast"></div>
