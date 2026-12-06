@@ -152,6 +152,7 @@ aside.m-aside { width: 236px !important; height: auto !important; box-sizing: bo
 .m-d summary { font-size: 11px; color: #1d4fa8; cursor: pointer; margin: 6px 0 2px; }
 .m-aside section[hidden] { display: block !important; }
 .m-aside .off { opacity: .4; pointer-events: none; }
+.m-aside .fl textarea { display: block; width: 100%; box-sizing: border-box; border: 0; outline: 0; background: none; padding: 8px 8px 14px; resize: none; }
 .m-aside .symgrid button.active { background: #1d5fd1; color: #fff; }
 </style></head><body>
 <h1>PDF校正ツール デザインモック</h1>

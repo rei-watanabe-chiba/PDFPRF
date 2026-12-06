@@ -330,8 +330,7 @@ body.annot-dragging #annotList .lgroup { outline: 1px dashed #b9c6dd; outline-of
 .prow label { display: flex; align-items: center; gap: 4px; }
 .prow input[type=radio] { margin: 0; }
 /* 注記パネル：種類の下に、その中の切り替えを並べる */
-#secAnno > div + div, #secAnno > .seg + div { margin-top: 6px; }
-#secProof .seg.tools button { padding: 4px 0; }
+#secAnno .seg.tools button, #secProof .seg.tools button { padding: 4px 0; }
 
 </style>
 </head>
@@ -375,12 +374,14 @@ body.annot-dragging #annotList .lgroup { outline: 1px dashed #b9c6dd; outline-of
         <button data-v="note" title="付箋"><svg viewBox="0 0 20 20"><path d="M4 4h12v9l-3.5 3.5H4z"/><path d="M16 13h-3.5v3.5M7 8h6M7 11h4"/></svg><span>付箋</span></button>
       </div>
       <div id="rowTextForm">
-        <div class="seg" id="segTextForm">
-          <button data-v="freetext" title="テキストボックス (T)">ボックス</button>
-          <button data-v="callout" title="引出し線付きのテキストボックス (C)">引出し線</button>
+        <div class="lbl">テキストの形式</div>
+        <div class="seg tools" id="segTextForm">
+          <button data-v="freetext" title="テキストボックス (T)" aria-label="ボックス"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" class="r"/><path d="M7 12h10" class="r"/></svg></button>
+          <button data-v="callout" title="引出し線付きのテキストボックス (C)" aria-label="引出し線"><svg viewBox="0 0 24 24"><circle cx="4.5" cy="19" r="1.5" fill="#e60012" stroke="none"/><path d="M6 18 L11 12" class="r"/><rect x="10" y="3.5" width="12" height="9" rx="1.5" class="r"/><path d="M13 8h6" class="r"/></svg></button>
         </div>
       </div>
       <div id="rowShape">
+        <div class="lbl">図形の種類</div>
         <div class="seg tools" id="segShape">
           <button data-v="line" title="直線 (L)"><svg viewBox="0 0 20 20"><path d="M4 16L16 4"/></svg></button>
           <button data-v="rect" title="矩形 (R)"><svg viewBox="0 0 20 20"><rect x="3.5" y="5" width="13" height="10" rx="1"/></svg></button>
@@ -390,9 +391,10 @@ body.annot-dragging #annotList .lgroup { outline: 1px dashed #b9c6dd; outline-of
         </div>
       </div>
       <div id="rowLineKind">
+        <div class="lbl">線の種類</div>
         <div class="seg tools" id="segLineKind">
-          <button data-v="underline" title="文字をなぞる → 下線 (U)"><svg viewBox="0 0 24 24"><text x="12" y="16" text-anchor="middle" font-size="10">文字</text><line x1="3" y1="20" x2="21" y2="20" class="r"/></svg><span>下線</span></button>
-          <button data-v="strike" title="文字をなぞる → 取消線 (X)"><svg viewBox="0 0 24 24"><text x="12" y="17" text-anchor="middle" font-size="10">文字</text><line x1="2" y1="13" x2="21" y2="13.5" class="r"/></svg><span>取消線</span></button>
+          <button data-v="underline" title="文字をなぞる → 下線 (U)" aria-label="下線"><svg viewBox="0 0 24 24"><text x="12" y="16" text-anchor="middle" font-size="10">文字</text><line x1="3" y1="20" x2="21" y2="20" class="r"/></svg></button>
+          <button data-v="strike" title="文字をなぞる → 取消線 (X)" aria-label="取消線"><svg viewBox="0 0 24 24"><text x="12" y="17" text-anchor="middle" font-size="10">文字</text><line x1="2" y1="13" x2="21" y2="13.5" class="r"/></svg></button>
         </div>
       </div>
     </section>
