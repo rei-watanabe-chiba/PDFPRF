@@ -106,7 +106,7 @@ export function fitText(a) {
   if (a.type === 'symbol' || a.autoW) { // 記号は文字幅に合わせる
     const w = Math.max(...(a.text || ' ').split('\n').map((l) => textWidth(l, fs)), fs);
     const nw = w + 2 * pad + 4;
-    shift = a.anchorL ? 0 : (W - nw) / 2; W = nw; // 中央を保つ（anchorL：左端を保つ。∧の右隣の挿入文字）
+    shift = a.anchorL ? 0 : a.anchorR ? W - nw : (W - nw) / 2; W = nw; // 中央を保つ（anchorL／anchorR：左端／右端を保つ。挿入記号の脇の文字）
   }
   const n = wrapText(a.text, Math.max(fs, W - 2 * pad), fs).length;
   const ux = corners(a.rect, a.rot || 0);
@@ -142,6 +142,15 @@ export function markShapes(a, rot = a.rot || 0) {
   if (a.mark === 'diag') return [[c.bl, c.tr]];
   if (a.mark === 'box') return [[c.tl, c.tr, c.br, c.bl, c.tl]];
   return [strikeLine(a, rot)];
+}
+
+// 挿入記号の形（折れ線の3点：脚・先端・脚）。先端 a.pt が行（列）の境目に触れる。
+// 横書き：下付き＝∧（行の下）、down＝上付き＝∨（行の上）。縦書き（vert）：下付き＝列の左に ＞、down＝列の右に ＜
+export function caretPoints(a) {
+  const [x, y] = a.pt, s = 5, k = a.down ? -1 : 1;
+  return a.vert
+    ? [[x - k * s * 1.4, y + s], [x, y], [x - k * s * 1.4, y - s]]
+    : [[x - s, y - k * s * 1.4], [x, y], [x + s, y - k * s * 1.4]];
 }
 
 // 引出し線の接続点（枠の、アンカーに面した辺の中点）
@@ -401,6 +410,12 @@ export async function importPdf(bytes, opts = {}) {
         const down = text(d, 'ProofCaret') === 'Down';
         return { ...a, type: 'caret', pt: [(r[0] + r[2]) / 2, down ? r[1] : r[3]], ...(down ? { down: true } : {}) };
       }
+      case 'PolyLine': {
+        // このツールの上付き・縦書きの挿入記号（/ProofCaret 付き）。ほかの折れ線は取り込まない
+        const pk = text(d, 'ProofCaret'), v = nums(d.get(N('Vertices')));
+        if (!pk || !v || v.length < 6) return null;
+        return { ...a, type: 'caret', pt: [v[2], v[3]], ...(pk === 'Up' || pk === 'VRight' ? { down: true } : {}), ...(pk[0] === 'V' ? { vert: true } : {}) };
+      }
       case 'Text': return { ...a, type: 'note', pt: [r[0], r[3]] };
       case 'FreeText': {
         const da = text(d, 'DA') || '';
@@ -627,12 +642,25 @@ export async function exportPdf(baseBytes, annots0, layers, opts = {}) {
         break;
       }
       case 'caret': {
-        const [x, y] = a.pt, s = 5, k = a.down ? -1 : 1; // down：行の上に付ける∨（挿入の「上」）
-        d.Subtype = 'Caret';
-        d.Sy = 'None';
-        if (a.down) d.ProofCaret = PDFString.of('Down'); // 補助キー（Acrobat は通常の挿入として扱う）
-        rect = a.down ? [x - s - w, y - w, x + s + w, y + s * 1.4 + w] : [x - s - w, y - s * 1.4 - w, x + s + w, y + w];
-        ops = `1 j ${f(w)} w ${col} RG ${f(x - s)} ${f(y - k * s * 1.4)} m ${f(x)} ${f(y)} l ${f(x + s)} ${f(y - k * s * 1.4)} l S`;
+        const [x, y] = a.pt, s = 5;
+        if (!a.vert && !a.down) {
+          // 下付きの∧（横書き）：Acrobat の標準の挿入記号（Caret）
+          d.Subtype = 'Caret';
+          d.Sy = 'None';
+          rect = [x - s - w, y - s * 1.4 - w, x + s + w, y + w];
+          ops = `1 j ${f(w)} w ${col} RG ${f(x - s)} ${f(y - s * 1.4)} m ${f(x)} ${f(y)} l ${f(x + s)} ${f(y - s * 1.4)} l S`;
+        } else {
+          // 上付き・縦書き：Caret は下付きの∧しか表せないので、標準の PolyLine（折れ線）にし、/ProofCaret で元の形に戻せるようにする
+          const pts = caretPoints(a);
+          d.Subtype = 'PolyLine';
+          d.Vertices = pts.flat().map(f);
+          d.LE = ['None', 'None'];
+          d.BS = bs;
+          d.Subj = PDFHexString.fromText('挿入記号');
+          d.ProofCaret = PDFString.of(a.vert ? (a.down ? 'VRight' : 'VLeft') : 'Up');
+          rect = bboxOf(pts, w + 1);
+          ops = `1 J 1 j ${f(w)} w ${col} RG ${poly(pts)} S`;
+        }
         break;
       }
       case 'note': {

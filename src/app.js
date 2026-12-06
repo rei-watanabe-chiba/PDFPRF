@@ -1,7 +1,7 @@
 // pdf.js は古いブラウザにも対応した legacy 版を同梱して使う（ネット接続不要）
 import * as pdfjsLib from '../node_modules/pdfjs-dist/legacy/build/pdf.mjs';
 import {
-  importPdf, exportPdf, layoutText, fitText, calloutJoint, calloutDotR, arrowHead, strikeLine, markShapes, textWidth, FIX_MARKS, TEXT_TYPES, SUBJ, fillOf, dashArray, strokeW, padOf, DEFAULT_LAYER, DEFAULT_COLOR,
+  importPdf, exportPdf, layoutText, fitText, calloutJoint, calloutDotR, arrowHead, caretPoints, strikeLine, markShapes, textWidth, FIX_MARKS, TEXT_TYPES, SUBJ, fillOf, dashArray, strokeW, padOf, DEFAULT_LAYER, DEFAULT_COLOR,
 } from './pdfio.js';
 
 // ---------------------------------------------------------------- pdf.js の準備
@@ -153,6 +153,7 @@ function loadUi() {
     symTab: u.symTab || SYMBOL_GROUPS[0][0],
     // 校正の選択（起動のたびに初期値から。保存しない）。pPlace: std／leader（初期値 std）、pItem: del／sym／edit／ins、pMark: 挿入は none／vline・それ以外は line／diag／box、pSym: 削除・指示の中身
     pPlace: 'std', pMark: null, pItem: null, pSym: null,
+    insUp: false, // 挿入記号の位置：false＝下付き（横書きは∧・縦書きは列の左）、true＝上付き（∨・縦書きは列の右）
     symLeader: false, symMark: 'line', insLine: true, insLineH: u.insLineH >= 2 && u.insLineH <= 80 ? +u.insLineH : 12,
     insMode: ['std', 'leader'].includes(u.insMode) ? u.insMode : u.insLeader ? 'leader' : 'std',
     lineKind: u.lineKind === 'strike' ? 'strike' : 'underline', // 下線ツールで引く線：下線／取消線
@@ -523,24 +524,33 @@ function markVertical(out) {
     if (dx < Math.min(a.x2 - a.x1, b.x2 - b.x1) * 0.3 && dy > ha * 0.5 && dy < ha * 2.2) a.v = b.v = true;
   }
 }
-// 挿入・校正指示の位置合わせ：点の近く（画面16px以内）の文字の境目（文字の左右の近い方の端）。
-// 返り値は PDF座標 { x：境目, y1：行の下端, y2：行の上端 }。文字がない・縦書きなら null（クリック位置のまま）
-function gapAt(p, pt) {
+// 挿入・校正指示の位置合わせ：点の近く（画面16px以内）の文字の境目。
+// 横書き：文字の左右の近い方の端。返り値は PDF座標 { x：境目, y1：行の下端, y2：行の上端 }
+// 縦書き（v）：文字の上下の近い方の端。記号は列の左（下付き）か右（up＝上付き）の端に付く。返り値は { v:true, x：記号の先端の x, y1=y2：境目, x1, x2：列の左右端 }
+// 文字がなければ null（クリック位置のまま）
+function gapAt(p, pt, up = S.insUp) {
   const ci = nearestChar(p, pt, 16);
   if (ci < 0) return null;
   const c = p.chars[ci];
-  if (c.v) return null;
-  const [x] = toPdf(p, pt);
+  const [x, y] = toPdf(p, pt);
+  if (c.v) {
+    const yy = y > (c.y1 + c.y2) / 2 ? c.y2 : c.y1;
+    return { v: true, x: up ? c.x2 : c.x1, y1: yy, y2: yy, x1: c.x1, x2: c.x2 };
+  }
   return { x: x < (c.x1 + c.x2) / 2 ? c.x1 : c.x2, y1: c.y1, y2: c.y2 };
 }
-// 挿入・校正指示ツールで、文字の上にマウスがあるとき、置かれる位置（文字の境目）を赤い縦線で示す
+// 境目 gap に置く挿入記号の先端（横書きの上付きは行の上端、それ以外は下端）
+const gapPt = (gap, up) => [gap.x, !gap.v && up ? gap.y2 : gap.y1];
+// 挿入・校正指示ツールで、文字の上にマウスがあるとき、置かれる位置（文字の境目）を赤い線で示す（横書きは縦線、縦書きは横線）
 function showGap(p, gap) {
   let ln = p.svg.querySelector('line.gaphint');
   p.svg.classList.toggle('ongap', !!gap);
   if (!gap) { ln?.remove(); return; }
   if (!ln) ln = el('line', { class: 'gaphint' }, p.svg);
-  const [x, y1] = toScreen(p, [gap.x, gap.y1]), [, y2] = toScreen(p, [gap.x, gap.y2]);
-  Object.entries({ x1: x, x2: x, y1, y2 }).forEach(([k, v]) => ln.setAttribute(k, v));
+  const g = gap.v
+    ? (() => { const [x1, y] = toScreen(p, [gap.x1, gap.y1]), [x2] = toScreen(p, [gap.x2, gap.y1]); return { x1, x2, y1: y, y2: y }; })()
+    : (() => { const [x, y1] = toScreen(p, [gap.x, gap.y1]), [, y2] = toScreen(p, [gap.x, gap.y2]); return { x1: x, x2: x, y1, y2 }; })();
+  Object.entries(g).forEach(([k, v]) => ln.setAttribute(k, v));
 }
 // 画面上の点に最も近い文字（縦のずれを重く見る）。tol（画面px）より遠ければ -1
 function nearestChar(p, pt, tol = Infinity) {
@@ -742,7 +752,7 @@ function drawPage(p) {
         break;
       case 'caret': {
         const [x, y] = a.pt, s = 5, k = a.down ? -1 : 1; // down：行の上に付ける∨（挿入の「上」）
-        const d = path([[x - s, y - k * s * 1.4], [x, y], [x + s, y - k * s * 1.4]].map((q) => toScreen(p, q)));
+        const d = path(caretPoints(a).map((q) => toScreen(p, q)));
         el('path', { d, ...stroke }, g); hit(d);
         const [tx, ty] = toScreen(p, [x + s + 2, y - k * s * 1.4]);
         // 挿入指示（文字枠と結び付いた∧）は文字を描かない：文字は枠の1か所だけ（Acrobat でも∧の文字はポップアップのみ）
@@ -896,10 +906,14 @@ function placeSymbol(p, pt, txt, gap = null) {
 
 // 挿入の縦線：∧の先端から文字の上端まで。別の線注釈にして、∧と同じグループに入れる（Acrobat でも標準の線として編集できる）
 // 文字の境目では文字の高さ、読み取れない位置（gap なし）では左パネルの高さ（S.insLineH）。縦線「なし」なら付けない
+// 挿入記号を作る（gap があれば、その境目。縦書きなら vert、上付きなら down）
+const newCaret = (p, d) => newAnnot('caret', p, { pt: toPdf(p, d.start), ...(d.gap?.v ? { vert: true } : {}), ...(S.insUp ? { down: true } : {}) });
 function addInsertLine(p, caret, gap) {
   if (!S.insLine) return null;
   const [x, y] = caret.pt;
-  const l = newAnnot('line', p, { points: [[x, y], [x, gap ? gap.y2 : y + S.insLineH]], color: caret.color, width: 1, dash: 'solid', opacity: 1 }, { noUndo: true });
+  // 縦線：記号の先端から文字の反対側まで。縦書きは横線、上付きは下へ
+  const end = caret.vert ? [caret.down ? gap.x1 : gap.x2, y] : [x, gap ? (caret.down ? gap.y1 : gap.y2) : y + (caret.down ? -1 : 1) * S.insLineH];
+  const l = newAnnot('line', p, { points: [[x, y], end], color: caret.color, width: 1, dash: 'solid', opacity: 1 }, { noUndo: true });
   l.gid = caret.id;
   caret.gid = caret.id;
   return l;
@@ -927,13 +941,16 @@ function addTraceCallout(p, target, anchor, text) {
 function addInsertBeside(p, caret, text) {
   const sc = p.viewport.scale, at = toScreen(p, caret.pt);
   const fs = proofFs(p, caret.pt);
-  // ∧の右隣（文字の上端を∧の先端＝行の下端にそろえ、上の行に重ならないようにする）。上の∨なら行の上端に文字の下端をそろえる。左端を固定して伸びる（anchorL）
+  // ∧の右隣（文字の上端を∧の先端＝行の下端にそろえ、上の行に重ならないようにする）。上の∨なら行の上端に文字の下端をそろえる。基準の端を固定して伸びる（anchorL／anchorR）
   const pad = padOf({ stroke: false });
   const w = (textWidth(text || ' ', fs) + 2 * pad + 4) * sc, h = fs * 1.4 * sc;
-  const x0 = at[0] + (5 + 2 - pad) * sc, y0 = at[1] - (caret.down ? fs + pad : pad) * sc;
+  // 横書き：記号の右隣。縦書き：記号の外側の隣（下付き＝列の左側なら記号の左、上付き＝右側なら記号の右）で、高さの中央を記号にそろえる
+  const right = !caret.vert || caret.down;
+  const x0 = caret.vert ? (right ? at[0] + (9 - pad) * sc : at[0] - (9 - pad - 4) * sc - w) : at[0] + (5 + 2 - pad) * sc;
+  const y0 = caret.vert ? at[1] - h / 2 : at[1] - (caret.down ? fs + pad : pad) * sc;
   const t = newAnnot('freetext', p, {
     rect: pdfRect(p, [x0, y0], [x0 + w, y0 + h]),
-    text, link: caret.id, autoW: true, anchorL: true, align: 0, stroke: false, width: 0, fill: null, fontSize: fs,
+    text, link: caret.id, autoW: true, ...(right ? { anchorL: true } : { anchorR: true }), align: 0, stroke: false, width: 0, fill: null, fontSize: fs,
   }, { noUndo: true });
   caret.link = t.id;
   caret.gid = t.gid = caret.id;
@@ -1044,7 +1061,7 @@ function annotDist(p, a, q) {
     case 'line': case 'arrow': return polyDist(a.points.map((x) => toScreen(p, x))) - hw;
     case 'ink': return Math.min(...a.strokes.map((s) => polyDist(s.map((x) => toScreen(p, x))))) - hw;
     case 'highlight': case 'strike': case 'underline': return Math.min(...(a.quads || [a.rect]).map((x) => rectDist(q, scrRect(p, x))));
-    case 'caret': { const [x, y] = a.pt; return rectDist(q, scrRect(p, a.down ? [x - 5, y, x + 5, y + 7] : [x - 5, y - 7, x + 5, y])); }
+    case 'caret': { const ps = caretPoints(a); return rectDist(q, scrRect(p, [Math.min(...ps.map((v) => v[0])), Math.min(...ps.map((v) => v[1])), Math.max(...ps.map((v) => v[0])), Math.max(...ps.map((v) => v[1]))])); }
     case 'note': return rectDist(q, scrRect(p, [a.pt[0], a.pt[1] - 18, a.pt[0] + 18, a.pt[1]]));
     case 'rect': case 'ellipse': {
       const r = scrRect(p, a.rect);
@@ -1170,7 +1187,7 @@ function onDown(e, p) {
     // 引出し線：クリックでも引出し線の先に文字。ドラッグで文字の位置を指定（判定は onMove / onUp）
     // PDFの文字の近くなら、文字の境目（行の下端）に合わせる
     const gap = gapAt(p, pt);
-    const start = gap ? toScreen(p, [gap.x, gap.y1]) : pt;
+    const start = gap ? toScreen(p, gapPt(gap, S.insUp)) : pt;
     S.drag = { mode: 'insdown', p, start, a: null, gap };
     try { p.svg.setPointerCapture(e.pointerId); } catch { /* 合成イベント */ }
     return;
@@ -1230,7 +1247,7 @@ function onMove(e) {
   if (dist > 3) d.moved = true;
   if (d.mode === 'insdown') {
     if (dist <= 6 || S.insMode !== 'leader') return; // 標準はドラッグしても引出し線にしない
-    const caret = newAnnot('caret', p, { pt: toPdf(p, d.start) });
+    const caret = newCaret(p, d);
     addInsertLine(p, caret, d.gap);
     const pre = nextText('insert');
     d.a = addTraceCallout(p, caret, d.start, pre);
@@ -1311,7 +1328,7 @@ function onUp() {
     return;
   }
   if (d.mode === 'insdown') {
-    const caret = newAnnot('caret', p, { pt: toPdf(p, d.start) });
+    const caret = newCaret(p, d);
     addInsertLine(p, caret, d.gap);
     const pre = nextText('insert');
     const t = S.insMode === 'leader' ? addTraceCallout(p, caret, d.start, pre) : addInsertBeside(p, caret, pre);
@@ -1393,8 +1410,8 @@ function snapMarkRect(p, a) {
 function snapToText(p, a, o) {
   const sc = p.viewport.scale;
   if (a.type === 'caret') {
-    const gap = gapAt(p, toScreen(p, a.pt));
-    if (gap) a.pt = [gap.x, a.down ? gap.y2 : gap.y1];
+    const gap = gapAt(p, toScreen(p, a.pt), !!a.down);
+    if (gap) { a.pt = gapPt(gap, !!a.down); if (gap.v) a.vert = true; else delete a.vert; }
     return;
   }
   if (MARK_TYPES.includes(a.type) && snapMarkRect(p, a)) return;
@@ -2225,8 +2242,16 @@ const PI = {
 };
 // 挿入の示し方：位置（標準／引出し線）に合わせて絵を変える。指示の文字の位置は描かず、記号の形だけで示す
 function insMarkIcons() {
-  const base = '<text x="5.5" y="14" text-anchor="middle" font-size="9">文</text><text x="18.5" y="14" text-anchor="middle" font-size="9">字</text><path d="M9.5 21.5 L12 17 L14.5 21.5" class="r"/>';
-  const lead = S.pPlace === 'leader';
+  const lead = S.pPlace === 'leader', up = S.insUp;
+  const chars = (y) => `<text x="5.5" y="${y}" text-anchor="middle" font-size="9">文</text><text x="18.5" y="${y}" text-anchor="middle" font-size="9">字</text>`;
+  if (up) { // 上付き：∨が文字の上
+    const base = chars(20) + '<path d="M9.5 2.5 L12 7 L14.5 2.5" class="r"/>';
+    return [
+      ['none', '記号のみ（∨だけ）', base + (lead ? '<path d="M12 7 L14 20.5 H21.5" class="r"/>' : '')],
+      ['vline', '縦線あり（∨の先端から縦線）', base + (lead ? '<path d="M12 7 V14.5 L14.5 20.5 H21.5" class="r"/>' : '<path d="M12 7 V21" class="r"/>')],
+    ];
+  }
+  const base = chars(14) + '<path d="M9.5 21.5 L12 17 L14.5 21.5" class="r"/>';
   return [
     ['none', '記号のみ（∧だけ）', base + (lead ? '<path d="M12 17 L14 3.5 H21.5" class="r"/>' : '')],
     ['vline', '縦線あり（∧の先端から縦線）', base + (lead ? '<path d="M12 17 V9.5 L14.5 3.5 H21.5" class="r"/>' : '<path d="M12 17 V3" class="r"/>')],
@@ -2265,6 +2290,8 @@ function renderPanel() {
     $('#segPMark').innerHTML = pBtns('mark', S.pMark, ins ? insMarkIcons()
       : [['line', '取消線', PI.line], ['diag', '斜線', PI.diag], ['box', '囲い（四角囲み）', PI.box]], !onMark);
     // 文字認識なしPDF用の設定：挿入は縦線の高さ、それ以外は標準のときの距離
+    show('#rowInsSide', ins);
+    $('#segInsSide').querySelectorAll('button').forEach((b) => b.classList.toggle('sel', (b.dataset.v === 'up') === S.insUp));
     show('#rowInsLineH', ins && S.pMark === 'vline');
     show('#rowFixSymH', !!item && !ins && S.pPlace === 'std');
     $('#lblPLast').textContent = item === 'del' ? '削除の指示' : item === 'sym' ? '指示' : ins ? '挿入するテキスト' : item === 'edit' ? '修正後のテキスト' : '指示の内容';
@@ -2383,6 +2410,7 @@ function init() {
     const v = b.dataset.v;
     switch (b.dataset.lv) {
       case 'place': S.pPlace = v; break;
+      case 'side': S.insUp = v === 'up'; break;
       case 'mark': S.pMark = v; break;
       case 'item': setItem(v); break;
     }

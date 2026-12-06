@@ -64,7 +64,7 @@ const proofCard = (st) => {
   const onItem = !!place, onMark = onItem && !!item, onLast = onMark && !!mark;
   const txt = (cur, list, on = true) => `<div class="seg tools">${list.map(([v, l, svg]) => `<button${cur === v ? ' class="sel"' : ''}${on ? '' : ' disabled'}><svg viewBox="0 0 24 24">${svg}</svg><span>${l}</span></button>`).join('')}</div>`;
   const ic = (cur, list, on) => `<div class="seg tools">${list.map(([v, svg]) => `<button class="${cur === v ? 'sel' : ''}"${on ? '' : ' disabled'}><svg viewBox="0 0 24 24">${svg}</svg></button>`).join('')}</div>`;
-  const markList = ins ? insMarkIcons({ pPlace: place }).map(([v, , svg]) => [v, svg]) : [['line', PI.line], ['diag', PI.diag], ['box', PI.box]];
+  const markList = ins ? insMarkIcons({ pPlace: place, insUp: !!st.up }).map(([v, , svg]) => [v, svg]) : [['line', PI.line], ['diag', PI.diag], ['box', PI.box]];
   const lbl = item === 'del' ? '削除の指示' : item === 'sym' ? '指示' : ins ? '挿入するテキスト' : item === 'edit' ? '修正後のテキスト' : '指示の内容';
   const typing = (ins && mark) || item === 'edit';
   let last = '';
@@ -76,13 +76,14 @@ const proofCard = (st) => {
     const extra = (st.tab === '登録') ? '<div class="prow"><button class="small">＋ 追加</button><button class="small sym free">自由入力…</button></div>' : '';
     last = `<div class="symside"><div class="symcats">${tabs}</div><div class="symbody"><div class="symgrid">${items.map((x) => `<button class="sym${sym === x ? ' active' : ''}">${x}</button>`).join('')}</div>${extra}</div></div>`;
   } else if (typing) last = `<div class="lbl">${ins ? '挿入するテキスト' : '修正後のテキスト'}</div><textarea rows="2" placeholder="文字を入れて、PDFをクリック"></textarea>`;
+  const rowSide = ins ? `<div class="prow"><span>記号の位置</span><div class="seg"><button${st.up ? '' : ' class="sel"'}>下付き</button><button${st.up ? ' class="sel"' : ''}>上付き</button></div></div>` : '';
   const rowIns = ins && mark === 'vline' ? '<div class="prow"><span>*文字認識なしの線設定</span><span><input type="number" value="12"> pt</span></div>' : '';
   const rowFix = item && !ins && place === 'std' ? '<div class="prow"><span>*文字認識なしの距離</span><span><input type="number" value="2"> pt</span></div>' : '';
   const itemList = [['del', '削除', PI.del], ['sym', '指示', PI.sym], ['edit', '修正', PI.edit], ['ins', '挿入', PI.ins]];
   return `<h2>校正</h2><section class="ctx">
     <div><div class="lbl">指示テキストの位置</div>${txt(place, [['std', '標準', PI.posStd], ['leader', '引出し線', PI.posLeader]])}</div>
     <div class="${onItem ? '' : 'off'}"><div class="lbl">指示する項目</div>${txt(item, itemList, onItem)}</div>
-    <div class="${onMark ? '' : 'off'}"><div class="lbl">指示箇所の示し方</div>${ic(mark, markList, onMark)}${rowIns}${rowFix}</div>
+    <div class="${onMark ? '' : 'off'}"><div class="lbl">指示箇所の示し方</div>${ic(mark, markList, onMark)}${rowSide}${rowIns}${rowFix}</div>
     <div class="${onLast ? '' : 'off'}">${typing ? '' : `<div class="lbl">${lbl}</div>`}${last}</div></section>`;
 };
 const PN = { std: '標準', leader: '引出し線' }, MN = { line: '取消線', diag: '斜線', box: '囲い', none: '記号のみ', vline: '縦線あり' };
@@ -92,6 +93,7 @@ const proofCards = [
   ...[['del', '削除'], ['sym', '指示'], ['edit', '修正'], ['ins', '挿入']].map(([i, n]) => [`項目＝${n}（示し方は未選択）`, proofCard({ place: 'std', item: i }), '次の階層：指示箇所の示し方']),
   ...['std', 'leader'].flatMap((p) => ['none', 'vline'].map((m) => [`挿入：${PN[p]}＋${MN[m]}`, proofCard({ place: p, item: 'ins', mark: m }), m === 'vline' ? '縦線の高さ（文字認識なし用）の欄も出る。最後の階層（文字入力）まで有効' : '']))
   ,
+  ['挿入：上付き＋縦線あり', proofCard({ place: 'std', item: 'ins', mark: 'vline', up: true }), '記号の位置＝上付き（横書きは∨、縦書きは列の右に＜）。下付きは縦書きなら列の左に＞'],
   ...['line', 'diag', 'box'].map((m) => [`削除：示し方＝${MN[m]}（中身は未選択）`, proofCard({ place: 'std', item: 'del', mark: m }), m === 'line' ? '削除の中身を選ぶまでPDFには入らない' : '']),
   ['削除：トル選択済み', proofCard({ place: 'leader', item: 'del', mark: 'box', sym: 'トル' }), '最後まで選んだので、PDFに入れられる'],
   ...SYMBOL_GROUPS.map(([c]) => [`指示：${c}`, proofCard({ place: 'std', item: 'sym', mark: 'box', tab: c, sym: c === SYMBOL_GROUPS[0][0] ? SYMBOL_GROUPS[0][1][0] : undefined })]),
