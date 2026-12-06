@@ -916,8 +916,8 @@ function avoidOverlap(p, r, self) {
 }
 // 赤字の指示を「直書き」（引出し線なし）で置く：印の真下に、線・塗りのない文字枠を中央そろえで。
 // PDFの文字が読めれば行の下端のすぐ下、読めなければ印の下端から左パネルの高さ（S.fixH）だけ下。
-// 挿入の∧や他のテキストと重なるときは、右へずらす。force のとき（赤字修正）は行間が狭くても直書きのまま置く
-function addInlineFix(p, mark, text, force = false) {
+// 挿入の∧や他のテキストと重なるときは、右へずらす。行間が狭くても引出し線には切り替えない
+function addInlineFix(p, mark, text) {
   const fs = S.styles.freetext.fontSize || 10;
   const q = mark.quads?.[0] || mark.rect;
   const cx = (q[0] + q[2]) / 2, cy = (q[1] + q[3]) / 2;
@@ -925,12 +925,6 @@ function addInlineFix(p, mark, text, force = false) {
   const top = q[1] - (read ? 1 : S.fixH);
   const w = Math.max(30, textWidth(text || '', fs) + 8), h = fs * 1.4;
   let r = [cx - w / 2, top - h, cx + w / 2, top];
-  if (read && !force) {
-    // 真下の行までの空き（文字の枠どうしの間）が狭いときは、本文に重なるので直書きしない（呼び出し側が引出し線にする）
-    let below = -Infinity;
-    for (const c of p.chars) if (c.y2 <= q[1] && c.x2 > r[0] && c.x1 < r[2]) below = Math.max(below, c.y2);
-    if (top - below < fs * 0.6) return null;
-  }
   r = avoidOverlap(p, r, new Set([mark.id]));
   const t = newAnnot('freetext', p, { rect: r, text, link: mark.id, autoW: true, align: 1, stroke: false, width: 0, fill: null }, { noUndo: true });
   mark.link = t.id;
@@ -940,15 +934,8 @@ function addInlineFix(p, mark, text, force = false) {
 }
 // 赤字の指示（引出し線／直書き）を、印（取消線など）に付ける
 const symPlace = () => (S.symLeader ? 'leader' : 'inline'); // 校正指示の入れ方
-// symPl は校正指示の入れ方（赤字修正では省略して S.fixPlace）。赤字修正の直書きは行間が狭くても引出し線にしない
-function addFixNote(p, mark, anchor, text, symPl) {
-  const place = symPl || S.fixPlace;
-  if (place === 'inline') {
-    const t = addInlineFix(p, mark, text, !symPl);
-    if (t) return t;
-    status('行間が狭いので、引出し線で入れました');
-  }
-  return addTraceCallout(p, mark, anchor, text);
+function addFixNote(p, mark, anchor, text, place = S.fixPlace) {
+  return place === 'inline' ? addInlineFix(p, mark, text) : addTraceCallout(p, mark, anchor, text);
 }
 // 挿入指示の文字を「横に置く」⇔「引出し線」で切り替える
 function convertInsert(a) {
