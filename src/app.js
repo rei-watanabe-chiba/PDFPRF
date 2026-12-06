@@ -1563,7 +1563,7 @@ function deleteSelected() {
   const a = byId(S.selected);
   if (!a) return;
   pushUndo();
-  const gone = a.gid && !S.single ? new Set(membersOf(a)) : new Set([a]);
+  const gone = a.gid && (!S.single || insertGroup(a)) ? new Set(membersOf(a)) : new Set([a]);
   S.annots = S.annots.filter((x) => !gone.has(x));
   fixGroup(a.gid);
   S.selected = null;
@@ -1578,6 +1578,8 @@ function txLabel(a) {
   if (a.type === 'symbol') return '指示';
   return TEXT_TYPES.includes(a.type) ? 'テキスト' : 'コメント';
 }
+// 挿入（∧とその文字・縦線）のグループ：個別には消さず、まとめて削除する
+const insertGroup = (a) => !!a.gid && byId(a.gid)?.type === 'caret';
 const insertOf = (a) => (a.link && byId(a.link)?.type === 'caret' ? byId(a.link) : null);
 function renderProps() {
   const box = $('#propBody');
@@ -1626,7 +1628,7 @@ function renderProps() {
       <div class="prow end" id="txBtns" style="display:${S.editor?.id === a.id ? '' : 'none'}"><button class="primary" id="btnTxOk">確定 Ctrl+Enter</button><button id="btnTxCancel">取消 Esc</button></div>
     </div>
     ${insertOf(a) ? `<div class="prow"><span class="hint">挿入指示の文字</span><button id="btnInsConv">${a.type !== 'callout' ? '引出し線にする' : '∧の横に置く'}</button></div>` : ''}
-    <div class="row"><button id="btnDel">${gn && !S.single ? 'グループごと削除 (Del)' : '削除 (Del)'}</button></div>`;
+    <div class="row"><button id="btnDel">${gn && (!S.single || insertGroup(a)) ? 'グループごと削除 (Del)' : '削除 (Del)'}</button></div>`;
   if ($('#btnUngroup')) $('#btnUngroup').onclick = ungroupSelected;
   if ($('#segMark')) $('#segMark').onclick = (e) => {
     const v = e.target.closest('button')?.dataset.v;
