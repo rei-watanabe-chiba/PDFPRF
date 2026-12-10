@@ -1664,15 +1664,23 @@ function onDbl(e, p) {
 // クリックで選んだらすぐ打てる注釈（トル・校正記号などの定型の指示と、付箋は除く）
 const canStandby = (a) => !!a && TEXT_TYPES.includes(a.type) && !DEL_ITEMS.includes(a.text) && !isSymText(a.text);
 // 待機状態：見えない入力欄にキー入力だけを受ける（マウスは注釈が受けるので、移動・ハンドルはそのまま）
+// 指示箇所（取消線・∧・縦線など）を選んだときは、結び付いた指示の文字へ打つ（選択は指示箇所のまま、点線とカーソルを文字に出す）
+function noteBehind(a) {
+  if (!a || TEXT_TYPES.includes(a.type)) return null;
+  const inst = instrOf(a), n = inst ? inst.n : a.link ? byId(a.link) : null;
+  return n && TEXT_TYPES.includes(n.type) ? n : null;
+}
 function standby(a) {
-  if (canStandby(a)) openEditor(a, false, { standby: true });
+  const n = noteBehind(a), t = n || a;
+  if (canStandby(t)) openEditor(t, false, { standby: true, cue: !!n });
+  renderStyleBar(); // 選び直した注釈の設定を出す
 }
 // 待機中に打ち始めた：入力欄を見せて、ふつうの編集にする
 function wake() {
   const ed = S.editor;
   if (!ed?.standby) return;
   ed.standby = false;
-  ed.ta.classList.remove('standby');
+  ed.ta.classList.remove('standby', 'cue');
   drawPage(S.pages[ed.a.page]);
   renderPanel();
   setTxState(true);
@@ -1721,12 +1729,13 @@ function openEditor(a, isNew, opts = {}) {
   }
   ta.value = a.text || '';
   if (opts.standby) ta.classList.add('standby');
+  if (opts.cue) ta.classList.add('cue');
   p.el.append(ta);
   S.editor = { id: a.id, ta, isNew, a, standby: !!opts.standby };
   drawPage(p);
   if (!opts.noFocus) {
     // PDF上に入力欄を出すとき、左パネルにも同じ文字の入力欄を出す（新規作成でも）
-    if (S.selected !== a.id) S.selected = a.id;
+    if (!opts.cue && S.selected !== a.id) S.selected = a.id;
     renderPanel(); renderProps();
     ta.focus({ preventScroll: true });
   }
@@ -1878,7 +1887,8 @@ function deleteSelected() {
 
 // ---------------------------------------------------------------- パネル
 // 左パネルの入力欄で直す注釈：クリックして選んだ、文字を持つもの（新規作成で選ばれただけでは対象にしない）
-const editTarget = () => { const a = byId(S.selected); return a && S.clicked === a.id && canEditText(a) ? a : null; };
+// 指示箇所をクリックしたときは、結び付いた指示の文字を左パネルの欄に出す
+const editTarget = () => { const a = byId(S.selected); return a && S.clicked === a.id ? noteBehind(a) || (canEditText(a) ? a : null) : null; };
 // テキスト欄の見出し（どの文字を入れる欄か）
 function txLabel(a) {
   if (a.type === 'caret' || insertOf(a)) return '挿入するテキスト';
@@ -2168,7 +2178,10 @@ function renderStyleBar() {
   const st = a
     ? { ...S.styles[type], color: a.color, width: a.width, dash: a.dash || 'solid', fill: fillOf(a), opacity: a.opacity ?? 1, fontSize: a.fontSize, font: a.font || 'gothic', stroke: a.stroke }
     : { ...S.styles[type] };
-  const box = CAN.box(type), mode = box ? boxMode(type, st) : 'none', on = mode !== 'none';
+  // 指示箇所を選んでいるときは、文字の欄は結び付いた指示の文字の値を出す
+  const n = noteBehind(a), tt = n ? n.type : type;
+  const ts = n ? { ...S.styles[tt], width: n.width, fill: fillOf(n), stroke: n.stroke, fontSize: n.fontSize, font: n.font || 'gothic' } : st;
+  const box = CAN.box(tt), mode = box ? boxMode(tt, ts) : 'none', on = mode !== 'none';
   const grp = (id, usable) => $(id).classList.toggle('off', !usable);
   const seg = (id, v) => $(id).querySelectorAll('button').forEach((b) => b.classList.toggle('sel', +b.dataset.v === +v || b.dataset.v === v));
   // 色（常に）
@@ -2176,17 +2189,17 @@ function renderStyleBar() {
   renderPalette($('#palColor'), st.color, (c) => onStyleInput('color', c), $('#stColorCustom'));
   $('#stOpacity').value = Math.round((st.opacity ?? 1) * 100);
   // 文字サイズ（大中小）・フォント
-  grp('#stgSize', CAN.fontSize(type)); seg('#stSize', nearest(SIZES, st.fontSize ?? 10));
-  grp('#stgFont', CAN.font(type)); seg('#stFontFamily', st.font || 'gothic');
+  grp('#stgSize', CAN.fontSize(tt)); seg('#stSize', nearest(SIZES, ts.fontSize ?? 10));
+  grp('#stgFont', CAN.font(tt)); seg('#stFontFamily', ts.font || 'gothic');
   // 囲み（線・背景）
   grp('#stgBox', box);
   seg('#stBox', mode);
-  $('#stBox button[data-v="none"]').disabled = type === 'callout'; // 引出し指示は引出し線があるので「囲みなし」はない
+  $('#stBox button[data-v="none"]').disabled = tt === 'callout'; // 引出し指示は引出し線があるので「囲みなし」はない
   // 線幅・線種：囲みの種類は、囲みがオンのときだけ（引出し指示は引出し線があるので常に）
-  const lineOk = type === 'callout' || !box || on;
+  const lineOk = !!n || type === 'callout' || !box || on;
   grp('#stgWidth', CAN.width(type) && lineOk); seg('#stWidth', nearest(WIDTHS, st.width ?? 1));
   grp('#stgDash', CAN.dash(type) && lineOk); seg('#stDash', st.dash || 'solid');
-  $('#propPreview').innerHTML = stylePreview(type, st, !box || on || type === 'callout');
+  $('#propPreview').innerHTML = stylePreview(type, st, !!n || !box || on || type === 'callout');
 }
 // 見本（54×50 の枠に、その種類の注釈を今の設定で描く）
 function stylePreview(type, st, lineOn) {
@@ -2219,25 +2232,39 @@ function stylePreview(type, st, lineOn) {
   const hl = type === 'highlight';
   return `<svg viewBox="0 0 54 50">${under}<g opacity="${op}"${hl ? ' style="mix-blend-mode:multiply"' : ''}>${body}</g></svg>`;
 }
+// 指示箇所を選んでいるときの振り分け：文字サイズ・フォント・囲みは指示の文字へ、色・不透明度は指示全体へ、線幅・線種は選んだ指示箇所へ
+const TEXT_KEYS = ['fontSize', 'font', 'box'], SHARED_KEYS = ['color', 'opacity'];
 function onStyleInput(key, val) {
   const { a, type } = styleTarget();
-  if (key !== 'color' && key !== 'opacity' && !CAN[key === 'fontSize' ? 'fontSize' : key === 'font' ? 'font' : key === 'box' ? 'box' : key](type)) return;
+  const n = noteBehind(a);
+  if (!SHARED_KEYS.includes(key) && !(n && TEXT_KEYS.includes(key)) && !CAN[key](type)) return;
   if (key === 'color' && val) pushRecent(val);
-  const cur = a ? { ...S.styles[type], width: a.width, fill: fillOf(a), stroke: a.stroke } : S.styles[type];
-  // 囲み（val = none／line／bg）：line＝線＋背景なし、bg＝線＋白背景、none＝線も背景もなし（引出し指示は背景だけ）
-  const patch = key === 'box'
-    ? (type === 'callout' ? { fill: val === 'bg' ? '#ffffff' : null }
-      : val === 'none' ? { stroke: false, fill: null } : { stroke: true, width: cur.width > 0 ? cur.width : 1, fill: val === 'bg' ? '#ffffff' : null })
-    : { [key]: key === 'opacity' ? Math.min(100, Math.max(10, +val || 100)) / 100 : val };
-  S.styles[type] = { ...S.styles[type], ...patch };
-  saveStyles();
-  if (a && Object.keys(patch).some((k) => a[k] !== patch[k])) {
-    pushUndo();
-    Object.assign(a, patch); a.modified = Date.now();
-    fitText(a);
-    drawAll(); renderList();
+  let targets = [a];
+  if (n && TEXT_KEYS.includes(key)) targets = [n];
+  else if (n && SHARED_KEYS.includes(key)) {
+    const inst = instrOf(a);
+    targets = [...new Set([a, inst?.t, inst?.t.type === 'caret' ? insertLineOf(inst.t) : null, n].filter(Boolean))];
   }
-  refitEditor(a);
+  let pushed = false;
+  for (const x of targets) {
+    const t = x ? x.type : type;
+    const cur = x ? { ...S.styles[t], width: x.width, fill: fillOf(x), stroke: x.stroke } : S.styles[t];
+    // 囲み（val = none／line／bg）：line＝線＋背景なし、bg＝線＋白背景、none＝線も背景もなし（引出し指示は背景だけ）
+    const patch = key === 'box'
+      ? (t === 'callout' ? { fill: val === 'bg' ? '#ffffff' : null }
+        : val === 'none' ? { stroke: false, fill: null } : { stroke: true, width: cur.width > 0 ? cur.width : 1, fill: val === 'bg' ? '#ffffff' : null })
+      : { [key]: key === 'opacity' ? Math.min(100, Math.max(10, +val || 100)) / 100 : val };
+    // 一緒に色を変える相手（挿入の縦線など）の既定値は、その道具の既定値を変えないように保存しない
+    if (!x || x === a || x === n) S.styles[t] = { ...S.styles[t], ...patch };
+    if (x && Object.keys(patch).some((k) => x[k] !== patch[k])) {
+      if (!pushed) { pushUndo(); pushed = true; }
+      Object.assign(x, patch); x.modified = Date.now();
+      fitText(x);
+    }
+  }
+  saveStyles();
+  if (pushed) { drawAll(); renderList(); }
+  if (S.editor) refitEditor(byId(S.editor.id));
   renderStyleBar();
 }
 
@@ -2822,7 +2849,7 @@ function init() {
       if (S.selected || S.picks.size) { select(null); return; } // まず選択を解除し、もう一度で選択ツールへ
       setTool('select'); return;
     }
-    if (e.key === 'Enter' && S.selected) { e.preventDefault(); openEditor(byId(S.selected), false); return; }
+    if (e.key === 'Enter' && S.selected) { e.preventDefault(); openEditor(noteBehind(byId(S.selected)) || byId(S.selected), false); return; }
   });
   window.addEventListener('beforeunload', (e) => { if (S.dirty && S.annots.length) { e.preventDefault(); e.returnValue = ''; } });
 
