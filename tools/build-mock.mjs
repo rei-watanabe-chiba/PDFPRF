@@ -121,15 +121,25 @@ const gRows = (cur, act, q = '') => {
 };
 const gList = (rows) => `<div class="m-lst">${rows}</div>`;
 const gCard = (inner) => withContent(base, `<div class="lbl">指示の内容</div>${inner}`);
+const subHeadB = (n) => `<div class="m-shb"><span class="m-pill s">${n}</span></div>`;
+const gHeadB = (n) => `<div class="m-shb"><span class="m-pill">${n}</span></div>`;
+// 一覧の中のグループ名は、見出し行ではなく小さなバッジで示す
+const gRowsB = (cur, act, q = '') => {
+  const keep = (x) => !q || x.includes(q);
+  const body = (g, withSub) => g === '体裁' ? FORM_SUBS.map(([n, l]) => l.filter(keep).length ? (withSub ? subHeadB(n) : '') + l.filter(keep).map((x) => gRow(x, { act })).join('') : '').join('')
+    : g === '登録' ? MY.filter(keep).map((x) => gRow(x, { act, del: true })).join('') + gAdd
+    : GROUPS2.find(([k]) => k === g)[1].filter(keep).map((x) => gRow(x, { act })).join('');
+  return cur ? body(cur, true) : BADGES.map((g) => (body(g, false).includes('m-sr') ? gHeadB(g) + body(g, false) : '')).join('');
+};
+const vCard = (val, cur, rows) => gCard(`${inBox(val, PH, false)}<div class="symside">${gBadges(cur, true)}<div class="symbody"><div class="m-lst m-l5">${rows}</div></div></div>`);
 PROPOSALS = [
   ['現状（体裁タブ）', proofCard({ place: 'std', mark: 'line', tab: '体裁', sym: '改行' }), '内容の外にテキスト入力欄（別セクション）、タブは6つ、項目は枠付きボタン'],
-  ['①基本：入力欄→バッジ→一覧（バッジ未選択）', gCard(`${inBox('', PH, false)}${gBadges('')}${gList(gRows('', ''))}`), 'バッジ未選択＝全グループを、グループ見出し付きで続けて表示（スクロール）。「登録」の末尾に「＋項目追加」'],
-  ['①基本：体裁を選択', gCard(`${inBox('', PH, false)}${gBadges('体裁')}${gList(gRows('体裁', ''))}`), '押したバッジだけに絞る。もう一度押すと解除されて全部表示に戻る。体裁の中は小見出しで区切る'],
-  ['①基本：登録を選択', gCard(`${inBox('要確認', PH, false)}${gBadges('登録')}${gList(gRows('登録', '要確認'))}`), '登録の行は右端に「×」（削除）。末尾の「＋項目追加」で、入力欄の文字（空なら入力ダイアログ）を登録'],
-  ['①基本：文字を打つと絞り込み', gCard(`${inBox('ア', PH, false)}${gBadges('')}${gList(gRows('', '', 'ア'))}`), 'バッジ未選択のときは全グループから、選択中はそのグループの中だけを絞り込む（該当のない見出しは出さない）'],
-  ['②バッジを縦に並べる（左）', gCard(`${inBox('', PH, false)}<div class="symside">${gBadges('体裁', true)}<div class="symbody">${gList(gRows('体裁', ''))}</div></div>`), '縦に4つ。一覧の幅が狭くなる代わりに、バッジ行が消えて縦が少し減る。現状の縦タブに最も近い操作感'],
-  ['③検索トークン型：選んだグループを入力欄の中に', gCard(`<div class="m-combo m-tkn"><span class="m-tg">体裁 ×</span><textarea class="m-in" rows="1" placeholder="指示のテキスト"></textarea></div>${gList(gRows('体裁', ''))}<div class="m-bdr m-sm">${BADGES.map((n) => `<span class="m-bd${n === '体裁' ? ' on' : ''}">${n}</span>`).join('')}</div>`), '選んだバッジが入力欄の頭に「体裁 ×」と出て、×で解除。バッジ行は一覧の下（入力欄と一覧が近く、PDFを見ながら打ちやすい）'],
-  ['④バッジを一覧の下に置く', gCard(`${inBox('', PH, false)}${gList(gRows('', ''))}${gBadges('')}`), '入力欄→一覧→バッジの順。絞り込みは「文字を打つ→一覧を見る」が主で、バッジは補助の位置付け'],
+  ['②縦バッジ：未選択（全グループ）', vCard('', '', gRowsB('', '')), '入力欄の下に、縦バッジ（左）と一覧（右）。一覧は約5項目分の高さ（スクロール）。一覧の中のグループ名は小さなバッジで示す'],
+  ['②縦バッジ：体裁を選択', vCard('', '体裁', gRowsB('体裁', '')), '選んだバッジをもう一度押すと解除（全グループに戻る）。体裁の中の小分類は、薄いグレーのバッジ'],
+  ['②縦バッジ：項目を選んだ（入力欄に入る）', vCard('１字下げ', '体裁', gRowsB('体裁', '１字下げ')), '項目を押すと入力欄に入り、そのまま直せる'],
+  ['②縦バッジ：文字種を選択', vCard('', '文字種', gRowsB('文字種', '')), '項目が5つ以下のグループは、スクロールなしで収まる'],
+  ['②縦バッジ：登録を選択', vCard('要確認', '登録', gRowsB('登録', '要確認')), '登録の行は右端に「×」。末尾に「＋項目追加」'],
+  ['②縦バッジ：文字を打って絞り込み（未選択）', vCard('ア', '', gRowsB('', '', 'ア')), '未選択のときは全グループから。該当のないグループのバッジは出さない'],
 ];
 
 // 注記パネル：テキスト・図形・マーカー・線引き・付箋
@@ -222,6 +232,8 @@ aside.m-aside { width: 236px !important; height: auto !important; box-sizing: bo
 .m-gh { position: sticky; top: 0; background: #e7edf6; color: #1d4fa8; font-size: 10.5px; font-weight: bold; padding: 2px 8px; }
 .m-add { color: #1d5fd1; border-top: 1px dashed #c8d2e0; } .m-x { color: #999; font-size: 12px; cursor: pointer; } .m-sr .m-x { margin-left: auto; }
 .m-tkn { display: flex; align-items: center; gap: 4px; border: 1px solid #aab; border-radius: 3px; padding: 2px 4px; background: #fff; margin-bottom: 5px; } .m-tkn .m-in { border: 0; flex: 1; margin: 0; padding: 2px; } .m-tg { font-size: 10.5px; background: #dbe7fb; color: #1d5fd1; border-radius: 9px; padding: 1px 7px; white-space: nowrap; font-weight: bold; }
+.m-l5 { height: 126px !important; } .m-lst .m-shb { padding: 3px 6px 0; position: sticky; top: 0; background: #fff; }
+.m-pill { display: inline-block; font-size: 9.5px; line-height: 1.5; padding: 0 7px; border-radius: 8px; background: #1d5fd1; color: #fff; font-weight: bold; } .m-pill.s { background: #e3e7ee; color: #556; }
 .m-aside .symgrid button.active, .m-aside .m-flow button.active { background: #1d5fd1; color: #fff; }
 </style></head><body>
 <h1>PDF校正ツール デザインモック</h1>
