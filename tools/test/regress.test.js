@@ -124,3 +124,56 @@ await scenario('指示は分けられない（解除なし・一部を選んで�
   S.selected = note.id; S.single = true; key('Delete'); await nap();
   if (S.annots.some((a) => a.id === mark.id || a.id === note.id)) bad.push('一部だけ残った ' + S.annots.map((a) => a.type));
 });
+// 入力中の拡大縮小（Ctrl＋ホイール・Ctrl＋プラス）と手のひら（Space＋ドラッグ）で、入力を確定も取り消しもしない
+const startText = async (tool, init = '') => {
+  await open(sample); P.setTool(tool);
+  const w = pg(0).viewport.width, h = pg(0).viewport.height;
+  draw(0, [w * 0.35, h * 0.55], [w * 0.6, h * 0.65]); await nap();
+  if (init && S.editor) type(init);
+  await nap();
+};
+const spaceKey = (type, el = document.activeElement) => (el || document.body).dispatchEvent(new KeyboardEvent(type, { key: ' ', code: 'Space', bubbles: true, cancelable: true }));
+for (const tool of ['freetext', 'callout', 'proof']) {
+  await scenario(`入力中に Ctrl＋ホイールで拡大縮小しても入力が残る ${tool}`, async (bad) => {
+    await startText(tool === 'proof' ? 'freetext' : tool);
+    if (!S.editor) return bad.push('入力欄が開かない');
+    const n = S.annots.length, z = S.zoom, ta = S.editor.ta;
+    window.dispatchEvent(new WheelEvent('wheel', { ctrlKey: true, deltaY: -300, cancelable: true, bubbles: true, clientX: 600, clientY: 400 })); await nap(200);
+    if (S.zoom <= z) bad.push('倍率が変わらない');
+    if (!S.editor || S.editor.ta !== ta || !ta.isConnected) bad.push('入力欄が閉じた');
+    if (S.annots.length !== n) bad.push(`注釈が増減した ${n}→${S.annots.length}`);
+    type('追加'); if (S.editor?.ta.value !== '追加') bad.push('そのまま入力できない ' + S.editor?.ta.value);
+    key('+', { ctrlKey: true }); await nap(100);
+    if (!S.editor) bad.push('Ctrl＋プラスで入力欄が閉じた');
+    key('-', { ctrlKey: true }); key('0', { ctrlKey: true }); await nap(100);
+    if (S.zoom !== 1 || !S.editor) bad.push('Ctrl＋0で戻らない／閉じた ' + S.zoom);
+    key('Enter', { ctrlKey: true }); await nap();
+    if (S.annots.length !== n || !S.annots.some((a) => a.text === '追加')) bad.push('確定できない');
+  });
+}
+await scenario('入力中の Space：押しただけなら空白、押したままドラッグなら手のひら（入力は保つ）', async (bad) => {
+  await startText('freetext', 'ab');
+  const ta = S.editor?.ta; if (!ta) return bad.push('入力欄が開かない');
+  spaceKey('keydown', ta); if (ta.value !== 'ab') bad.push('Space を離す前に空白が入った'); spaceKey('keyup', ta);
+  if (ta.value !== 'ab ') bad.push(`押しただけで空白が入らない「${ta.value}」`);
+  const v = $('#viewer'), n = S.annots.length, y0 = v.scrollTop;
+  spaceKey('keydown', ta);
+  const pe = (t, y) => new PointerEvent(t, { bubbles: true, cancelable: true, button: 0, buttons: 1, pointerId: 1, clientX: 600, clientY: y });
+  v.dispatchEvent(pe('pointerdown', 400)); v.dispatchEvent(pe('pointermove', 300)); v.dispatchEvent(pe('pointerup', 300));
+  spaceKey('keyup', ta); await nap();
+  if (S.editor?.ta !== ta) bad.push('Space＋ドラッグで入力欄が閉じた');
+  if (ta.value !== 'ab ') bad.push(`ドラッグで空白が入った／変わった「${ta.value}」`);
+  if (S.annots.length !== n) bad.push('注釈が増減した');
+  if (v.scrollTop === y0 && v.scrollHeight > v.clientHeight) bad.push('手のひらで動かない');
+  key('Enter', { ctrlKey: true }); await nap();
+  if (!S.annots.some((a) => a.text === 'ab')) bad.push('確定後の文字が違う ' + S.annots.map((a) => a.text));
+});
+await scenario('日本語入力の変換中の Space は横取りしない', async (bad) => {
+  await startText('freetext', 'ab');
+  const ta = S.editor?.ta; if (!ta) return bad.push('入力欄が開かない');
+  const ev = new KeyboardEvent('keydown', { key: ' ', code: 'Space', bubbles: true, cancelable: true, isComposing: true });
+  ta.dispatchEvent(ev);
+  if (ev.defaultPrevented) bad.push('変換中の Space を止めた');
+  if (S.space) bad.push('変換中の Space で手のひらになった');
+  key('Escape'); await nap();
+});

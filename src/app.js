@@ -633,8 +633,7 @@ const ZOOM_MIN = 0.25, ZOOM_MAX = 5;
 function setZoom(z, ev) {
   z = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, Math.round(z * 100) / 100));
   if (z === S.zoom) return;
-  commitEditor();
-  S.zoom = z;
+  S.zoom = z; // 入力中の文字は確定も取り消しもしない（下で枠を置き直す）
   updateZoomUI();
   if (!S.pdf) return;
   const v = $('#viewer'), vr = v.getBoundingClientRect();
@@ -653,6 +652,7 @@ function setZoom(z, ev) {
     layoutFields(p);
   }
   drawAll();
+  keepEditor();
   if (anchor) {
     const r = anchor.p.el.getBoundingClientRect();
     v.scrollLeft += r.left + anchor.fx * r.width - cx;
@@ -660,6 +660,36 @@ function setZoom(z, ev) {
   }
   clearTimeout(setZoom.t);
   setZoom.t = setTimeout(renderVisible, 150);
+}
+// 入力中の枠を、いまの倍率の位置・大きさに置き直す（拡大縮小のあと）。入力欄のフォーカスはそのまま
+function keepEditor() {
+  const ed = S.editor;
+  if (!ed || !byId(ed.id)) return;
+  if (TEXT_TYPES.includes(ed.a.type)) placeEditor(S.pages[ed.a.page], ed.a, ed.ta, ed.ta.value);
+}
+// Ctrl + / Ctrl - / Ctrl 0 はブラウザではなくPDFの倍率を変える（入力欄の中でも効く。入力は続ける）
+function zoomKey(e) {
+  if (!(e.ctrlKey || e.metaKey) || !['+', '=', ';', '-', '0'].includes(e.key)) return false;
+  e.preventDefault();
+  setZoom(e.key === '-' ? S.zoom / 1.2 : e.key === '0' ? 1 : S.zoom * 1.2);
+  return true;
+}
+// 入力中の Space：押して離しただけなら空白を入れ、押したままドラッグしたら手のひら（入力中の文字は確定・取り消ししない）。
+// 日本語入力（IME）が変換に使う Space はそのまま渡す（IME オンのときは手のひらにならない。中ボタンのドラッグか、IME をオフに）
+function textSpaceKey(e) {
+  if (e.code !== 'Space' || e.isComposing || e.keyCode === 229 || e.ctrlKey || e.metaKey || e.altKey) return false;
+  e.preventDefault(); // 空白は、離したときに入れる
+  if (!e.repeat && !S.spacePend) S.spacePend = { el: e.target, panned: false };
+  S.space = true;
+  $('#viewer').classList.add('pan');
+  return true;
+}
+function spaceUp() { // Space を離した：ドラッグしていなければ、入力欄に空白を1つ入れる
+  const sp = S.spacePend;
+  S.spacePend = null;
+  if (!sp || sp.panned || !sp.el.isConnected) return;
+  sp.el.setRangeText(' ', sp.el.selectionStart, sp.el.selectionEnd, 'end');
+  sp.el.dispatchEvent(new Event('input', { bubbles: true }));
 }
 function renderVisible() {
   const vr = $('#viewer').getBoundingClientRect();
@@ -1807,7 +1837,9 @@ function openEditor(a, isNew, opts = {}) {
   }
   ta.addEventListener('keydown', (e) => {
     e.stopPropagation();
+    if (zoomKey(e)) return;
     if (S.editor?.ta === ta && S.editor.standby && standbyKey(e)) return;
+    if (!S.editor?.standby && textSpaceKey(e)) return;
     if (e.key === 'Escape') { e.preventDefault(); cancelEditor(); }
     if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); commitEditor(); }
   });
@@ -1820,7 +1852,7 @@ function openEditor(a, isNew, opts = {}) {
   });
   ta.addEventListener('compositionend', () => ta.dispatchEvent(new Event('input')));
   // 左パネルの入力欄へフォーカスが移るときは確定しない（同じ編集を続ける）
-  ta.addEventListener('blur', () => setTimeout(() => { if (S.editor?.ta !== ta) return; const act = document.activeElement; if (act?.id === 'nextText' && act.dataset.id === a.id) return; commitEditor(); }, 0));
+  ta.addEventListener('blur', () => setTimeout(() => { if (S.editor?.ta !== ta) return; const act = document.activeElement; if ((act?.id === 'nextText' && act.dataset.id === a.id) || act?.id === 'zoomSelect') return; commitEditor(); }, 0));
 }
 
 // 左パネルの入力欄（#nextText）で打った文字を、PDF上の編集（入力欄・枠）へ打つたびに反映する。編集が始まっていなければここで始める
@@ -2747,7 +2779,9 @@ function init() {
   $('#nextText').addEventListener('compositionend', typed);
   $('#nextText').onkeydown = (e) => {
     e.stopPropagation();
+    if (zoomKey(e)) return;
     if (!e.target.dataset.id) return;
+    if (textSpaceKey(e)) return;
     if (e.key === 'Escape') { e.preventDefault(); cancelEditor(); }
     if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); commitEditor(); }
   };
@@ -2755,7 +2789,7 @@ function init() {
     const id = e.target.dataset.id;
     if (id) setTimeout(() => {
       const act = document.activeElement;
-      if (S.editor?.id === id && act !== S.editor.ta && act !== $('#nextText') && !act?.closest?.('#txBtns')) commitEditor();
+      if (S.editor?.id === id && act !== S.editor.ta && act !== $('#nextText') && act?.id !== 'zoomSelect' && !act?.closest?.('#txBtns')) commitEditor();
     }, 0);
   };
   for (const b of document.querySelectorAll('#txBtns button')) b.onmousedown = (e) => e.preventDefault(); // 押してもフォーカスを外さない
@@ -2824,7 +2858,8 @@ function init() {
     const span = $(`#annotList section[data-layer="${id}"] .nm`);
     if (span) { span.scrollIntoView({ block: 'nearest' }); renameLayerInline(S.layers.at(-1), span); }
   };
-  $('#zoomSelect').onchange = () => setZoom(+$('#zoomSelect').value);
+  $('#zoomSelect').onchange = () => { setZoom(+$('#zoomSelect').value); S.editor?.ta.focus({ preventScroll: true }); };
+  for (const id of ['#btnZoomOut', '#btnZoomIn', '#btnZoom100', '#btnFit']) $(id).onmousedown = (e) => e.preventDefault(); // 押しても入力欄のフォーカスを外さない
   $('#btnZoomOut').onclick = () => setZoom(S.zoom / 1.2);
   $('#btnZoomIn').onclick = () => setZoom(S.zoom * 1.2);
   $('#btnZoom100').onclick = () => setZoom(1);
@@ -2854,7 +2889,8 @@ function init() {
     const pan = S.tool === 'pan' || S.space || e.button === 1;
     if (!pan || (e.button !== 0 && e.button !== 1)) return;
     e.preventDefault(); e.stopPropagation(); // 注釈の作成・選択や入力欄のフォーカスを止める
-    commitEditor();
+    if (S.spacePend) S.spacePend.panned = true; // 入力中の Space ＋ドラッグ：入力は確定せず、空白も入れない
+    else if (!S.space) commitEditor();
     const sx = viewer.scrollLeft, sy = viewer.scrollTop, x0 = e.clientX, y0 = e.clientY;
     viewer.classList.add('panning');
     try { viewer.setPointerCapture(e.pointerId); } catch { /* 取得できなくてもドラッグは続行 */ }
@@ -2869,11 +2905,12 @@ function init() {
     viewer.addEventListener('pointerup', up);
     viewer.addEventListener('pointercancel', up);
   }, true);
-  viewer.addEventListener('mousedown', (e) => { if (e.button === 1) e.preventDefault(); }); // 中ボタンの自動スクロールを止める
+  viewer.addEventListener('mousedown', (e) => { if (e.button === 1 || (S.spacePend && e.button === 0)) e.preventDefault(); }); // 中ボタンの自動スクロールと、入力中の Space＋ドラッグでの入力欄のフォーカス外れを止める
   window.addEventListener('keyup', (e) => {
+    if (e.code === 'Space') spaceUp();
     if (e.code === 'Space' && S.space) { S.space = false; viewer.classList.toggle('pan', S.tool === 'pan'); }
   });
-  window.addEventListener('blur', () => { S.space = false; viewer.classList.toggle('pan', S.tool === 'pan'); });
+  window.addEventListener('blur', () => { S.spacePend = null; S.space = false; viewer.classList.toggle('pan', S.tool === 'pan'); });
   viewer.addEventListener('dragover', (e) => { e.preventDefault(); viewer.classList.add('dragover'); });
   viewer.addEventListener('dragleave', () => viewer.classList.remove('dragover'));
   viewer.addEventListener('drop', async (e) => {
@@ -2894,12 +2931,7 @@ function init() {
   window.addEventListener('blur', () => { document.body.classList.remove('ctrl'); setAltDown(false); });
   document.addEventListener('keydown', (e) => {
     setCtrl(e);
-    // Ctrl + / Ctrl - / Ctrl 0 はブラウザではなくPDFの倍率を変える
-    if ((e.ctrlKey || e.metaKey) && ['+', '=', ';', '-', '0'].includes(e.key)) {
-      e.preventDefault();
-      setZoom(e.key === '-' ? S.zoom / 1.2 : e.key === '0' ? 1 : S.zoom * 1.2);
-      return;
-    }
+    if (zoomKey(e)) return;
     if (e.target.matches?.('input, textarea, select')) {
       // 入力欄で Esc：フォーカスを外して、Delete などのキーがPDF画面に効くようにする（文字の編集・名前の変更中は各欄の Esc が先に処理する）
       if (e.key === 'Escape' && !e.defaultPrevented) { e.preventDefault(); e.target.blur(); }
