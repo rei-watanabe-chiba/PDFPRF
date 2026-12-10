@@ -147,14 +147,31 @@ const gRowsC = (cur, act, q = '') => {
   return out.join('');
 };
 const cCard = (val, cur, rows) => gCard(`${inBox(val, PH, false)}<div class="symside">${gBadges(cur, true)}<div class="symbody"><div class="m-lst m-l5">${rows}</div></div></div>`);
+// 案H：縦バッジ列をなくし、一覧だけにする。各行の左端にグループのバッジ。バッジを押すとそのグループに絞り込み（もう一度押すと解除）
+const G5 = [['削除', FORM_SUBS[0][1]], ['体裁', [...FORM_SUBS[1][1], ...FORM_SUBS[2][1]]], ['文字種', GROUPS2[1][1]], ['書体', GROUPS2[2][1]], ['登録', MY]];
+const GC = { 削除: '#fde2e2:#b42318', 体裁: '#e0ecff:#1d4fa8', 文字種: '#e3f4e6:#1f6b35', 書体: '#fff0d9:#8a5a00', 登録: '#ece4fa:#5b3aa0' };
+const hRow = (g, x, { cur, act, color }) => {
+  const [bg, fg] = GC[g].split(':');
+  const on = cur === g;
+  const st = color ? (on ? `background:${fg};color:#fff` : `background:${bg};color:${fg}`) : '';
+  return `<div class="m-sr m-hr${act === x ? ' on' : ''}"><span class="m-pill l${on ? ' fil' : ''}${color ? ' c' : ''}" style="${st}">${g}</span><span>${x}</span>${g === '登録' ? '<span class="m-x">×</span>' : ''}</div>`;
+};
+const hRows = (cur, o = {}, q = '') => {
+  const out = [];
+  for (const [g, l] of G5) { if (cur && g !== cur) continue; for (const x of l.filter((v) => !q || v.includes(q))) out.push(hRow(g, x, { cur, ...o })); }
+  if (!cur || cur === '登録') out.push('<div class="m-sr m-hr m-add"><span class="m-pill l ghost">登録</span><span>＋ 項目追加</span></div>');
+  return out.join('');
+};
+const hCard = (val, rows, hint = '') => gCard(`${inBox(val, PH, false)}<div class="m-lst m-l5 m-wide">${rows}</div>${hint ? `<p class="hint">${hint}</p>` : ''}`);
 PROPOSALS = [
   ['現状（体裁タブ）', proofCard({ place: 'std', mark: 'line', tab: '体裁', sym: '改行' }), '内容の外にテキスト入力欄（別セクション）、タブは6つ、項目は枠付きボタン'],
-  ['②縦バッジ＋行右端バッジ：未選択', cCard('', '', gRowsC('', '')), '見出し行をなくし、各行の右端に所属グループのバッジ（青）。一覧は約5項目の高さでスクロール'],
-  ['②行右端バッジ：体裁を選択', cCard('', '体裁', gRowsC('体裁', '')), '体裁の中は、小分類（削除／アキ・ベタ／行・字下げ）をグレーのバッジで右端に'],
-  ['②行右端バッジ：項目を選んだ', cCard('トル', '体裁', gRowsC('体裁', 'トル')), '選んだ行は薄い青の地。入力欄にも入り、そのまま直せる'],
-  ['②行右端バッジ：文字種を選択', cCard('', '文字種', gRowsC('文字種', '')), '体裁以外は、グループが自明なので行のバッジなし'],
-  ['②行右端バッジ：登録を選択', cCard('要確認', '登録', gRowsC('登録', '要確認')), '行の右端は「×」。末尾に「＋項目追加」'],
-  ['②行右端バッジ：文字を打って絞り込み', cCard('ア', '', gRowsC('', '', 'ア')), '未選択のとき、全グループから絞り込み。行のバッジで所属が分かる'],
+  ['案H-1：左端バッジ（単色）・未選択', hCard('', hRows('', {})), '入力欄の下は一覧だけ（縦バッジ列なし、幅いっぱい）。各行の左端に、固定幅のバッジ（削除・体裁・文字種・書体・登録）。約5項目の高さでスクロール'],
+  ['案H-1：「削除」のバッジを押して絞り込み', hCard('', hRows('削除', { act: '' }), 'バッジを押すとそのグループだけに。もう一度押すと解除'), '絞り込み中のバッジは濃い青に（行のバッジはすべて同じグループなので、どれを押しても解除）'],
+  ['案H-1：項目を選んだ', hCard('全角アキ', hRows('', { act: '全角アキ' })), '選んだ行は薄い青の地。入力欄にも入り、そのまま直せる'],
+  ['案H-1：文字を打って絞り込み', hCard('ア', hRows('', {}, 'ア')), '未選択のときは全グループから。バッジで所属が分かる。バッジを押せば、さらにそのグループだけに'],
+  ['案H-1：登録', hCard('要確認', hRows('登録', { act: '要確認' })), '登録の行は右端に「×」。末尾の「＋項目追加」'],
+  ['案H-2：グループ別の色バッジ・未選択', hCard('', hRows('', { color: true })), 'グループごとに色分けして、流し見でも分かるように（削除＝赤、体裁＝青、文字種＝緑、書体＝橙、登録＝紫）'],
+  ['案H-2：「文字種」で絞り込み', hCard('', hRows('文字種', { color: true })), '絞り込み中は、そのグループの色が濃くなる'],
 ];
 
 // 注記パネル：テキスト・図形・マーカー・線引き・付箋
@@ -250,6 +267,8 @@ aside.m-aside { width: 236px !important; height: auto !important; box-sizing: bo
 .m-l5 { height: 126px !important; } .m-lst .m-shb { padding: 3px 6px 0; position: sticky; top: 0; background: #fff; }
 .m-pill { display: inline-block; font-size: 9.5px; line-height: 1.5; padding: 0 7px; border-radius: 8px; background: #1d5fd1; color: #fff; font-weight: bold; } .m-pill.s { background: #e3e7ee; color: #556; }
 .m-pill.r { margin-left: auto; font-size: 9px; padding: 0 6px; flex: none; } .m-pill.r + .m-x { margin-left: 6px; }
+.m-wide { width: 100%; box-sizing: border-box; } .m-hr { gap: 6px; justify-content: flex-start !important; padding: 3px 6px !important; } .m-hr .m-x { margin-left: auto; }
+.m-pill.l { width: 34px; flex: none; text-align: center; padding: 0; font-size: 9.5px; background: #e3e7ee; color: #556; cursor: pointer; box-sizing: border-box; } .m-pill.l.fil { background: #1d5fd1; color: #fff; } .m-pill.l.ghost { background: none; color: transparent; }
 .m-aside .symgrid button.active, .m-aside .m-flow button.active { background: #1d5fd1; color: #fff; }
 </style></head><body>
 <h1>PDF校正ツール デザインモック</h1>
