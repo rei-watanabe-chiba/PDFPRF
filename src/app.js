@@ -2649,7 +2649,7 @@ function renderPanel() {
     nt.value = et ? (S.editor?.id === id ? S.editor.ta.value : et.text || '') : nk ? S.nextText[nk] : inProof ? S.pSym || '' : '';
   }
   nt.rows = inProof ? 1 : 2;
-  nt.placeholder = et ? '' : inProof ? '空のまま置くと、置いてからPDF上で入力' : 'テキストを入れて、PDFをクリック';
+  nt.placeholder = et ? '' : inProof ? '空なら置いてからPDF上で入力' : 'テキストを入れて、PDFをクリック';
   $('#nextCount').textContent = nt.value ? nt.value.length + '文字' : '';
   $('#nextChips').innerHTML = et || !nk ? '' : S.recentTexts.map((x) => `<button data-t="${esc(x)}" title="この文字を入れる">${esc(x)}</button>`).join('');
   setTxState(!!et && S.editor?.id === et.id && !S.editor.standby);

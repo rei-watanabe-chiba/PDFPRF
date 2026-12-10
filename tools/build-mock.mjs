@@ -57,132 +57,29 @@ const propStrike = (cur, withGroup) => `<h2>選択中：取消線</h2><section c
 
 // 校正パネル：app.js の renderPanel と同じ作りの静的な写し。st = { place, mark, tab, sym, up }（階層：位置→指示箇所の表示→内容）
 const proofCard = (st) => {
-  const { place, mark, sym } = st, tab = st.tab || 'text';
+  const { place, mark, sym } = st, tab = st.tab || '体裁';
   const caret = mark === 'none' || mark === 'vline';
   const btns = (cur, list, on = true) => `<div class="seg tools">${list.map(([v, l, svg]) => `<button${cur === v ? ' class="sel"' : ''}${on ? '' : ' disabled'}><svg viewBox="0 0 24 24">${svg}</svg><span>${l}</span></button>`).join('')}</div>`;
   const [none, vline] = insMarkIcons({ pPlace: place, insUp: !!st.up }).map(([, , svg]) => svg);
-  const tabs = [['text', 'テキスト', []], ['del', '削除', DEL_ITEMS], ...SYMBOL_GROUPS.map(([g, l]) => [g, g, l]), ['my', '登録', ['以下同', '要確認', 'ママ']]];
+  const tabs = [['体裁', '体裁', [...DEL_ITEMS, ...SYMBOL_GROUPS[0][1]]], ...SYMBOL_GROUPS.slice(1).map(([g, l]) => [g, g, l]), ['my', '登録', ['以下同', '要確認', 'ママ']]];
   const list = tabs.find(([k]) => k === tab)[2];
-  const body = tab === 'text' ? '<textarea rows="2" placeholder="テキストを入れて、PDFをクリック"></textarea>'
-    : `<div class="symgrid">${list.map((x) => `<button class="sym${sym === x ? ' active' : ''}">${x}</button>`).join('')}</div>${tab === 'my' ? '<div class="prow"><button class="small">＋ 追加</button><button class="small sym free">自由入力…</button></div>' : ''}`;
+  const row = (x, i) => `<div class="symrow${sym === x ? ' active' : ''}"><button class="sym">${x}</button>${tab === 'my' ? '<button class="del">×</button>' : ''}</div>`;
+  const body = `<div class="symlist">${list.map(row).join('')}${tab === 'my' ? '<button class="symadd">＋ 項目追加</button>' : ''}</div>`;
+  const inVal = sym || '';
   const side = caret ? `<div class="prow"><span>記号の位置</span><div class="seg"><button${st.up ? '' : ' class="sel"'}>下付き</button><button${st.up ? ' class="sel"' : ''}>上付き</button></div></div>` : '';
   const line = mark === 'vline' ? '<div class="prow"><span>*文字認識なしの線設定</span><span><input type="number" value="12"> pt</span></div>' : '';
   const fix = mark && !caret && place === 'std' ? '<div class="prow"><span>*文字認識なしの距離</span><span><input type="number" value="2"> pt</span></div>' : '';
   return `<h2>校正</h2><section class="ctx">
     <div><div class="lbl">指示テキストの位置</div>${btns(place, [['std', '標準', PI.posStd], ['leader', '引出し線', PI.posLeader]])}</div>
     <div><div class="lbl">指示箇所の表示</div>${btns(mark, [['line', '横線', PI.line], ['diag', '斜線', PI.diag], ['box', '囲い', PI.box], ['none', '挿入', none], ['vline', '縦線', vline]])}${side}${line}${fix}</div>
-    <div class="${mark ? '' : 'off'}"><div class="lbl">指示の内容</div><div class="symside"><div class="symcats">${tabs.map(([k, n]) => `<button class="${k === tab ? 'sel' : ''}">${n}</button>`).join('')}</div><div class="symbody">${body}</div></div></div></section>`;
+    <div class="${mark ? '' : 'off'}"><div class="lbl">指示の内容</div><div class="fl" style="margin-top:8px"><span class="fll">指示のテキスト</span><textarea rows="1" placeholder="空なら置いてからPDF上で入力">${inVal}</textarea></div><div class="symside"><div class="symcats">${tabs.map(([k, n]) => `<button class="${k === tab ? 'sel' : ''}">${n}</button>`).join('')}</div><div class="symbody">${body}</div></div></div></section>`;
 };
 const proofCards = [
   ['起動直後（位置＝標準）', proofCard({ place: 'std' }), '指示箇所の表示を選ぶまで、内容はグレー'],
   ...[['line', '取り消し（横線）'], ['diag', '取り消し（斜線）'], ['box', '囲い'], ['none', '挿入記号'], ['vline', '挿入記号＋縦線']].map(([m, n]) => [`表示＝${n}`, proofCard({ place: 'std', mark: m })]),
   ['引出し線＋挿入記号（上付き）', proofCard({ place: 'leader', mark: 'vline', up: true })],
-  ...[['del', '削除', 'トル'], ...SYMBOL_GROUPS.map(([g, l]) => [g, g, l[0]]), ['my', '登録', '要確認']].map(([t, n, x]) => [`内容＝${n}`, proofCard({ place: 'std', mark: 'line', tab: t, sym: x })]),
-];
-
-// 案：入力欄を内容の最上段に常設し、グループは「入力欄に入れる雛形」にする。「削除」は「体裁」に統合し、体裁の中を小見出しで分ける
-const FORM_SUBS = [['削除', ['トル', 'トルツメ', 'トル全角アキ', 'トル半角アキ']], ['アキ・ベタ', ['全角アキ', '半角アキ', 'ベタ', 'ツメ']], ['行・字下げ', ['改行', '追込', '１字下げ', '１字ツメ']]];
-const GROUPS2 = [['体裁', null], ['文字種', SYMBOL_GROUPS[1][1]], ['書体', SYMBOL_GROUPS[2][1]], ['登録', ['以下同', '要確認', 'ママ']]];
-const sb = (x, act) => `<button class="sym${act === x ? ' active' : ''}">${x}</button>`;
-const contentBlock = ({ tab = '体裁', act, val = '', variant = 'A', sub = '削除', extra = '' }) => {
-  const cats = GROUPS2.map(([k]) => `<button class="${k === tab ? 'sel' : ''}">${k}</button>`).join('');
-  let body;
-  if (tab !== '体裁') body = `<div class="m-flow">${GROUPS2.find(([k]) => k === tab)[1].map((x) => sb(x, act)).join('')}</div>${extra}`;
-  else if (variant === 'A') body = FORM_SUBS.map(([n, l]) => `<div class="m-gl">${n}</div><div class="symgrid">${l.map((x) => sb(x, act)).join('')}</div>`).join('');
-  else if (variant === 'B') body = FORM_SUBS.map(([n, l]) => `<div class="m-gl">${n}</div><div class="m-flow">${l.map((x) => sb(x, act)).join('')}</div>`).join('');
-  else body = `<div class="seg m-sub">${FORM_SUBS.map(([n]) => `<button${n === sub ? ' class="sel"' : ''}>${n}</button>`).join('')}</div><div class="symgrid">${FORM_SUBS.find(([n]) => n === sub)[1].map((x) => sb(x, act)).join('')}</div>`;
-  return `<div class="lbl">指示の内容</div>
-    <textarea class="m-in" rows="1" placeholder="指示のテキスト（直接入力もできます）">${val}</textarea>
-    <div class="symside"><div class="symcats">${cats}</div><div class="symbody">${body}</div></div>`;
-};
-const withContent = (html, block) => html.replace(/<div class="lbl">指示の内容<\/div>[\s\S]*?<\/section>/, `${block}</div></section>`);
-const base = proofCard({ place: 'std', mark: 'line' });
-const ALLG = [['体裁', FORM_SUBS.flatMap(([, l]) => l)], ['文字種', GROUPS2[1][1]], ['書体', GROUPS2[2][1]], ['登録', GROUPS2[3][1]]];
-const tok = (x, act) => `<span class="m-tk${act === x ? ' on' : ''}">${x}</span>`;
-const rail = (tab) => `<div class="symcats">${GROUPS2.map(([k]) => `<button class="${k === tab ? 'sel' : ''}">${k}</button>`).join('')}</div>`;
-const inBox = (val, ph, arrow = true) => `<div class="m-combo"><textarea class="m-in" rows="1" placeholder="${ph}">${val}</textarea>${arrow ? '<span class="m-arr">▾</span>' : ''}</div>`;
-// 体裁の中身：小見出しは行頭の薄い見出し語、項目は枠のない文字（選択中だけ色が付く）
-const tokRows = (act) => FORM_SUBS.map(([n, l]) => `<div class="m-tr"><span class="m-tn">${n}</span>${l.map((x) => tok(x, act)).join('')}</div>`).join('');
-const PH = '指示のテキスト（直接入力もできます）';
-// 案G改：バッジは4つ（体裁・文字種・書体・登録）。どれも選んでいなければ全グループを出し、選んだバッジをもう一度押すと解除（＝全部表示）
-const BADGES = ['体裁', '文字種', '書体', '登録'];
-const MY = ['以下同', '要確認', 'ママ'];
-const gBadges = (cur, vertical = false) => `<div class="m-bdr${vertical ? ' v' : ''}">${BADGES.map((n) => `<span class="m-bd${n === cur ? ' on' : ''}">${n}</span>`).join('')}</div>`;
-const gRow = (x, { act, del = false } = {}) => `<div class="m-sr${act === x ? ' on' : ''}"><span>${x}</span>${del ? '<span class="m-x">×</span>' : ''}</div>`;
-const gAdd = '<div class="m-sr m-add">＋ 項目追加</div>';
-const subHead = (n) => `<div class="m-sh">${n}</div>`;
-// 一覧の中身：cur＝選んだバッジ（なければ全グループ）。体裁だけ小見出し付き
-const gRows = (cur, act, q = '') => {
-  const keep = (x) => !q || x.includes(q);
-  const body = (g) => g === '体裁' ? FORM_SUBS.map(([n, l]) => l.filter(keep).length ? subHead(n) + l.filter(keep).map((x) => gRow(x, { act })).join('') : '').join('')
-    : g === '登録' ? MY.filter(keep).map((x) => gRow(x, { act, del: true })).join('') + gAdd
-    : GROUPS2.find(([k]) => k === g)[1].filter(keep).map((x) => gRow(x, { act })).join('');
-  return cur ? body(cur) : BADGES.map((g) => `<div class="m-gh">${g}</div>` + body(g)).join('');
-};
-const gList = (rows) => `<div class="m-lst">${rows}</div>`;
-const gCard = (inner) => withContent(base, `<div class="lbl">指示の内容</div>${inner}`);
-const subHeadB = (n) => `<div class="m-shb"><span class="m-pill s">${n}</span></div>`;
-const gHeadB = (n) => `<div class="m-shb"><span class="m-pill">${n}</span></div>`;
-// 一覧の中のグループ名は、見出し行ではなく小さなバッジで示す
-const gRowsB = (cur, act, q = '') => {
-  const keep = (x) => !q || x.includes(q);
-  const body = (g, withSub) => g === '体裁' ? FORM_SUBS.map(([n, l]) => l.filter(keep).length ? (withSub ? subHeadB(n) : '') + l.filter(keep).map((x) => gRow(x, { act })).join('') : '').join('')
-    : g === '登録' ? MY.filter(keep).map((x) => gRow(x, { act, del: true })).join('') + gAdd
-    : GROUPS2.find(([k]) => k === g)[1].filter(keep).map((x) => gRow(x, { act })).join('');
-  return cur ? body(cur, true) : BADGES.map((g) => (body(g, false).includes('m-sr') ? gHeadB(g) + body(g, false) : '')).join('');
-};
-const vCard = (val, cur, rows) => gCard(`${inBox(val, PH, false)}<div class="symside">${gBadges(cur, true)}<div class="symbody"><div class="m-lst m-l5">${rows}</div></div></div>`);
-// 行の右端にバッジ：全グループ表示では所属グループ（青）、体裁を選んだときは小分類（グレー）。ほかのグループを選んだときはバッジなし
-const rowC = (x, pill, { act, del = false, soft = false } = {}) => `<div class="m-sr${act === x ? ' on' : ''}"><span>${x}</span>${pill ? `<span class="m-pill r${soft ? ' s' : ''}">${pill}</span>` : ''}${del ? '<span class="m-x">×</span>' : ''}</div>`;
-const gRowsC = (cur, act, q = '') => {
-  const keep = (x) => !q || x.includes(q);
-  const out = [];
-  for (const g of BADGES) {
-    if (cur && g !== cur) continue;
-    if (g === '体裁') for (const [n, l] of FORM_SUBS) for (const x of l.filter(keep)) out.push(rowC(x, cur ? n : g, { act, soft: !!cur }));
-    else if (g === '登録') for (const x of MY.filter(keep)) out.push(rowC(x, cur ? '' : g, { act, del: true }));
-    else for (const x of GROUPS2.find(([k]) => k === g)[1].filter(keep)) out.push(rowC(x, cur ? '' : g, { act }));
-  }
-  if (!cur || cur === '登録') out.push(gAdd);
-  return out.join('');
-};
-const cCard = (val, cur, rows) => gCard(`${inBox(val, PH, false)}<div class="symside">${gBadges(cur, true)}<div class="symbody"><div class="m-lst m-l5">${rows}</div></div></div>`);
-// 案H：縦バッジ列をなくし、一覧だけにする。各行の左端にグループのバッジ。バッジを押すとそのグループに絞り込み（もう一度押すと解除）
-const G5 = [['削除', FORM_SUBS[0][1]], ['体裁', [...FORM_SUBS[1][1], ...FORM_SUBS[2][1]]], ['文字種', GROUPS2[1][1]], ['書体', GROUPS2[2][1]], ['登録', MY]];
-const GC = { 削除: '#fde2e2:#b42318', 体裁: '#e0ecff:#1d4fa8', 文字種: '#e3f4e6:#1f6b35', 書体: '#fff0d9:#8a5a00', 登録: '#ece4fa:#5b3aa0' };
-const hRow = (g, x, { cur, act, color }) => {
-  const [bg, fg] = GC[g].split(':');
-  const on = cur === g;
-  const st = color ? (on ? `background:${fg};color:#fff` : `background:${bg};color:${fg}`) : '';
-  return `<div class="m-sr m-hr${act === x ? ' on' : ''}"><span class="m-pill l${on ? ' fil' : ''}${color ? ' c' : ''}" style="${st}">${g}</span><span>${x}</span>${g === '登録' ? '<span class="m-x">×</span>' : ''}</div>`;
-};
-const hRows = (cur, o = {}, q = '') => {
-  const out = [];
-  for (const [g, l] of G5) { if (cur && g !== cur) continue; for (const x of l.filter((v) => !q || v.includes(q))) out.push(hRow(g, x, { cur, ...o })); }
-  if (!cur || cur === '登録') out.push('<div class="m-sr m-hr m-add"><span class="m-pill l ghost">登録</span><span>＋ 項目追加</span></div>');
-  return out.join('');
-};
-const hCard = (val, rows, hint = '') => gCard(`${inBox(val, PH, false)}<div class="m-lst m-l5 m-wide">${rows}</div>${hint ? `<p class="hint">${hint}</p>` : ''}`);
-// 案I：グループの切り替えは一覧の外のボタン。必ずどれか1つが選ばれている（「全部」はなし）。行のバッジはなし
-const L = (g) => G5.find(([k]) => k === g)[1];
-const iRows = (g, act, cols = 1) => {
-  const items = L(g).map((x) => `<div class="m-sr m-ir${act === x ? ' on' : ''}"><span>${x}</span>${g === '登録' ? '<span class="m-x">×</span>' : ''}</div>`);
-  if (g === '登録') items.push('<div class="m-sr m-ir m-add"><span>＋ 項目追加</span></div>');
-  return `<div class="m-lst m-l5 m-wide${cols === 2 ? ' m-c2' : ''}">${items.join('')}</div>`;
-};
-const segG = (cur, cls = '') => `<div class="seg m-seg5 ${cls}">${G5.map(([k]) => `<button${k === cur ? ' class="sel"' : ''}>${k}</button>`).join('')}</div>`;
-const pillG = (cur) => `<div class="m-bdr">${G5.map(([k]) => `<span class="m-bd${k === cur ? ' on' : ''}">${k}</span>`).join('')}</div>`;
-const iCard = (inner) => gCard(inner);
-PROPOSALS = [
-  ['現状（体裁タブ）', proofCard({ place: 'std', mark: 'line', tab: '体裁', sym: '改行' }), '内容の外にテキスト入力欄（別セクション）、タブは6つ、項目は枠付きボタン'],
-  ['案I-1：横のセグメント（入力欄とリストの間）', iCard(`${inBox('', PH, false)}${segG('体裁')}${iRows('体裁', '')}`), '5つ等幅の切り替え。必ずどれか1つが選ばれている。リストは1列で幅いっぱい（約5項目の高さ）。最も標準的で分かりやすい'],
-  ['案I-2：横のセグメント＋リスト2列', iCard(`${inBox('', PH, false)}${segG('体裁')}${iRows('体裁', '', 2)}`), '同じ高さで2列にして、体裁の8項目がスクロールなしで見える。長い項目（トル全角アキ）は2列だと切れるので、削除グループだけ1列にする'],
-  ['案I-3：バッジ形（丸い小さなボタン）', iCard(`${inBox('', PH, false)}${pillG('体裁')}${iRows('体裁', '')}`), 'セグメントより軽い見た目。5つが1行に収まる'],
-  ['案I-4：縦タブ（左）', iCard(`${inBox('', PH, false)}<div class="symside"><div class="symcats">${G5.map(([k]) => `<button class="${k === '体裁' ? 'sel' : ''}">${k}</button>`).join('')}</div><div class="symbody">${iRows('体裁', '')}</div></div>`), '現状の縦タブに近い。縦に5つ並ぶ分、リストは幅が狭いが、高さは節約できない（縦タブが5つ分ある）'],
-  ['案I-5：入力欄と同じ行にグループ選択（▾）', iCard(`<div class="m-one"><div class="m-sel">体裁 ▾</div>${inBox('', '指示のテキスト', false)}</div>${iRows('体裁', '')}`), 'グループ選択を入力欄の左に置いて1行にまとめる。ボタン行がなくなり最も低い。グループを変えるには1回押して選ぶ（ドロップダウン）'],
-  ['案I-6：◀ ▶ で切り替え（ステッパー）', iCard(`${inBox('', PH, false)}<div class="m-step"><span class="m-sa">◀</span><b>体裁</b><span class="m-cnt">2/5</span><span class="m-sa">▶</span></div>${iRows('体裁', '')}`), '1行で前後のグループに送る。省スペースだが、目的のグループまで数回押す必要がある'],
-  ['案I-7：切り替えをリストの下に', iCard(`${inBox('', PH, false)}${iRows('体裁', '')}${segG('体裁', 'm-below')}`), '入力欄とリストを近づけて、切り替えを補助的に下へ'],
-  ['案I-1：登録を選択', iCard(`${inBox('要確認', PH, false)}${segG('登録')}${iRows('登録', '要確認')}`), '登録の行は右端に「×」。リストの末尾に「＋項目追加」'],
+  ...[['体裁', '体裁（削除を含む）', 'トル'], ['文字種', '文字種', '大文字'], ['書体', '書体', 'ゴシック'], ['my', '登録', '要確認']].map(([t, n, x]) => [`内容＝${n}`, proofCard({ place: 'std', mark: 'line', tab: t, sym: x })]),
+  ['内容＝文字入力（定型を選んでいない）', proofCard({ place: 'std', mark: 'line', tab: '体裁' }), '入力欄は常に表示。定型を選ぶと入力欄にその文字が入り、打ち直すと文字入力になる'],
 ];
 
 // 注記パネル：テキスト・図形・マーカー・線引き・付箋
@@ -263,28 +160,9 @@ aside.m-aside { width: 236px !important; height: auto !important; box-sizing: bo
 .m-aside .off, .m-aside .stg.off { opacity: .4; pointer-events: none; }
 .m-aside .psum { display: none; }
 .m-aside .fl textarea { display: block; width: 100%; box-sizing: border-box; border: 0; outline: 0; background: none; padding: 8px 8px 14px; resize: none; }
-.m-flow { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 6px; } .m-flow button.sym { width: auto; padding: 5px 7px; } .m-sub { margin: 0 0 6px; } .m-sub button { padding: 3px 4px; font-size: 10.5px; } .m-in { margin: 2px 0 6px; font-size: 12px; }
-.m-combo { position: relative; } .m-combo .m-in { padding-right: 20px; } .m-arr { position: absolute; right: 6px; top: 4px; font-size: 11px; color: #555; }
-.m-tr { font-size: 12px; line-height: 1.9; margin-bottom: 3px; } .m-tn { display: block; font-size: 10px; color: #888; line-height: 1.4; margin-top: 4px; }
 .m-tk { display: inline-block; padding: 0 5px; margin-right: 1px; border-radius: 3px; color: #c00018; cursor: pointer; } .m-tk:hover { background: #eef3fc; } .m-tk.on { background: #1d5fd1; color: #fff; }
-.m-pop2 { border: 1px solid #b9c2cf; border-radius: 4px; box-shadow: 0 4px 12px rgba(0,0,0,.18); background: #fff; padding: 6px; margin: -2px 0 6px; }
 .m-sg { border: 1px solid #b9c2cf; border-radius: 4px; background: #fff; margin: -2px 0 6px; } .m-sr { display: flex; justify-content: space-between; padding: 4px 8px; font-size: 12px; color: #c00018; } .m-sr.on { background: #dbe7fb; } .m-sgg { color: #888; font-size: 10px; }
-.m-bdr { display: flex; flex-wrap: wrap; gap: 3px; margin: 0 0 5px; } .m-bd { font-size: 10.5px; padding: 2px 8px; border: 1px solid #c8c8c8; border-radius: 10px; background: #fff; color: #555; cursor: pointer; } .m-bd.on { background: #1d5fd1; border-color: #1d5fd1; color: #fff; font-weight: bold; }
-.m-lst { height: 140px; overflow-y: scroll; border: 1px solid #b9c2cf; border-radius: 4px; background: #fff; margin-bottom: 6px; } .m-lst .m-sr { padding: 3px 8px; } .m-sh { position: sticky; top: 0; background: #f2f5f9; color: #667; font-size: 10px; padding: 1px 8px; }
-.m-bdr.v { flex-direction: column; width: 56px; flex: none; margin: 0; } .m-bdr.v .m-bd { text-align: center; } .m-bdr.m-sm { margin: 0 0 6px; }
-.m-gh { position: sticky; top: 0; background: #e7edf6; color: #1d4fa8; font-size: 10.5px; font-weight: bold; padding: 2px 8px; }
-.m-add { color: #1d5fd1; border-top: 1px dashed #c8d2e0; } .m-x { color: #999; font-size: 12px; cursor: pointer; } .m-sr .m-x { margin-left: auto; }
-.m-tkn { display: flex; align-items: center; gap: 4px; border: 1px solid #aab; border-radius: 3px; padding: 2px 4px; background: #fff; margin-bottom: 5px; } .m-tkn .m-in { border: 0; flex: 1; margin: 0; padding: 2px; } .m-tg { font-size: 10.5px; background: #dbe7fb; color: #1d5fd1; border-radius: 9px; padding: 1px 7px; white-space: nowrap; font-weight: bold; }
-.m-l5 { height: 126px !important; } .m-lst .m-shb { padding: 3px 6px 0; position: sticky; top: 0; background: #fff; }
-.m-pill { display: inline-block; font-size: 9.5px; line-height: 1.5; padding: 0 7px; border-radius: 8px; background: #1d5fd1; color: #fff; font-weight: bold; } .m-pill.s { background: #e3e7ee; color: #556; }
-.m-pill.r { margin-left: auto; font-size: 9px; padding: 0 6px; flex: none; } .m-pill.r + .m-x { margin-left: 6px; }
-.m-wide { width: 100%; box-sizing: border-box; } .m-hr { gap: 6px; justify-content: flex-start !important; padding: 3px 6px !important; } .m-hr .m-x { margin-left: auto; }
-.m-pill.l { width: 34px; flex: none; text-align: center; padding: 0; font-size: 9.5px; background: #e3e7ee; color: #556; cursor: pointer; box-sizing: border-box; } .m-pill.l.fil { background: #1d5fd1; color: #fff; } .m-pill.l.ghost { background: none; color: transparent; }
-.m-seg5 { margin: 0 0 5px; } .m-seg5 button { flex: 1; padding: 4px 0; font-size: 11px; } .m-seg5.m-below { margin: 0 0 6px; }
-.m-ir { padding: 3px 8px !important; } .m-c2 { display: grid; grid-template-columns: 1fr 1fr; align-content: start; } .m-c2 .m-ir { white-space: nowrap; }
-.m-one { display: flex; gap: 4px; align-items: flex-start; } .m-one .m-combo { flex: 1; } .m-sel { font-size: 11px; border: 1px solid #99a; border-radius: 3px; padding: 3px 6px; margin: 2px 0 6px; background: #f4f6fa; white-space: nowrap; font-weight: bold; color: #1d4fa8; }
-.m-step { display: flex; align-items: center; justify-content: space-between; border: 1px solid #c8c8c8; border-radius: 4px; padding: 3px 8px; margin: 0 0 5px; font-size: 12px; background: #f7f8fa; } .m-sa { color: #1d5fd1; cursor: pointer; } .m-cnt { color: #888; font-size: 10px; }
-.m-aside .symgrid button.active, .m-aside .m-flow button.active { background: #1d5fd1; color: #fff; }
+.m-aside .symgrid button.active { background: #1d5fd1; color: #fff; }
 </style></head><body>
 <h1>PDF校正ツール デザインモック</h1>
 <p class="m-s">左パネルの部品・文言は実際の画面（src/index.html・src/style.css・src/app.js）から作っています。選択肢ごとの全パターンを並べています。更新: ${new Date().toISOString().slice(0, 16).replace('T', ' ')} UTC</p>
