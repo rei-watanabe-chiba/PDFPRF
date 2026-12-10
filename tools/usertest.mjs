@@ -1,9 +1,9 @@
-// ユーザーテスト用の単一HTMLを作る： node tools/build-usertest.mjs  →  testdata/usertest.html（git管理外）
+// ユーザーテスト用の単一HTMLを作る： node tools/usertest.mjs  →  testdata/usertest.html（git管理外）
 // 配布版（dist）に、ダミー原稿 testdata/manuscript.pdf を起動時に開くスクリプトと、公開ページ（claude.ai のアーティファクト）
-// の制限に合わせた置き換えを足す。アプリ本体は変えない。先に node build.mjs で dist を最新にしておくこと
+// の制限に合わせた置き換えを足す。アプリ本体は変えない。先に node build.mjs pc で dist を最新にしておくこと
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { root } from './cdp.mjs';
+import { root } from './lib/page.mjs';
 
 const pdf = readFileSync(join(root, 'testdata/manuscript.pdf')).toString('base64');
 const shim = `<script>
