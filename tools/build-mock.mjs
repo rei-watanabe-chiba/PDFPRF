@@ -104,19 +104,32 @@ const inBox = (val, ph, arrow = true) => `<div class="m-combo"><textarea class="
 // 体裁の中身：小見出しは行頭の薄い見出し語、項目は枠のない文字（選択中だけ色が付く）
 const tokRows = (act) => FORM_SUBS.map(([n, l]) => `<div class="m-tr"><span class="m-tn">${n}</span>${l.map((x) => tok(x, act)).join('')}</div>`).join('');
 const PH = '指示のテキスト（直接入力もできます）';
-// 案G：入力欄の下に、グループのバッジ行と、固定高さでスクロールする一覧を常時表示（打った文字でも絞り込む）
-const BADGES = ['全部', '体裁', '文字種', '書体', '登録'];
-const gBadges = (cur) => `<div class="m-bdr">${BADGES.map((n) => `<span class="m-bd${n === cur ? ' on' : ''}">${n}</span>`).join('')}</div>`;
-const gRow = (x, { act, tag = '' } = {}) => `<div class="m-sr${act === x ? ' on' : ''}"><span>${x}</span>${tag ? `<span class="m-sgg">${tag}</span>` : ''}</div>`;
-const gList = (rows, extra = '') => `<div class="m-lst">${rows}</div>${extra}`;
-const gCard = (val, badge, listHtml, extra) => withContent(base, `<div class="lbl">指示の内容</div>${inBox(val, PH, false)}${gBadges(badge)}${gList(listHtml, extra)}`);
+// 案G改：バッジは4つ（体裁・文字種・書体・登録）。どれも選んでいなければ全グループを出し、選んだバッジをもう一度押すと解除（＝全部表示）
+const BADGES = ['体裁', '文字種', '書体', '登録'];
+const MY = ['以下同', '要確認', 'ママ'];
+const gBadges = (cur, vertical = false) => `<div class="m-bdr${vertical ? ' v' : ''}">${BADGES.map((n) => `<span class="m-bd${n === cur ? ' on' : ''}">${n}</span>`).join('')}</div>`;
+const gRow = (x, { act, del = false } = {}) => `<div class="m-sr${act === x ? ' on' : ''}"><span>${x}</span>${del ? '<span class="m-x">×</span>' : ''}</div>`;
+const gAdd = '<div class="m-sr m-add">＋ 項目追加</div>';
 const subHead = (n) => `<div class="m-sh">${n}</div>`;
+// 一覧の中身：cur＝選んだバッジ（なければ全グループ）。体裁だけ小見出し付き
+const gRows = (cur, act, q = '') => {
+  const keep = (x) => !q || x.includes(q);
+  const body = (g) => g === '体裁' ? FORM_SUBS.map(([n, l]) => l.filter(keep).length ? subHead(n) + l.filter(keep).map((x) => gRow(x, { act })).join('') : '').join('')
+    : g === '登録' ? MY.filter(keep).map((x) => gRow(x, { act, del: true })).join('') + gAdd
+    : GROUPS2.find(([k]) => k === g)[1].filter(keep).map((x) => gRow(x, { act })).join('');
+  return cur ? body(cur) : BADGES.map((g) => `<div class="m-gh">${g}</div>` + body(g)).join('');
+};
+const gList = (rows) => `<div class="m-lst">${rows}</div>`;
+const gCard = (inner) => withContent(base, `<div class="lbl">指示の内容</div>${inner}`);
 PROPOSALS = [
   ['現状（体裁タブ）', proofCard({ place: 'std', mark: 'line', tab: '体裁', sym: '改行' }), '内容の外にテキスト入力欄（別セクション）、タブは6つ、項目は枠付きボタン'],
-  ['案G：グループ＝体裁（スクロール）', gCard('', '体裁', FORM_SUBS.map(([n, l]) => subHead(n) + l.map((x) => gRow(x)).join('')).join('')), '入力欄→グループのバッジ→一覧（高さ固定の約6行、あふれたらスクロール）。体裁の中は小見出しで区切る。バッジは1行で、縦タブより幅も高さも小さい'],
-  ['案G：「全部」で文字を打つと絞り込み', gCard('ア', '全部', ['全角アキ', '半角アキ', 'トル全角アキ', 'トル半角アキ'].map((x, i) => gRow(x, { act: i === 0 ? x : '', tag: '体裁' })).join('')), 'バッジ「全部」のとき、全グループから絞り込む。行の右に所属グループ。バッジを選んでいれば、そのグループの中だけを絞り込む'],
-  ['案G：グループ＝文字種', gCard('', '文字種', SYMBOL_GROUPS[1][1].map((x) => gRow(x, { act: '大文字' })).join('')), '項目が少ないグループは一覧がそのまま収まる（余白は空き）。高さは常に同じなので、グループを切り替えてもパネルが伸び縮みしない'],
-  ['案G：グループ＝登録', gCard('要確認', '登録', ['以下同', '要確認', 'ママ'].map((x) => gRow(x, { act: '要確認' })).join(''), '<div class="prow"><button class="small">＋ 入力欄の文字を登録</button></div>'), '一覧の下に登録ボタン。一覧の行の右端に「×」で削除（現状は項目ごとの×ボタン）。「自由入力…」は不要'],
+  ['①基本：入力欄→バッジ→一覧（バッジ未選択）', gCard(`${inBox('', PH, false)}${gBadges('')}${gList(gRows('', ''))}`), 'バッジ未選択＝全グループを、グループ見出し付きで続けて表示（スクロール）。「登録」の末尾に「＋項目追加」'],
+  ['①基本：体裁を選択', gCard(`${inBox('', PH, false)}${gBadges('体裁')}${gList(gRows('体裁', ''))}`), '押したバッジだけに絞る。もう一度押すと解除されて全部表示に戻る。体裁の中は小見出しで区切る'],
+  ['①基本：登録を選択', gCard(`${inBox('要確認', PH, false)}${gBadges('登録')}${gList(gRows('登録', '要確認'))}`), '登録の行は右端に「×」（削除）。末尾の「＋項目追加」で、入力欄の文字（空なら入力ダイアログ）を登録'],
+  ['①基本：文字を打つと絞り込み', gCard(`${inBox('ア', PH, false)}${gBadges('')}${gList(gRows('', '', 'ア'))}`), 'バッジ未選択のときは全グループから、選択中はそのグループの中だけを絞り込む（該当のない見出しは出さない）'],
+  ['②バッジを縦に並べる（左）', gCard(`${inBox('', PH, false)}<div class="symside">${gBadges('体裁', true)}<div class="symbody">${gList(gRows('体裁', ''))}</div></div>`), '縦に4つ。一覧の幅が狭くなる代わりに、バッジ行が消えて縦が少し減る。現状の縦タブに最も近い操作感'],
+  ['③検索トークン型：選んだグループを入力欄の中に', gCard(`<div class="m-combo m-tkn"><span class="m-tg">体裁 ×</span><textarea class="m-in" rows="1" placeholder="指示のテキスト"></textarea></div>${gList(gRows('体裁', ''))}<div class="m-bdr m-sm">${BADGES.map((n) => `<span class="m-bd${n === '体裁' ? ' on' : ''}">${n}</span>`).join('')}</div>`), '選んだバッジが入力欄の頭に「体裁 ×」と出て、×で解除。バッジ行は一覧の下（入力欄と一覧が近く、PDFを見ながら打ちやすい）'],
+  ['④バッジを一覧の下に置く', gCard(`${inBox('', PH, false)}${gList(gRows('', ''))}${gBadges('')}`), '入力欄→一覧→バッジの順。絞り込みは「文字を打つ→一覧を見る」が主で、バッジは補助の位置付け'],
 ];
 
 // 注記パネル：テキスト・図形・マーカー・線引き・付箋
@@ -204,7 +217,11 @@ aside.m-aside { width: 236px !important; height: auto !important; box-sizing: bo
 .m-pop2 { border: 1px solid #b9c2cf; border-radius: 4px; box-shadow: 0 4px 12px rgba(0,0,0,.18); background: #fff; padding: 6px; margin: -2px 0 6px; }
 .m-sg { border: 1px solid #b9c2cf; border-radius: 4px; background: #fff; margin: -2px 0 6px; } .m-sr { display: flex; justify-content: space-between; padding: 4px 8px; font-size: 12px; color: #c00018; } .m-sr.on { background: #dbe7fb; } .m-sgg { color: #888; font-size: 10px; }
 .m-bdr { display: flex; flex-wrap: wrap; gap: 3px; margin: 0 0 5px; } .m-bd { font-size: 10.5px; padding: 2px 8px; border: 1px solid #c8c8c8; border-radius: 10px; background: #fff; color: #555; cursor: pointer; } .m-bd.on { background: #1d5fd1; border-color: #1d5fd1; color: #fff; font-weight: bold; }
-.m-lst { height: 150px; overflow-y: scroll; border: 1px solid #b9c2cf; border-radius: 4px; background: #fff; margin-bottom: 6px; } .m-lst .m-sr { padding: 3px 8px; } .m-sh { position: sticky; top: 0; background: #f2f5f9; color: #667; font-size: 10px; padding: 1px 8px; }
+.m-lst { height: 140px; overflow-y: scroll; border: 1px solid #b9c2cf; border-radius: 4px; background: #fff; margin-bottom: 6px; } .m-lst .m-sr { padding: 3px 8px; } .m-sh { position: sticky; top: 0; background: #f2f5f9; color: #667; font-size: 10px; padding: 1px 8px; }
+.m-bdr.v { flex-direction: column; width: 56px; flex: none; margin: 0; } .m-bdr.v .m-bd { text-align: center; } .m-bdr.m-sm { margin: 0 0 6px; }
+.m-gh { position: sticky; top: 0; background: #e7edf6; color: #1d4fa8; font-size: 10.5px; font-weight: bold; padding: 2px 8px; }
+.m-add { color: #1d5fd1; border-top: 1px dashed #c8d2e0; } .m-x { color: #999; font-size: 12px; cursor: pointer; } .m-sr .m-x { margin-left: auto; }
+.m-tkn { display: flex; align-items: center; gap: 4px; border: 1px solid #aab; border-radius: 3px; padding: 2px 4px; background: #fff; margin-bottom: 5px; } .m-tkn .m-in { border: 0; flex: 1; margin: 0; padding: 2px; } .m-tg { font-size: 10.5px; background: #dbe7fb; color: #1d5fd1; border-radius: 9px; padding: 1px 7px; white-space: nowrap; font-weight: bold; }
 .m-aside .symgrid button.active, .m-aside .m-flow button.active { background: #1d5fd1; color: #fff; }
 </style></head><body>
 <h1>PDF校正ツール デザインモック</h1>
