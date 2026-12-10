@@ -43,7 +43,7 @@ const tx = ({ label, tag, val = '', ph = '', rows = 3, focus = false, btns = tru
   ${btns ? '<div class="prow end"><button class="primary">確定 Ctrl+Enter</button><button>取消 Esc</button></div>' : ''}
   ${note ? `<p class="hint">${note}</p>` : ''}</div>`;
 const sec = (title, body) => `<h2>${title}</h2><section class="ctx">${body}</section>`;
-const PROPOSALS = [];
+let PROPOSALS = [];
 // 注釈を選んだときの左パネル下部（propPanel）。app.js の renderProps の見た目をそろえた静的な写し
 const markBtns = (cur) => [['line', '取消線'], ['diag', '斜線'], ['box', '囲い（四角囲み）']].map(([k, t]) => `<button data-v="${k}" title="${t}"${k === cur ? ' class="sel"' : ''}><svg viewBox="0 0 24 24">${PI[k]}</svg></button>`).join('');
 const propStrike = (cur, withGroup) => `<h2>選択中：取消線</h2><section class="ctx"><div>
@@ -78,6 +78,32 @@ const proofCards = [
   ...[['line', '取り消し（横線）'], ['diag', '取り消し（斜線）'], ['box', '囲い'], ['none', '挿入記号'], ['vline', '挿入記号＋縦線']].map(([m, n]) => [`表示＝${n}`, proofCard({ place: 'std', mark: m })]),
   ['引出し線＋挿入記号（上付き）', proofCard({ place: 'leader', mark: 'vline', up: true })],
   ...[['del', '削除', 'トル'], ...SYMBOL_GROUPS.map(([g, l]) => [g, g, l[0]]), ['my', '登録', '要確認']].map(([t, n, x]) => [`内容＝${n}`, proofCard({ place: 'std', mark: 'line', tab: t, sym: x })]),
+];
+
+// 案：入力欄を内容の最上段に常設し、グループは「入力欄に入れる雛形」にする。「削除」は「体裁」に統合し、体裁の中を小見出しで分ける
+const FORM_SUBS = [['削除', ['トル', 'トルツメ', 'トル全角アキ', 'トル半角アキ']], ['アキ・ベタ', ['全角アキ', '半角アキ', 'ベタ', 'ツメ']], ['行・字下げ', ['改行', '追込', '１字下げ', '１字ツメ']]];
+const GROUPS2 = [['体裁', null], ['文字種', SYMBOL_GROUPS[1][1]], ['書体', SYMBOL_GROUPS[2][1]], ['登録', ['以下同', '要確認', 'ママ']]];
+const sb = (x, act) => `<button class="sym${act === x ? ' active' : ''}">${x}</button>`;
+const contentBlock = ({ tab = '体裁', act, val = '', variant = 'A', sub = '削除', extra = '' }) => {
+  const cats = GROUPS2.map(([k]) => `<button class="${k === tab ? 'sel' : ''}">${k}</button>`).join('');
+  let body;
+  if (tab !== '体裁') body = `<div class="m-flow">${GROUPS2.find(([k]) => k === tab)[1].map((x) => sb(x, act)).join('')}</div>${extra}`;
+  else if (variant === 'A') body = FORM_SUBS.map(([n, l]) => `<div class="m-gl">${n}</div><div class="symgrid">${l.map((x) => sb(x, act)).join('')}</div>`).join('');
+  else if (variant === 'B') body = FORM_SUBS.map(([n, l]) => `<div class="m-gl">${n}</div><div class="m-flow">${l.map((x) => sb(x, act)).join('')}</div>`).join('');
+  else body = `<div class="seg m-sub">${FORM_SUBS.map(([n]) => `<button${n === sub ? ' class="sel"' : ''}>${n}</button>`).join('')}</div><div class="symgrid">${FORM_SUBS.find(([n]) => n === sub)[1].map((x) => sb(x, act)).join('')}</div>`;
+  return `<div class="lbl">指示の内容</div>
+    <textarea class="m-in" rows="1" placeholder="指示のテキスト（直接入力もできます）">${val}</textarea>
+    <div class="symside"><div class="symcats">${cats}</div><div class="symbody">${body}</div></div>`;
+};
+const withContent = (html, block) => html.replace(/<div class="lbl">指示の内容<\/div>[\s\S]*?<\/section>/, `${block}</div></section>`);
+const base = proofCard({ place: 'std', mark: 'line' });
+PROPOSALS = [
+  ['現状（体裁タブ）', proofCard({ place: 'std', mark: 'line', tab: '体裁', sym: '改行' }), '内容の外にテキスト入力欄（別セクション）、タブは6つ'],
+  ['案A：小見出し＋2列', withContent(base, contentBlock({ variant: 'A', act: 'トル', val: 'トル' })), 'タブは4つ。入力欄が最上段で常に編集可。体裁の中を小見出しで3つに分ける（12項目＝6行）。「トル全角アキ」など長い項目は2列では切れる'],
+  ['案B：小見出し＋流し込み', withContent(base, contentBlock({ variant: 'B', act: '１字下げ', val: '２字下げ' })), 'ボタン幅を文字数に合わせて詰める。長い項目も切れない（ただし高さは案Aと同程度）。選んだ「１字下げ」を入力欄で「２字下げ」に直した例'],
+  ['案C：サブタブ＋2列', withContent(base, contentBlock({ variant: 'C', act: '', val: '', sub: 'アキ・ベタ' })), '体裁の中を小さな切り替え（削除｜アキ・ベタ｜行・字下げ）で分け、一度に4項目だけ出す。高さは固定で最小、1操作増える'],
+  ['案B：文字種タブ', withContent(base, contentBlock({ variant: 'B', tab: '文字種', act: '大文字', val: '大文字' })), 'ほかのタブの見え方（高さは体裁タブ以下）'],
+  ['案B：登録タブ', withContent(base, contentBlock({ variant: 'B', tab: '登録', act: '', val: '要確認', extra: '<div class="prow"><button class="small">＋ 入力欄の文字を登録</button></div>' })), '「自由入力…」は不要（入力欄が自由入力）。登録は入力欄の文字をそのまま追加'],
 ];
 
 // 注記パネル：テキスト・図形・マーカー・線引き・付箋
@@ -158,7 +184,8 @@ aside.m-aside { width: 236px !important; height: auto !important; box-sizing: bo
 .m-aside .off, .m-aside .stg.off { opacity: .4; pointer-events: none; }
 .m-aside .psum { display: none; }
 .m-aside .fl textarea { display: block; width: 100%; box-sizing: border-box; border: 0; outline: 0; background: none; padding: 8px 8px 14px; resize: none; }
-.m-aside .symgrid button.active { background: #1d5fd1; color: #fff; }
+.m-flow { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 6px; } .m-flow button.sym { width: auto; padding: 5px 7px; } .m-sub { margin: 0 0 6px; } .m-sub button { padding: 3px 4px; font-size: 10.5px; } .m-in { margin: 2px 0 6px; font-size: 12px; }
+.m-aside .symgrid button.active, .m-aside .m-flow button.active { background: #1d5fd1; color: #fff; }
 </style></head><body>
 <h1>PDF校正ツール デザインモック</h1>
 <p class="m-s">左パネルの部品・文言は実際の画面（src/index.html・src/style.css・src/app.js）から作っています。選択肢ごとの全パターンを並べています。更新: ${new Date().toISOString().slice(0, 16).replace('T', ' ')} UTC</p>
