@@ -132,14 +132,29 @@ const gRowsB = (cur, act, q = '') => {
   return cur ? body(cur, true) : BADGES.map((g) => (body(g, false).includes('m-sr') ? gHeadB(g) + body(g, false) : '')).join('');
 };
 const vCard = (val, cur, rows) => gCard(`${inBox(val, PH, false)}<div class="symside">${gBadges(cur, true)}<div class="symbody"><div class="m-lst m-l5">${rows}</div></div></div>`);
+// 行の右端にバッジ：全グループ表示では所属グループ（青）、体裁を選んだときは小分類（グレー）。ほかのグループを選んだときはバッジなし
+const rowC = (x, pill, { act, del = false, soft = false } = {}) => `<div class="m-sr${act === x ? ' on' : ''}"><span>${x}</span>${pill ? `<span class="m-pill r${soft ? ' s' : ''}">${pill}</span>` : ''}${del ? '<span class="m-x">×</span>' : ''}</div>`;
+const gRowsC = (cur, act, q = '') => {
+  const keep = (x) => !q || x.includes(q);
+  const out = [];
+  for (const g of BADGES) {
+    if (cur && g !== cur) continue;
+    if (g === '体裁') for (const [n, l] of FORM_SUBS) for (const x of l.filter(keep)) out.push(rowC(x, cur ? n : g, { act, soft: !!cur }));
+    else if (g === '登録') for (const x of MY.filter(keep)) out.push(rowC(x, cur ? '' : g, { act, del: true }));
+    else for (const x of GROUPS2.find(([k]) => k === g)[1].filter(keep)) out.push(rowC(x, cur ? '' : g, { act }));
+  }
+  if (!cur || cur === '登録') out.push(gAdd);
+  return out.join('');
+};
+const cCard = (val, cur, rows) => gCard(`${inBox(val, PH, false)}<div class="symside">${gBadges(cur, true)}<div class="symbody"><div class="m-lst m-l5">${rows}</div></div></div>`);
 PROPOSALS = [
   ['現状（体裁タブ）', proofCard({ place: 'std', mark: 'line', tab: '体裁', sym: '改行' }), '内容の外にテキスト入力欄（別セクション）、タブは6つ、項目は枠付きボタン'],
-  ['②縦バッジ：未選択（全グループ）', vCard('', '', gRowsB('', '')), '入力欄の下に、縦バッジ（左）と一覧（右）。一覧は約5項目分の高さ（スクロール）。一覧の中のグループ名は小さなバッジで示す'],
-  ['②縦バッジ：体裁を選択', vCard('', '体裁', gRowsB('体裁', '')), '選んだバッジをもう一度押すと解除（全グループに戻る）。体裁の中の小分類は、薄いグレーのバッジ'],
-  ['②縦バッジ：項目を選んだ（入力欄に入る）', vCard('１字下げ', '体裁', gRowsB('体裁', '１字下げ')), '項目を押すと入力欄に入り、そのまま直せる'],
-  ['②縦バッジ：文字種を選択', vCard('', '文字種', gRowsB('文字種', '')), '項目が5つ以下のグループは、スクロールなしで収まる'],
-  ['②縦バッジ：登録を選択', vCard('要確認', '登録', gRowsB('登録', '要確認')), '登録の行は右端に「×」。末尾に「＋項目追加」'],
-  ['②縦バッジ：文字を打って絞り込み（未選択）', vCard('ア', '', gRowsB('', '', 'ア')), '未選択のときは全グループから。該当のないグループのバッジは出さない'],
+  ['②縦バッジ＋行右端バッジ：未選択', cCard('', '', gRowsC('', '')), '見出し行をなくし、各行の右端に所属グループのバッジ（青）。一覧は約5項目の高さでスクロール'],
+  ['②行右端バッジ：体裁を選択', cCard('', '体裁', gRowsC('体裁', '')), '体裁の中は、小分類（削除／アキ・ベタ／行・字下げ）をグレーのバッジで右端に'],
+  ['②行右端バッジ：項目を選んだ', cCard('トル', '体裁', gRowsC('体裁', 'トル')), '選んだ行は薄い青の地。入力欄にも入り、そのまま直せる'],
+  ['②行右端バッジ：文字種を選択', cCard('', '文字種', gRowsC('文字種', '')), '体裁以外は、グループが自明なので行のバッジなし'],
+  ['②行右端バッジ：登録を選択', cCard('要確認', '登録', gRowsC('登録', '要確認')), '行の右端は「×」。末尾に「＋項目追加」'],
+  ['②行右端バッジ：文字を打って絞り込み', cCard('ア', '', gRowsC('', '', 'ア')), '未選択のとき、全グループから絞り込み。行のバッジで所属が分かる'],
 ];
 
 // 注記パネル：テキスト・図形・マーカー・線引き・付箋
@@ -234,6 +249,7 @@ aside.m-aside { width: 236px !important; height: auto !important; box-sizing: bo
 .m-tkn { display: flex; align-items: center; gap: 4px; border: 1px solid #aab; border-radius: 3px; padding: 2px 4px; background: #fff; margin-bottom: 5px; } .m-tkn .m-in { border: 0; flex: 1; margin: 0; padding: 2px; } .m-tg { font-size: 10.5px; background: #dbe7fb; color: #1d5fd1; border-radius: 9px; padding: 1px 7px; white-space: nowrap; font-weight: bold; }
 .m-l5 { height: 126px !important; } .m-lst .m-shb { padding: 3px 6px 0; position: sticky; top: 0; background: #fff; }
 .m-pill { display: inline-block; font-size: 9.5px; line-height: 1.5; padding: 0 7px; border-radius: 8px; background: #1d5fd1; color: #fff; font-weight: bold; } .m-pill.s { background: #e3e7ee; color: #556; }
+.m-pill.r { margin-left: auto; font-size: 9px; padding: 0 6px; flex: none; } .m-pill.r + .m-x { margin-left: 6px; }
 .m-aside .symgrid button.active, .m-aside .m-flow button.active { background: #1d5fd1; color: #fff; }
 </style></head><body>
 <h1>PDF校正ツール デザインモック</h1>
