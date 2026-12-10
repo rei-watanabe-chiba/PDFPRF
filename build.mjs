@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 
 process.chdir(dirname(fileURLToPath(import.meta.url))); // どこから実行してもプロジェクト直下を基準にする
 
-const TARGET = ['chrome87', 'edge87'];
+const TARGET = ['chrome87', 'edge87', 'safari15']; // safari15：iPhone（iOS 15 以降）
 const PDFJS = 'node_modules/pdfjs-dist';
 
 // HTML の <script> 内に置いても壊れないようにする

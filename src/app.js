@@ -199,6 +199,8 @@ const S = {
   recentColors: loadRecent(),
 };
 const $ = (s) => document.querySelector(s);
+// スマホ（iPhone など）：下の操作バー＋シートの画面にする。?phone=1 で PC でも試せる
+const PHONE = /[?&]phone=1/.test(location.search) || (matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) <= 700);
 const uid = () => 'proof-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 const byId = (id) => S.annots.find((a) => a.id === id);
 const layerOf = (a) => S.layers.find((l) => l.id === a.layer);
@@ -313,6 +315,7 @@ async function openBytes(bytes, name) {
   buildThumbs();
   refreshAll();
   S.saved = snapshot(); // 開いた直後の内容を「変更なし」の基準にする
+  if (PHONE) fitWidth(); // スマホは、ページの幅を画面に合わせて開く
   const nfs = res.fillSign?.boxes.length || 0;
   const msg = [];
   if (res.annots.length - nfs) msg.push(`既存の注釈 ${res.annots.length - nfs}件`);
@@ -728,6 +731,15 @@ function fitPage() {
   setZoom(Math.floor(Math.min(w / base.width, h / base.height) * 100) / 100);
   v.scrollTop = p.el.offsetTop - top;
   v.scrollLeft = p.el.offsetLeft - (v.clientWidth - p.el.offsetWidth) / 2;
+}
+// ページの幅が画面に収まる倍率にする（スマホで開いた直後）
+function fitWidth() {
+  const v = $('#viewer'), p = S.pages[0];
+  if (!p) return;
+  const base = p.page.getViewport({ scale: 96 / 72 });
+  const side = parseFloat(getComputedStyle($('#pages')).paddingLeft);
+  setZoom(Math.floor((v.clientWidth - side * 2) / base.width * 100) / 100);
+  v.scrollTop = 0;
 }
 function updateZoomUI() {
   const sel = $('#zoomSelect');
@@ -1272,7 +1284,7 @@ function toProofTool(id) {
 
 // ---------------------------------------------------------------- 当たり判定
 // 画面上のpxで判定するので、拡大するほどPDF上の判定範囲は狭くなり、隣に描きやすくなる
-const HIT_TOL = 6;
+let HIT_TOL = 6; // 画面のpx。タッチでは指の太さを見込んで広げる（スマホ対応の節で切り替え）
 // 文字に沿って付くマーク注釈の種類（取消線系の赤字ツールは strike）
 const markType = (t) => (t === 'highlight' || t === 'underline' ? t : 'strike');
 function segDist(q, a, b) {
@@ -1353,7 +1365,8 @@ function syncMode() {
     b.setAttribute('aria-pressed', S.altLatch ? 'true' : 'false');
     // ボタンはいま選んでいるツールを示し、校正・注記では右に Alt の使い方を出す
     const m = MODES[S.tool === 'pan' || isSelTool(S.tool) ? 'sel' : S.tool === 'proof' || ['symbol', 'insert'].includes(S.tool) ? 'proof' : 'anno'];
-    $('#btnAltText').textContent = m.name;
+    $('#btnAltText').textContent = PHONE ? (S.altLatch ? '描く' : '選択') : m.name;
+    if (PHONE) $('#btnAltSub').textContent = S.altLatch ? (TOOL_NAME[S.tool] || m.name) : 'スクロール';
     const chip = $('#altChip');
     if (chip.dataset.mode !== m.name) { chip.dataset.mode = m.name; chip.innerHTML = m.tip; chip.hidden = !m.tip; }
   }
@@ -1506,7 +1519,7 @@ function onDown(e, p) {
     S.drag = { mode: 'create', p, start: pt, a, creating: true };
   }
   select(S.drag?.a.id ?? null, false, !!S.drag?.direct);
-  p.svg.setPointerCapture(e.pointerId);
+  try { p.svg.setPointerCapture(e.pointerId); } catch { /* 指を離す瞬間のタップなど */ }
   drawPage(p);
 }
 
@@ -2527,6 +2540,186 @@ function initThumbs() {
   applyRightTab();
 }
 
+// ---------------------------------------------------------------- スマホ（タッチ）
+// 縦：下の操作バー＋下から出るシート／横：左レール＋左右に開くパネル。
+// 1本指＝スクロール、2本指＝拡大縮小、描くモード（「Alt固定」ボタン）のときだけ1本指で描く。
+// 長押し＝文字の選択（離すと「マーカー・取消線・トル」のバー）。描くモードでの長押し＝その間だけ選択（Alt を押すのと同じ）
+const isLand = () => matchMedia('(orientation: landscape)').matches;
+function openSheet(which, on = true) {
+  const b = document.body.classList;
+  if (on && !isLand()) b.remove('sheet-left', 'sheet-right'); // 縦は1枚だけ（横は左右同時に開ける）
+  b.toggle('sheet-' + which, on);
+}
+const sheetOpen = (which) => document.body.classList.contains('sheet-' + which);
+// 下の操作バーの校正・注記：選ぶと描くモードに入ってシートを開く。選んでいるものをもう一度押すとシートの開閉
+function phoneToolTap(g, curG) {
+  if (g.id === curG) { openSheet('left', !sheetOpen('left')); return; }
+  setTool(g.tool()); setAltLatch(true); openSheet('left');
+}
+function hideSelBar() { const b = $('#selBar'); if (b) b.hidden = true; }
+// 長押しで選んだ文字に、1タップで指示を付ける
+function showSelBar(x, y) {
+  const sel = S.textSel; if (!sel) return;
+  let bar = $('#selBar');
+  if (!bar) {
+    bar = document.createElement('div'); bar.id = 'selBar';
+    bar.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); });
+    bar.addEventListener('click', (e) => {
+      const k = e.target.closest('button')?.dataset.k, sel = S.textSel;
+      if (!k) return;
+      hideSelBar();
+      if (!sel) return;
+      const p = S.pages[sel.page];
+      if (k === 'copy') { copySelection(); return; }
+      S.textSel = null;
+      if (k === 'torn') altDelete(p, sel); else markSelection(markType(k), p, sel, null);
+    });
+    document.body.append(bar);
+  }
+  bar.innerHTML = '<button data-k="highlight">マーカー</button><button data-k="strike">取消線</button><button data-k="torn">トル</button><button data-k="copy">コピー</button>';
+  bar.hidden = false;
+  const w = bar.offsetWidth || 240;
+  bar.style.left = Math.max(6, Math.min(innerWidth - w - 6, x - w / 2)) + 'px';
+  bar.style.top = Math.max(50, y - 70) + 'px';
+}
+function initPhone() {
+  const body = document.body, v = $('#viewer');
+  body.classList.add('phone');
+  HIT_TOL = 20;
+  document.addEventListener('gesturestart', (e) => e.preventDefault()); // Safari 全体のピンチ拡大を止める
+  // 上のバーへ：元に戻す・やり直し・開く・書き出し
+  const top = $('#topbar');
+  for (const id of ['#btnUndo', '#btnRedo', '#btnOpen', '#btnExport']) top.append($(id));
+  // 操作バー：レイヤー（右パネル）と、選択／描くの切り替え（中央）
+  const tb = $('#toolbox');
+  tb.insertBefore($('#btnAlt'), $('#toolGroups').nextSibling);
+  const bl = document.createElement('button');
+  bl.id = 'btnLayers'; bl.className = 'tb'; bl.setAttribute('aria-label', 'レイヤー');
+  bl.innerHTML = '<svg viewBox="0 0 20 20"><path d="M10 3l7 3.5-7 3.5-7-3.5zM3 10l7 3.5 7-3.5M3 13.5L10 17l7-3.5"/></svg><span class="tl">レイヤー</span>';
+  bl.onclick = () => { $('#rtabs button[data-t="layer"]').click(); openSheet('right', !sheetOpen('right')); };
+  $('#btnAlt').after(bl);
+  // シートを閉じる
+  for (const [id, which] of [['#left', 'left'], ['#right', 'right']]) {
+    const g = document.createElement('div'); g.className = 'sheet-grab';
+    g.innerHTML = '<i></i><button type="button">閉じる ✕</button>';
+    g.querySelector('button').onclick = () => openSheet(which, false);
+    $(id).prepend(g);
+  }
+  syncMode();
+
+  // ---- 指の操作
+  const ptrs = new Map();
+  let mode = 'none', st = null, press = 0, inertiaRaf = 0, pinchRaf = 0;
+  const stop = (e) => { e.stopPropagation(); e.stopImmediatePropagation(); };
+  const pageOf = (e) => S.pages.find((p) => p.svg && p.svg === e.target.closest?.('svg.overlay'));
+  const two = () => { const [a, b] = [...ptrs.values()]; return { d: Math.hypot(a.x - b.x, a.y - b.y), x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }; };
+  const stopInertia = () => { cancelAnimationFrame(inertiaRaf); inertiaRaf = 0; };
+  // 描きかけ・動かしかけの操作をなかったことにする（2本目の指が付いたとき・長押しで選択に切り替えるとき）
+  function cancelDrag() {
+    const d = S.drag, n = st?.undoLen;
+    S.drag = null; S.textSel = null;
+    if (n != null) while (S.undo.length > n) { restore(S.undo, S.redo); S.redo.pop(); }
+    if (d?.orig && d.a) Object.assign(d.a, d.orig);
+    drawAll(); renderProps();
+  }
+  function startPinch() {
+    clearTimeout(press); stopInertia();
+    if (mode === 'pass' || mode === 'handed') cancelDrag();
+    const t = two();
+    mode = 'pinch'; st = { d0: t.d || 1, z0: S.zoom, cx: t.x, cy: t.y };
+  }
+  v.addEventListener('pointerdown', (e) => {
+    if (e.pointerType !== 'touch') return;
+    hideSelBar();
+    ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (ptrs.size >= 2) { startPinch(); return stop(e); }
+    stopInertia();
+    const p = pageOf(e);
+    st = { undoLen: S.undo.length, x0: e.clientX, y0: e.clientY, moved: false, e0: e, p };
+    // 入力中・ページの外：ふだんどおり
+    if (!p || S.editor) { mode = 'pass'; return; }
+    const pt = localPt(e, p);
+    if (S.altLatch) { // 描くモード：1本指で描く。押したまま動かさなければ、その間だけ選択（既存の注釈を長押し）
+      mode = 'pass';
+      press = setTimeout(() => {
+        if (mode !== 'pass' || st.moved) return;
+        const a = hitAnnot(p, pt);
+        if (!a) return;
+        cancelDrag(); mode = 'ignore';
+        clickSelect(a.id, true, false); openSheet('left');
+      }, 450);
+      return;
+    }
+    // 選択モード：選択中の注釈・ハンドルは、そのまま動かす／変形する
+    const hit = hitAnnot(p, pt);
+    if (e.target.closest('[data-handle]') || (hit && hit.id === S.selected)) { mode = 'pass'; return; }
+    // それ以外：1本指でスクロール。動かさず押し続けたら長押し（文字の選択）
+    mode = 'pan';
+    Object.assign(st, { sx: v.scrollLeft, sy: v.scrollTop, vx: 0, vy: 0, lt: performance.now(), lx: e.clientX, ly: e.clientY });
+    press = setTimeout(() => { if (mode === 'pan' && !st.moved) { mode = 'handed'; onDown(st.e0, p); } }, 420);
+    stop(e);
+  }, true);
+  v.addEventListener('pointermove', (e) => {
+    if (e.pointerType !== 'touch' || !ptrs.has(e.pointerId)) return;
+    ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (mode === 'pinch') {
+      if (ptrs.size >= 2 && !pinchRaf) pinchRaf = requestAnimationFrame(() => {
+        pinchRaf = 0;
+        if (mode !== 'pinch' || ptrs.size < 2) return;
+        const t = two();
+        v.scrollLeft -= t.x - st.cx; v.scrollTop -= t.y - st.cy; // 2本指の動き＝スクロール
+        st.cx = t.x; st.cy = t.y;
+        setZoom(st.z0 * t.d / st.d0, { clientX: t.x, clientY: t.y }); // 指の間隔＝拡大縮小
+      });
+      return stop(e);
+    }
+    if (mode === 'ignore') return stop(e);
+    const moved = Math.hypot(e.clientX - st.x0, e.clientY - st.y0) > 10;
+    if (mode === 'pass') { if (moved) st.moved = true; return; }
+    if (mode === 'pan') {
+      if (moved) { st.moved = true; clearTimeout(press); }
+      if (st.moved) {
+        v.scrollLeft = st.sx - (e.clientX - st.x0); v.scrollTop = st.sy - (e.clientY - st.y0);
+        const now = performance.now(), dt = Math.max(1, now - st.lt);
+        st.vx = 0.8 * ((e.clientX - st.lx) / dt) + 0.2 * st.vx; st.vy = 0.8 * ((e.clientY - st.ly) / dt) + 0.2 * st.vy;
+        st.lt = now; st.lx = e.clientX; st.ly = e.clientY;
+      }
+      return stop(e);
+    }
+  }, true);
+  const end = (e) => {
+    if (e.pointerType !== 'touch' || !ptrs.has(e.pointerId)) return;
+    ptrs.delete(e.pointerId); clearTimeout(press);
+    if (mode === 'pinch' || mode === 'ignore') { mode = ptrs.size ? 'ignore' : 'none'; return stop(e); }
+    const m = mode; mode = 'none';
+    if (m === 'pan') {
+      stop(e);
+      if (!st.moved && e.type === 'pointerup') { // タップ：注釈を選ぶ／選択を外す
+        onDown(st.e0, st.p); onUp();
+        if (S.selected && !S.textSel) openSheet('left');
+      } else if (st.moved && performance.now() - st.lt < 80) { // 指を離した勢いで少し流す
+        let vx = st.vx * 16, vy = st.vy * 16;
+        const step = () => {
+          vx *= 0.95; vy *= 0.95;
+          if (Math.hypot(vx, vy) < 0.3) { inertiaRaf = 0; return; }
+          v.scrollLeft -= vx; v.scrollTop -= vy;
+          inertiaRaf = requestAnimationFrame(step);
+        };
+        inertiaRaf = requestAnimationFrame(step);
+      }
+    } else if (m === 'handed') {
+      setTimeout(() => { if (S.textSel) showSelBar(e.clientX, e.clientY); }, 0); // 文字の選択が終わったら指示のバー
+    }
+  };
+  v.addEventListener('pointerup', end, true);
+  v.addEventListener('pointercancel', end, true);
+  // 文字入力でキーボードが出たら、その分だけ画面を縮める
+  if (window.visualViewport) {
+    const fit = () => document.documentElement.style.setProperty('--vvh', visualViewport.height + 'px');
+    visualViewport.addEventListener('resize', fit); fit();
+  }
+}
+
 // ---------------------------------------------------------------- 初期化
 function setTool(t) {
   if (t === 'text') t = S.textForm;
@@ -2559,7 +2752,7 @@ function setTool(t) {
 const isSelTool = (t) => t === 'select' || t === 'direct';
 function orderedGroups() {
   const pos = (g) => { const i = S.toolOrder.indexOf(g.id); return i < 0 ? 1000 + GROUPS.indexOf(g) : i; };
-  return [...GROUPS].sort((x, y) => pos(x) - pos(y));
+  return [...GROUPS].filter((g) => !PHONE || (g.id !== 'sel' && g.id !== 'pan')).sort((x, y) => pos(x) - pos(y));
 }
 function renderToolbar() {
   const box = $('#toolGroups');
@@ -2579,7 +2772,7 @@ function renderToolbar() {
       let dragging = false;
       const mv = (ev) => {
         if (!dragging) {
-          if (Math.abs(ev.clientY - y0) < 6) return;
+          if (PHONE || Math.abs(ev.clientY - y0) < 6) return;
           dragging = true;
           b.classList.add('dragging');
         }
@@ -2597,6 +2790,7 @@ function renderToolbar() {
           saveUi();
           return;
         }
+        if (PHONE) { phoneToolTap(g, curG); return; }
         if (g.id !== curG) setTool(g.tool());
       };
       window.addEventListener('pointermove', mv);
@@ -2899,7 +3093,10 @@ function init() {
   // 「Alt固定」ボタン（タッチ・ペン・連続作業用）。フォーカスを受けず、編集中の文字も確定しない
   const btnAlt = $('#btnAlt');
   btnAlt.addEventListener('pointerdown', (e) => e.preventDefault());
-  btnAlt.addEventListener('click', () => setAltLatch(!S.altLatch));
+  btnAlt.addEventListener('click', () => {
+    if (PHONE && !S.altLatch && (isSelTool(S.tool) || S.tool === 'pan')) { setTool(proofTool()); openSheet('left'); } // 描くツールが未選択なら校正から
+    setAltLatch(!S.altLatch);
+  });
   window.addEventListener('pointerup', onUp);
 
   const viewer = $('#viewer');
@@ -2984,6 +3181,7 @@ function init() {
   const src = new URLSearchParams(location.search).get('src');
   if (src) fetch(src).then((r) => r.arrayBuffer()).then((b) => openBytes(new Uint8Array(b), src.split('/').pop()));
 
+  if (PHONE) initPhone();
   window.__proof = { S, exportPdf, importPdf, openBytes, setTool, hasUnsaved };
 }
 

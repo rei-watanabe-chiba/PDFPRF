@@ -2,6 +2,12 @@
 <html lang="ja">
 <head>
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="PDF校正">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#2f3338">
 <title>PDF校正ツール</title>
 <link rel="stylesheet" href="style.css">
 <script src="../node_modules/pdf-lib/dist/pdf-lib.min.js"></script>
@@ -192,7 +198,7 @@
       <button id="btnFit" class="small" title="表示中のページ全体が画面に収まる大きさにする" disabled>全体表示</button>
     </header>
     <div id="modeBar">
-      <button type="button" id="btnAlt" tabindex="-1" title="押すと Alt を押し続けた状態になります（もう一度押すと解除）。Alt を押している間は、選んだツールで描きます。タッチ・ペン・連続作業用"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="1"/><path d="M5 7V5a3 3 0 0 1 6 0v2"/></svg><span id="btnAltText">選択ツール</span></button>
+      <button type="button" id="btnAlt" tabindex="-1" title="押すと Alt を押し続けた状態になります（もう一度押すと解除）。Alt を押している間は、選んだツールで描きます。タッチ・ペン・連続作業用"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="1"/><path d="M5 7V5a3 3 0 0 1 6 0v2"/></svg><span id="btnAltText">選択ツール</span><small id="btnAltSub"></small></button>
       <span id="altChip" hidden></span>
     </div>
     <section id="viewer">
