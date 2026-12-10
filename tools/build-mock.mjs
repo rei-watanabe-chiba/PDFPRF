@@ -147,6 +147,44 @@ const TOOLS = [
 ];
 const row = (items) => `<div class="m-row">${items.map(([t, b, n]) => panel(t, b, n)).join('')}</div>`;
 
+// ---- 検討中：指示の体裁を「挿入記号」で扱う校正ルールに合わせた、校正パネルの組み直し案
+const NEW_PROOF = (() => {
+  const ins = insMarkIcons({ pPlace: 'std', insUp: false }).map(([, , svg]) => svg); // [記号のみ, 縦線あり]
+  const btn = (list, cur) => `<div class="seg tools">${list.map(([v, l, svg]) => `<button${v === cur ? ' class="sel"' : ''}><svg viewBox="0 0 24 24">${svg}</svg>${l ? `<span>${l}</span>` : ''}</button>`).join('')}</div>`;
+  const lv = (n, title, body) => `<div><div class="lbl">${n} ${title}</div>${body}</div>`;
+  const pos = lv('①', '指示テキストの位置', btn([['std', '標準', PI.posStd], ['leader', '引出し線', PI.posLeader]], 'std'));
+  const side = '<div class="prow"><span>記号の位置</span><div class="seg"><button class="sel">下付き</button><button>上付き</button></div></div>';
+  const grid = (list, on) => `<div class="symgrid">${list.map((x) => `<button class="sym${x === on ? ' active' : ''}">${x}</button>`).join('')}</div>`;
+  const area = (ph, v = '') => `<textarea rows="2" placeholder="${ph}">${v}</textarea>`;
+  const [LAYOUT, KIND, FACE] = SYMBOL_GROUPS.map(([, l]) => l);
+  // 示し方ごとに選べる中身
+  const CONTENT = {
+    cut: { text: ['修正後の文字', '修正'], groups: [['削除', DEL_ITEMS]] },
+    box: { text: ['指示を自由に入力', ''], groups: [['文字種', KIND], ['書体', FACE]] },
+    ins: { text: ['挿入する文字', '挿入'], groups: [['体裁', LAYOUT]] },
+  };
+  const mark2 = (m) => lv('②', '指示箇所の表示', btn([['cut', '取り消し', PI.line], ['box', '囲い', PI.box], ['ins', '挿入記号', ins[0]]], m));
+  const detail = (m) => (m === 'cut' ? lv('③', '線の形', btn([['line', '横線', PI.line], ['diag', '斜線', PI.diag]], 'line'))
+    : m === 'ins' ? lv('③', '挿入記号の形', btn([['none', '記号のみ', ins[0]], ['v', '縦線あり', ins[1]]], 'none') + side)
+      : '<div class="off"><div class="lbl">③ 形（囲いは選ぶものなし）</div></div>');
+  const tabs = (n, m) => {
+    const c = CONTENT[m], names = [...(c.text[1] ? [c.text[1]] : []), ...c.groups.map(([g]) => g), '登録'], first = names[0];
+    const body = c.text[1] ? area(c.text[0]) : grid(c.groups[0][1], c.groups[0][1][0]);
+    return lv(n, '指示の内容', `<div class="symside"><div class="symcats">${names.map((x) => `<button${x === first ? ' class="sel"' : ''}>${x}</button>`).join('')}</div><div class="symbody">${body}</div></div>`);
+  };
+  const box = (n, m) => {
+    const c = CONTENT[m];
+    return lv(n, '指示の内容', area(c.text[0]) + c.groups.map(([g, l]) => `<div class="m-gl">${g}</div>${grid(l)}`).join('') + '<div class="m-gl">登録</div>' + grid(['以下同', '要確認', 'ママ', '＋']));
+  };
+  const one = (m) => lv('②', '指示箇所の表示', btn([['line', '横線', PI.line], ['diag', '斜線', PI.diag], ['box', '囲い', PI.box], ['ins', '挿入', ins[0]], ['v', '縦線', ins[1]]], m === 'cut' ? 'line' : m) + (m === 'ins' ? side : ''));
+  const card = (body) => `<h2>校正</h2><section class="ctx">${pos}${body}</section>`;
+  const states = [['cut', '取り消し'], ['box', '囲い'], ['ins', '挿入記号']];
+  return [
+    ['案1　段階式（分類タブ）', 'いまの操作に近い。示し方で選べる分類だけが出る。中身までのクリックはやや多い', (m) => card(mark2(m) + detail(m) + tabs('④', m))],
+    ['案2　入力欄＋定型ボタン', '分類タブをなくし、入力欄と定型を一度に見せる。定型を押すと欄に入る', (m) => card(mark2(m) + detail(m) + box('④', m))],
+    ['案3　記号を一列（おすすめ）', '②と③を1段にまとめ、記号を直接選ぶ。中身は案2と同じ。段数がいちばん少ない', (m) => card(one(m) + box('③', m))],
+  ].map(([title, note, make]) => `<h3>${title}</h3><p class="m-s">${note}</p>${row(states.map(([m, n]) => [`②＝${n}`, make(m)]))}`).join('');
+})();
 const page = `<!DOCTYPE html>
 <html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>PDF校正ツール デザインモック</title>
@@ -167,6 +205,7 @@ h3 { font-size: 14px; margin: 18px 0 8px; }
 .m-tx textarea { width: 100%; box-sizing: border-box; font-size: 13px; } .m-tx.on textarea { outline: 2px solid #1d5fd1; }
 .m-chips { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0; } .m-chips button { font-size: 11px; padding: 2px 8px; border: 1px solid #c8c8c8; border-radius: 10px; background: #fff; }
 aside.m-aside { width: 236px !important; height: auto !important; box-sizing: border-box; border: 1px solid #e1e4e8; display: block !important; overflow: visible !important; }
+.m-gl { font-size: 10.5px; color: #666; margin: 6px 0 2px; } .m-aside textarea { width: 100%; box-sizing: border-box; }
 .m-i { position: relative; display: inline-block; width: 14px; height: 14px; line-height: 14px; text-align: center; border-radius: 50%; background: #dbe6fb; color: #1d4fa8; font-size: 10px; cursor: help; margin-left: 2px; }
 .m-pop { display: none; position: absolute; left: -4px; top: 18px; width: 190px; z-index: 5; background: #333; color: #fff; padding: 6px 8px; border-radius: 4px; font-size: 11px; font-weight: normal; line-height: 1.4; text-align: left; }
 .m-i:hover .m-pop, .m-i:focus .m-pop { display: block; }
@@ -180,6 +219,8 @@ aside.m-aside { width: 236px !important; height: auto !important; box-sizing: bo
 <h1>PDF校正ツール デザインモック</h1>
 <p class="m-s">左パネルの部品・文言は実際の画面（src/index.html・src/style.css・src/app.js）から作っています。選択肢ごとの全パターンを並べています。更新: ${new Date().toISOString().slice(0, 16).replace('T', ' ')} UTC</p>
 ${PROPOSALS.length ? `<h2>検討中の案</h2>${row(PROPOSALS)}` : ''}
+<h2>検討中：校正パネルの組み直し（挿入記号のルール）</h2>
+${NEW_PROOF}
 ${TOOLS.map(([name, items]) => `<h2>${name}（${items.length}パターン）</h2>${row(items)}`).join('\n')}
 </body></html>`;
 
