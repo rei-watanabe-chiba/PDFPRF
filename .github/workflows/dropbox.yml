@@ -1,0 +1,37 @@
+# main に push されたら dist の単一HTMLを Dropbox に上書きアップする。
+# 必要な設定（GitHub: Settings > Secrets and variables > Actions）:
+#   Secrets  : DROPBOX_APP_KEY, DROPBOX_APP_SECRET, DROPBOX_REFRESH_TOKEN
+#   Variables: DROPBOX_PATH（例: /校正ツール/PDF校正ツール.html。アカウント上のパス）
+# 未設定ならアップせずに成功扱いで終わる。
+name: Dropbox にアップ
+on:
+  push:
+    branches: [main]
+    paths: ['dist/PDF校正ツール.html']
+  workflow_dispatch:
+jobs:
+  upload:
+    runs-on: ubuntu-latest
+    env:
+      APP_KEY: ${{ secrets.DROPBOX_APP_KEY }}
+      APP_SECRET: ${{ secrets.DROPBOX_APP_SECRET }}
+      REFRESH: ${{ secrets.DROPBOX_REFRESH_TOKEN }}
+      DEST: ${{ vars.DROPBOX_PATH }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: アップ
+        run: |
+          if [ -z "$APP_KEY" ] || [ -z "$REFRESH" ] || [ -z "$DEST" ]; then
+            echo "Dropbox の設定がないためスキップ"; exit 0
+          fi
+          TOKEN=$(curl -sf https://api.dropboxapi.com/oauth2/token \
+            -d grant_type=refresh_token -d refresh_token="$REFRESH" \
+            -u "$APP_KEY:$APP_SECRET" | jq -r .access_token)
+          [ -n "$TOKEN" ] && [ "$TOKEN" != null ] || { echo "トークン取得に失敗"; exit 1; }
+          ARG=$(jq -nc --arg p "$DEST" '{path:$p,mode:"overwrite",mute:true}' | sed 's/[^ -~]/\\u&/g' >/dev/null; \
+                jq -nac --arg p "$DEST" '{path:$p,mode:"overwrite",mute:true}')
+          curl -sf https://content.dropboxapi.com/2/files/upload \
+            -H "Authorization: Bearer $TOKEN" \
+            -H "Dropbox-API-Arg: $ARG" \
+            -H "Content-Type: application/octet-stream" \
+            --data-binary @"dist/PDF校正ツール.html" | jq '{name,size,server_modified}'
