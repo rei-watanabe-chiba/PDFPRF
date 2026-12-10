@@ -4,7 +4,9 @@
   "description": "PDF校正ツール（単一HTML版のビルド用）",
   "scripts": {
     "build": "node build.mjs",
-    "test": "node build.mjs && node tools/test.mjs"
+    "test": "node build.mjs && node tools/test.mjs",
+    "test:full": "node build.mjs && node tools/test.mjs --full",
+    "test:smoke": "node tools/test.mjs alt regress document"
   },
   "devDependencies": {
     "esbuild": "^0.25.0",

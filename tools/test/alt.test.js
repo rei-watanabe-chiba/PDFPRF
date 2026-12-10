@@ -33,7 +33,7 @@ await scenario('選択・校正途中の Alt クリック／ドラッグ', async
 });
 await scenario('校正の組み合わせ（Alt固定）', async (bad) => {
   for (const place of ['std', 'leader']) for (const item of ['del', 'sym', 'edit', 'ins']) {
-    await fresh('proof'); await level('place', place); await level('item', item); await level('mark', item === 'ins' ? 'vline' : 'line'); if (item === 'del' || item === 'sym') await press($('#symGrid button[data-sym]'));
+    await fresh('proof'); await level('place', place); await level('item', item); await level('mark', item === 'ins' ? 'vline' : 'line'); if (item === 'del' || item === 'sym') await press(symBtn(item));
     $('#btnAlt').click(); const n = count(); ptr(0, charPt(0, 4), item === 'ins' ? charPt(0, 4) : charPt(0, 12)); await nap(); if (S.editor) { type('abc'); key('Enter', { ctrlKey: true }); } await nap(); if (count() <= n) bad.push(`${place}/${item} 作られない`); $('#btnAlt').click();
   }
 });

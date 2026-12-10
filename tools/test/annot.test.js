@@ -5,7 +5,7 @@ const PDFS = {
 };
 const reopen = async (n) => { await open(PDFS[n], n + '.pdf'); };
 // 注記：全ツール
-for (const doc of ['sample', 'rot90', 'rot270', 'crop', 'blank', 'vert']) for (const tool of ['freetext', 'callout', 'line', 'rect', 'ellipse', 'arrow', 'ink', 'highlight', 'underline', 'strike', 'note']) {
+for (const doc of ['sample', 'rot90', 'rot270', 'crop', 'blank', 'vert']) for (const tool of lite(['freetext', 'callout', 'line', 'rect', 'ellipse', 'arrow', 'ink', 'highlight', 'underline', 'strike', 'note'], (t) => doc === 'sample' || ['callout', 'ink', 'highlight'].includes(t))) {
   await scenario(`注記 ${doc} ${tool}`, async (bad) => {
     await reopen(doc); const before = S.annots.length; P.setTool(tool);
     const w = pg(0).viewport.width, h = pg(0).viewport.height;

@@ -1,6 +1,7 @@
 node_modules/
 .claude/settings.local.json
 *.log
+tools/test/last-failures.txt
 mock/
 mock-sym/
 mock-linetool/

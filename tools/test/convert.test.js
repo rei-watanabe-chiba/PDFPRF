@@ -2,21 +2,22 @@
 const sample = bytesOf(SAMPLES.sample), form = bytesOf(SAMPLES.form), blank = await makePdf({ text: false }), multi = await makePdf({ pages: 40 });
 const make = async (item, place = 'std', mark) => {
   await open(sample); P.setTool('proof'); await level('place', place); await level('item', item); await level('mark', mark || (item === 'ins' ? 'vline' : 'line'));
-  if (item === 'del' || item === 'sym') await press($('#symGrid button[data-sym]'));
+  if (item === 'del' || item === 'sym') await press(symBtn(item));
   draw(0, charPt(0, 4), item === 'ins' ? charPt(0, 4) : charPt(0, 9)); await nap();
   if (S.editor) { type('abc'); key('Enter', { ctrlKey: true }); } await nap();
 };
 const target = (which) => which === 'mark' ? S.annots.find((a) => a.type === 'strike' || a.type === 'caret') || S.annots.find((a) => a.type !== 'freetext' && a.link) : S.annots.filter((a) => ['freetext', 'callout', 'symbol'].includes(a.type) && a.text !== 'test').pop();
 const pick = async (which) => { P.setTool('select'); key('Escape'); const a = target(which); if (!a) return null; ptr(0, annPt(a)); await nap(); return a; };
 // 指示の作り替え：全組み合わせ（印・文字のどちらを選んでも）
-for (const from of ['del', 'sym', 'edit', 'ins']) for (const place of ['std', 'leader']) for (const which of ['mark', 'note']) {
+for (const [fi, from] of ['del', 'sym', 'edit', 'ins'].entries()) for (const [pi, place] of ['std', 'leader'].entries()) for (const [wi, which] of ['mark', 'note'].entries()) {
+  if (!half(fi, pi, wi)) continue;
   await scenario(`作り替え ${from}/${place}/${which}`, async (bad) => {
     await make(from, place);
     if (!(await pick(which))) return bad.push('対象がない');
     const seq = [['item', 'del'], ['item', 'sym'], ['item', 'edit'], ['item', 'ins'], ['mark', 'none'], ['mark', 'vline'], ['side', 'up'], ['item', 'del'], ['mark', 'diag'], ['mark', 'box'], ['mark', 'line'], ['place', place === 'std' ? 'leader' : 'std'], ['item', 'ins'], ['place', place], ['item', from], ['side', 'down']];
     for (const [lv, v] of seq) {
       await level(lv, v); await nap(10);
-      if ((lv === 'item' && v === 'ins') || lv === 'item') { if (v === 'del' || v === 'sym') await press($('#symGrid button[data-sym]')); if (!S.pMark) await level('mark', v === 'ins' ? 'vline' : 'line'); if (v === 'del' || v === 'sym') await press($('#symGrid button[data-sym]')); }
+      if ((lv === 'item' && v === 'ins') || lv === 'item') { if (v === 'del' || v === 'sym') await press(symBtn(v)); if (!S.pMark) await level('mark', v === 'ins' ? 'vline' : 'line'); if (v === 'del' || v === 'sym') await press(symBtn(v)); }
       await nap(10);
       const iv = invariants(); if (iv.length) { bad.push(`${lv}=${v}: ${iv.join()}`); break; }
       if (S.annots.length > 4) { bad.push(`${lv}=${v}: 注釈が増える(${S.annots.map((a) => a.type)})`); break; }
@@ -29,7 +30,8 @@ for (const from of ['del', 'sym', 'edit', 'ins']) for (const place of ['std', 'l
   });
 }
 // スタイル：全ボタン×印／文字
-for (const from of ['del', 'sym', 'edit', 'ins']) for (const place of ['std', 'leader']) for (const which of ['mark', 'note']) for (const mark of from === 'ins' ? ['vline'] : ['line', 'box']) {
+for (const [fi, from] of ['del', 'sym', 'edit', 'ins'].entries()) for (const [pi, place] of ['std', 'leader'].entries()) for (const [wi, which] of ['mark', 'note'].entries()) for (const [mi, mark] of (from === 'ins' ? ['vline'] : ['line', 'box']).entries()) {
+  if (!half(fi, pi, wi + mi)) continue;
   await scenario(`スタイル ${from}/${place}/${which}/${mark}`, async (bad) => {
     await make(from, place, mark);
     if (!(await pick(which))) return bad.push('対象がない');
@@ -51,7 +53,8 @@ const interrupts = {
   '書き出し(Ctrl+S)': () => key('s', { ctrlKey: true }), 'Esc': () => key('Escape'), 'Delete': () => key('Delete'), '拡大': () => key('+', { ctrlKey: true }), '倍率変更': () => { const z = $('#zoomSelect'); z.value = '2'; z.dispatchEvent(new Event('change', { bubbles: true })); },
   '別の場所クリック': () => ptr(0, [500, 600]), 'ページタブ': () => press($('#rtabs button[data-t="pages"]')), 'レイヤー非表示': () => press($('#annotList .eye')), 'レイヤー追加': () => press($('#btnAddLayer')), '別のPDFを開く': () => open(blank), '色変更': () => { const c = $('#annotList .lcol'); c.value = '#00aa00'; c.dispatchEvent(new Event('change')); }, '一覧の行クリック': () => press($('#annotList li.item')),
 };
-for (const [nm, fn] of Object.entries(interrupts)) for (const mode of ['新規', '既存', '待機', '左パネル', '付箋']) {
+for (const [ni, [nm, fn]] of Object.entries(interrupts).entries()) for (const [mi, mode] of ['新規', '既存', '待機', '左パネル', '付箋'].entries()) {
+  if (!half(ni, mi)) continue;
   await scenario(`入力中の割り込み ${mode} → ${nm}`, async (bad) => {
     if (mode === '付箋') { await open(sample); P.setTool('note'); draw(0, [300, 500]); await nap(); type('付箋の中身'); }
     else if (mode === '新規') { await open(sample); P.setTool('freetext'); draw(0, [300, 500], [450, 520]); await nap(); type('新規入力'); }

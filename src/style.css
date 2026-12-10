@@ -252,6 +252,15 @@ aside h2 #annotCount { font-size: 11px; font-weight: normal; color: #888; }
 .symcats button.sel { background: #dbe7fb; color: #1d5fd1; font-weight: bold; clip-path: polygon(0 0, calc(100% - 9px) 0, 100% 50%, calc(100% - 9px) 100%, 0 100%); } /* 選んだ分類は薄い青の矢印で右の一覧を指す */
 .symbody { flex: 1; min-width: 0; }
 .symside .symgrid { grid-template-columns: repeat(2, 1fr); }
+/* 指示の一覧：高さは約5項目分（あふれたらスクロール）。選んだ行は赤、登録の行には×、末尾に「＋ 項目追加」 */
+.symlist { height: 128px; overflow-y: auto; border: 1px solid #c8d0da; border-radius: 4px; background: #fff; }
+.symrow { display: flex; align-items: center; }
+.symrow button.sym { flex: 1; min-width: 0; border: 0; border-radius: 0; text-align: left; padding: 4px 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.symrow button.sym:hover { background: #fdeeee; }
+.symrow.active button.sym { background: #e60012; color: #fff; }
+.symrow button.del { border: 0; background: none; color: #aaa; cursor: pointer; padding: 0 8px; font-size: 12px; }
+.symrow button.del:hover { color: #e60012; }
+.symadd { display: block; width: 100%; border: 0; border-top: 1px dashed #c8d2e0; border-radius: 0; background: none; color: #1d5fd1; text-align: left; padding: 4px 8px; font-size: 12px; cursor: pointer; }
 
 
 /* グループ */

@@ -15,10 +15,13 @@ for (const doc of Object.keys(PDFS)) {
   for (const place of ['std', 'leader']) for (const item of ['del', 'sym', 'edit', 'ins']) {
     const marks = item === 'ins' ? ['none', 'vline'] : ['line', 'diag', 'box'];
     for (const mark of marks) for (const side of item === 'ins' ? ['down', 'up'] : [null]) {
+      // 通常：sample は全組み合わせ、ほかのページの形（回転・切り抜き・縦書き・文字なし・小さい）は代表の4通りだけ
+      const rep = (place === 'std' && item === 'del' && mark === 'line') || (place === 'leader' && item === 'edit' && mark === 'box') || (place === 'std' && item === 'ins' && mark === 'vline' && side === 'up') || (place === 'leader' && item === 'ins' && mark === 'none' && side === 'down');
+      if (!FULL && doc !== 'sample' && !rep) continue;
       await scenario(`校正 ${doc} ${place}/${item}/${mark}${side ? '/' + side : ''}`, async (bad) => {
         await reopen(doc); P.setTool('proof');
         await level('place', place); await level('item', item); await level('mark', mark); if (side) await level('side', side);
-        if (item === 'del' || item === 'sym') await press($('#symGrid button[data-sym]'));
+        if (item === 'del' || item === 'sym') await press(symBtn(item));
         const [a, b] = target();
         const before = S.annots.length;
         draw(0, a, item === 'ins' ? a : b);

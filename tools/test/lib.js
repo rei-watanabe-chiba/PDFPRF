@@ -4,6 +4,9 @@ window.confirm = () => true; window.prompt = () => '自由入力テスト'; wind
 let downloads = 0; HTMLAnchorElement.prototype.click = function () { downloads++; };
 let fileClicks = 0; const _ic = HTMLInputElement.prototype.click; HTMLInputElement.prototype.click = function () { if (this.type === 'file' || this.type === 'color') { fileClicks++; return; } _ic.call(this); };
 const $ = (s) => document.querySelector(s), $$ = (s) => [...document.querySelectorAll(s)];
+// 組み合わせの間引き：通常は代表だけ（寸法は ページの形×少数の操作、操作の論理は sample だけで全組み合わせ）、--full（FULL）で全件
+const lite = (items, keep) => (FULL ? items : items.filter(keep));
+const half = (i, j = 0, k = 0) => FULL || (i + j + k) % 2 === 0; // 添字の偶奇で半分に（各軸の値が、ほかの軸のどの値とも組み合わさる）
 const nap = (ms = 30) => new Promise((r) => setTimeout(r, ms));
 const bytesOf = (b64) => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
 async function open(bytes, name = 't.pdf') { if (S.editor) key('Escape'); await P.openBytes(bytes.slice(), name); await nap(250); P.setTool('select'); }
@@ -34,15 +37,21 @@ function type(text) {
 const press = async (el) => { if (!el || el.disabled) return false; const e = new MouseEvent('mousedown', { bubbles: true, cancelable: true }); el.dispatchEvent(e);
   if (!e.defaultPrevented) { if (el.matches('button,input,select,textarea')) el.focus(); else document.activeElement?.blur?.(); await nap(20); } if (!el.isConnected) return false; el.click(); return true; };
 const btnLv = (lv, v) => press($(`#secProof button[data-lv="${lv}"][data-v="${v}"]`));
-// 'item' は指示の内容の指定：ins＝挿入記号＋テキスト、edit＝取り消し＋テキスト、del＝削除の分類、sym＝体裁の分類
+// 'item' は指示の内容の指定：ins＝挿入記号＋テキスト、edit＝取り消し＋テキスト（どちらも入力欄の文字入力）、del＝体裁グループの「トル」、sym＝体裁グループの「全角アキ」
+const symBtn = (v) => $(v === 'sym' ? '#symGrid button[data-sym="全角アキ"]' : '#symGrid button[data-sym]');
 const level = async (lv, v) => {
   if (lv !== 'item') return btnLv(lv, v);
   const caret = S.pMark === 'none' || S.pMark === 'vline';
   if (v === 'ins' && !caret) await btnLv('mark', 'none');
   else if (v !== 'ins' && (!S.pMark || caret)) await btnLv('mark', 'line');
-  await press($(`#symCats button[data-k="${v === 'del' ? 'del' : v === 'sym' ? '体裁' : 'text'}"]`));
   const a = S.annots.find((x) => x.id === S.selected);
-  if ((v === 'del' || v === 'sym') && a && (a.link || a.type === 'strike' || a.type === 'caret')) await press($('#symGrid button[data-sym]'));
+  const inst = a && (a.link || a.type === 'strike' || a.type === 'caret');
+  if (v === 'del' || v === 'sym') {
+    await press($('#symCats button[data-k="体裁"]'));
+    await press(symBtn(v));
+  } else if (S.pItem !== 'text' || inst) { // 文字入力へ：入力欄を打ち直す（空にして入力イベント）
+    const nt = $('#nextText'); nt.focus(); nt.value = ''; nt.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'deleteContentBackward' })); nt.blur();
+  }
 };
 // 画面座標：n 番目の文字の中心
 function charPt(i, n) { const p = pg(i), c = p.chars[n]; const r = p.viewport.convertToViewportRectangle([c.x1, c.y1, c.x2, c.y2]); return [(r[0] + r[2]) / 2, (r[1] + r[3]) / 2]; }
