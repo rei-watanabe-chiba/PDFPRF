@@ -675,19 +675,37 @@ function zoomKey(e) {
   return true;
 }
 // 入力中の Space：押して離しただけなら空白を入れ、押したままドラッグしたら手のひら（入力中の文字は確定・取り消ししない）。
-// 日本語入力（IME）が変換に使う Space はそのまま渡す（IME オンのときは手のひらにならない。中ボタンのドラッグか、IME をオフに）
+// 日本語入力（IME）の変換中の Space は、変換に使うのでそのまま渡す（変換中かは compositionstart/end で自分で数える）。
+// IME オンで変換中でない Space は keyCode 229 で届き、IME が空白を入れるのを止められない。
+// そこで押す前の内容を控えておき、ドラッグが始まったらその内容に戻す（押しただけなら IME が入れた空白のまま）
+let composing = false;
+document.addEventListener('compositionstart', () => { composing = true; }, true);
+document.addEventListener('compositionend', () => { composing = false; }, true);
 function textSpaceKey(e) {
-  if (e.code !== 'Space' || e.isComposing || e.keyCode === 229 || e.ctrlKey || e.metaKey || e.altKey) return false;
-  e.preventDefault(); // 空白は、離したときに入れる
-  if (!e.repeat && !S.spacePend) S.spacePend = { el: e.target, panned: false };
+  if (e.code !== 'Space' || e.isComposing || composing || e.ctrlKey || e.metaKey || e.altKey) return false;
+  const ime = e.keyCode === 229;
+  if (!ime) e.preventDefault(); // 空白は、離したときに入れる（IME 経由は止められないので、そのまま）
+  if (S.spacePend?.ime && S.spacePend.panned) setTimeout(() => undoImeSpace(S.spacePend), 0); // 押しっぱなしの繰り返しで IME が入れる空白
+  if (!e.repeat && !S.spacePend) {
+    const el = e.target;
+    S.spacePend = { el, panned: false, ime, snap: ime ? { v: el.value, a: el.selectionStart, b: el.selectionEnd } : null };
+  }
   S.space = true;
   $('#viewer').classList.add('pan');
   return true;
 }
+// ドラッグが始まった：IME が入れた空白を取り消して、押す前の内容に戻す
+function undoImeSpace(sp) {
+  if (!sp.ime || !sp.snap || !sp.el.isConnected || sp.el.value === sp.snap.v) return;
+  sp.el.value = sp.snap.v;
+  sp.el.setSelectionRange(sp.snap.a, sp.snap.b);
+  sp.el.dispatchEvent(new Event('input', { bubbles: true }));
+}
 function spaceUp() { // Space を離した：ドラッグしていなければ、入力欄に空白を1つ入れる
   const sp = S.spacePend;
   S.spacePend = null;
-  if (!sp || sp.panned || !sp.el.isConnected) return;
+  if (sp?.panned) undoImeSpace(sp);
+  if (!sp || sp.panned || sp.ime || !sp.el.isConnected) return;
   sp.el.setRangeText(' ', sp.el.selectionStart, sp.el.selectionEnd, 'end');
   sp.el.dispatchEvent(new Event('input', { bubbles: true }));
 }
@@ -2889,7 +2907,7 @@ function init() {
     const pan = S.tool === 'pan' || S.space || e.button === 1;
     if (!pan || (e.button !== 0 && e.button !== 1)) return;
     e.preventDefault(); e.stopPropagation(); // 注釈の作成・選択や入力欄のフォーカスを止める
-    if (S.spacePend) S.spacePend.panned = true; // 入力中の Space ＋ドラッグ：入力は確定せず、空白も入れない
+    if (S.spacePend) { S.spacePend.panned = true; undoImeSpace(S.spacePend); } // 入力中の Space ＋ドラッグ：入力は確定せず、空白も入れない
     else if (!S.space) commitEditor();
     const sx = viewer.scrollLeft, sy = viewer.scrollTop, x0 = e.clientX, y0 = e.clientY;
     viewer.classList.add('panning');

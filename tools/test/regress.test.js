@@ -177,3 +177,37 @@ await scenario('日本語入力の変換中の Space は横取りしない', asy
   if (S.space) bad.push('変換中の Space で手のひらになった');
   key('Escape'); await nap();
 });
+// Windows の日本語入力オン：変換中でない Space は keyCode 229（key=Process）で届き、IME が空白を入れるのを止められない。
+// 押しただけなら空白のまま、押したままドラッグなら押す前の内容に戻って手のひら
+const imeKey = (type, el, extra = {}) => { const ev = new KeyboardEvent(type, { key: 'Process', code: 'Space', keyCode: 229, bubbles: true, cancelable: true, ...extra }); el.dispatchEvent(ev); return ev; };
+const imeInsert = (el) => { el.setRangeText(' ', el.selectionStart, el.selectionEnd, 'end'); el.dispatchEvent(new Event('input', { bubbles: true })); };
+await scenario('IMEオン（keyCode 229）の Space：押しただけなら空白、押したままドラッグなら手のひら', async (bad) => {
+  await startText('freetext', 'ab');
+  const ta = S.editor?.ta; if (!ta) return bad.push('入力欄が開かない');
+  imeKey('keydown', ta); imeInsert(ta); imeKey('keyup', ta);
+  if (ta.value !== 'ab ') bad.push(`押しただけで空白が消えた／変わった「${ta.value}」`);
+  const v = $('#viewer'), n = S.annots.length, y0 = v.scrollTop;
+  imeKey('keydown', ta); imeInsert(ta);
+  if (!S.space) bad.push('IMEオンの Space で手のひらにならない');
+  const pe = (t, y) => new PointerEvent(t, { bubbles: true, cancelable: true, button: 0, buttons: 1, pointerId: 1, clientX: 600, clientY: y });
+  v.dispatchEvent(pe('pointerdown', 400)); v.dispatchEvent(pe('pointermove', 300));
+  imeKey('keydown', ta, { repeat: true }); imeInsert(ta); await nap(30); // 押しっぱなしの繰り返し
+  v.dispatchEvent(pe('pointerup', 300)); imeKey('keyup', ta); await nap();
+  if (S.editor?.ta !== ta) bad.push('Space＋ドラッグで入力欄が閉じた');
+  if (ta.value !== 'ab ') bad.push(`ドラッグ中に IME が入れた空白が残った「${ta.value}」`);
+  if (S.annots.length !== n) bad.push('注釈が増減した');
+  if (v.scrollTop === y0 && v.scrollHeight > v.clientHeight) bad.push('手のひらで動かない');
+  key('Escape'); await nap();
+});
+await scenario('IMEの変換中（compositionstart〜end）の Space は横取りしない', async (bad) => {
+  await startText('freetext', 'ab');
+  const ta = S.editor?.ta; if (!ta) return bad.push('入力欄が開かない');
+  ta.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
+  imeKey('keydown', ta);
+  if (S.space || S.spacePend) bad.push('変換中の Space で手のひらになった');
+  imeKey('keyup', ta);
+  ta.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, data: '' }));
+  imeKey('keydown', ta);
+  if (!S.space) bad.push('変換が終わったのに Space を拾わない');
+  imeKey('keyup', ta); key('Escape'); await nap();
+});
