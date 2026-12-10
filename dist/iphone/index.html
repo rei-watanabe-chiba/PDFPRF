@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>PDF校正ツール</title>
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="PDF校正">
@@ -378,7 +378,10 @@ body.annot-dragging #annotList .lgroup { outline: 1px dashed #b9c6dd; outline-of
 #secStyle #stBox svg .bgf { fill: currentColor; fill-opacity: .2; }
 #stFontFamily button.mincho { font-family: "Yu Mincho", "YuMincho", "MS Mincho", serif; }
 
-/* iPhone 版の画面（共通の packages/core/style.css のあとに読み込む）。 */
+/* iPhone 版の画面（共通の packages/core/style.css のあとに読み込む）。
+   viewport-fit=cover は付けない（付けると iOS の Safari が下部ツールバーの裏まで画面を広げ、下の操作バーが隠れる）。
+   そのぶん、ホーム画面から開いたときの下端の余白は html の背景色で操作バーになじませる。 */
+html { background: #2f3338; }
 /* ================================================================ スマホ（body.phone：iPhone など）
    縦：上のバー＋PDF＋下の操作バー。パネルは操作バーの上に下から出るシート。
    横：左にレール。パネルは左右に開く（PDFを広く残す）。 */
