@@ -81,22 +81,6 @@ const TOOL_NAME = {
   insert: '挿入',
   symbol: '校正指示', highlight: 'マーカー', underline: '線引き', strike: '線引き', note: '付箋', caret: '挿入',
 };
-const TOOL_HINT = {
-  select: 'クリックで選択・ドラッグで移動、Enter/ダブルクリックで文字を編集。選択したグループの指示箇所（取消線・∧）や文字をつかむと、その1つだけを動かせます。PDFの文字はドラッグで選択（Ctrl+C でコピー）。Alt＋クリックで挿入、Alt＋ドラッグで削除の指示。Space＋ドラッグで画面を移動',
-  proof: 'Alt＋クリックで挿入、Alt＋ドラッグで削除。最後の項目まで選ぶと、その指示を Alt で入れられます',
-  pan: 'ドラッグで表示を移動',
-  freetext: 'Alt＋クリックで配置（ドラッグで幅を指定）',
-  callout: 'Alt＋指示する箇所から余白へドラッグして入力',
-  line: '<text x="12" y="16" text-anchor="middle" font-size="10">文字</text><line x1="1" y1="12.5" x2="23" y2="12.5" class="r"/>',
-  strike: 'Alt＋消す文字をなぞる → 取消線のみ（文字のない所は範囲）',
-};
-const INS_HINT = {
-  std: 'Alt＋クリック：行の下に∧、その右に文字',
-  leader: 'Alt＋クリック：∧＋引出し線の先に文字（ドラッグで文字の位置を指定）',
-  highlight: 'Alt＋文字をなぞって塗る（文字のない所は範囲）',
-  underline: 'Alt＋文字をなぞって下線（文字のない所は範囲）',
-  note: 'Alt＋クリックで付箋',
-};
 // アイコン（20×20 の線画）
 const ICONS = {
   select: '<path d="M5 3l11 7-5 1.3L8.2 16z"/>',
@@ -335,7 +319,9 @@ async function openBytes(bytes, name) {
   $('#dropHint').hidden = true;
   $('#btnExport').disabled = false;
   document.title = `${S.fileName} - PDF校正ツール`;
-  $('#docInfo').textContent = `${name}・${S.pdf.numPages}ページ`;
+  $('#docName').textContent = $('#docName').title = name;
+  $('#docPages').textContent = `${S.pdf.numPages}ページ`;
+  $('#btnFit').disabled = false;
   await buildPages();
   buildThumbs();
   refreshAll();
@@ -694,6 +680,19 @@ function renderVisible() {
     const r = p.el.getBoundingClientRect();
     if (r.bottom > vr.top - 600 && r.top < vr.bottom + 600) renderCanvas(p.i);
   }
+}
+// 表示中のページ1枚が、いまの画面に全部入る倍率にする（上に重なるモード表示の分は避ける）
+function fitPage() {
+  const v = $('#viewer'), y = v.scrollTop + v.clientHeight * 0.3;
+  const p = S.pages.find((q) => q.el.offsetTop + q.el.offsetHeight > y) || S.pages.at(-1);
+  if (!p) return;
+  const base = p.page.getViewport({ scale: 96 / 72 });
+  const css = getComputedStyle($('#pages')), top = parseFloat(css.paddingTop), side = parseFloat(css.paddingLeft);
+  // 横長でスクロールバーが出ている状態でも、消えたあとの大きさで合わせる
+  const w = v.offsetWidth - side * 2, h = v.offsetHeight - top - parseFloat(css.paddingBottom);
+  setZoom(Math.floor(Math.min(w / base.width, h / base.height) * 100) / 100);
+  v.scrollTop = p.el.offsetTop - top;
+  v.scrollLeft = p.el.offsetLeft - (v.clientWidth - p.el.offsetWidth) / 2;
 }
 function updateZoomUI() {
   const sel = $('#zoomSelect');
@@ -2655,7 +2654,6 @@ function renderPanel() {
   $('#nextCount').textContent = nt.value ? nt.value.length + '文字' : '';
   $('#nextChips').innerHTML = et || !nk ? '' : S.recentTexts.map((x) => `<button data-t="${esc(x)}" title="この文字を入れる">${esc(x)}</button>`).join('');
   setTxState(!!et && S.editor?.id === et.id && !S.editor.standby);
-  $('#toolHint').textContent = t === 'insert' ? INS_HINT[S.insMode] : t === 'symbol' ? symHint() : TOOL_HINT[t] || '';
   renderSymbols();
   syncMode();
 }
@@ -2847,6 +2845,8 @@ function init() {
   $('#zoomSelect').onchange = () => setZoom(+$('#zoomSelect').value);
   $('#btnZoomOut').onclick = () => setZoom(S.zoom / 1.2);
   $('#btnZoomIn').onclick = () => setZoom(S.zoom * 1.2);
+  $('#btnZoom100').onclick = () => setZoom(1);
+  $('#btnFit').onclick = fitPage;
 
   // Ctrl+ホイール（ピンチ含む）はどこでもPDFだけを拡大縮小し、ブラウザ全体の拡大は止める。
   // Shift+ホイールはPDF表示部分の上でのみ拡大縮小。

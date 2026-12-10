@@ -34,7 +34,7 @@ aside section + section { margin-top: 18px; border-top: 1px solid #e5e7ea; paddi
 #dropZone:hover, #dropZone:focus-visible { background: rgba(255,255,255,.12); border-color: #fff; }
 #dropZone .sub { font-size: 12px; color: #e5e8ec; }
 #viewer.dragover { outline: 4px dashed #fff; outline-offset: -12px; }
-#pages { display: flex; flex-direction: column; align-items: safe center; gap: 16px; padding: 16px; }
+#pages { display: flex; flex-direction: column; align-items: safe center; gap: 16px; padding: 44px 16px 16px; }
 .page { position: relative; background: #fff; box-shadow: 0 1px 6px rgba(0,0,0,.35); }
 .page canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 .page svg.overlay { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; touch-action: none; }
@@ -142,20 +142,23 @@ aside#left #secProof, aside#left #secAnno { border-top: 0; margin-top: 0; paddin
 
 /* 中央：表示部とステータスバー */
 #center { flex: 1; display: flex; flex-direction: column; min-width: 0; position: relative; }
-#modeBar { position: absolute; top: 8px; left: 8px; right: 8px; z-index: 20; display: flex; align-items: center; gap: 8px; pointer-events: none; }
-#altChip { background: rgba(255,255,255,.94); border: 1px solid #d5d9df; border-radius: 14px; padding: 4px 11px; font-size: 11.5px; color: #333; }
+#modeBar { position: absolute; top: 44px; left: 8px; right: 8px; z-index: 20; display: flex; align-items: center; gap: 8px; pointer-events: none; }
+#altChip { position: relative; background: #2b2f36; border-radius: 6px; padding: 5px 9px; font-size: 11.5px; color: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.25); }
+#altChip::before { content: ''; position: absolute; left: -5px; top: 50%; margin-top: -5px; border: 5px solid transparent; border-left: 0; border-right-color: #2b2f36; }
 #altChip[hidden] { display: none; }
-#altChip kbd { font: 600 10.5px sans-serif; background: #fff; border: 1px solid #b8bec7; border-bottom-width: 2px; border-radius: 4px; padding: 0 4px; margin: 0 1px; }
+#altChip kbd { font: 600 10.5px sans-serif; color: #222; background: #fff; border: 1px solid #b8bec7; border-bottom-width: 2px; border-radius: 4px; padding: 0 4px; margin: 0 1px; }
 #btnAlt svg { display: none; width: 11px; height: 11px; fill: none; stroke: currentColor; stroke-width: 1.6; margin-right: 4px; }
 #btnAlt.on svg { display: inline-block; vertical-align: -1px; }
 #btnAlt { pointer-events: auto; flex: none; padding: 4px 10px; border: 1px solid #c4c9d0; border-radius: 6px; background: rgba(255,255,255,.94); font: 600 12px sans-serif; color: #333; cursor: pointer; box-shadow: 0 1px 3px rgba(0,0,0,.25); }
 #btnAlt.held { background: #dbeafe; border-color: #3b82f6; }
 #btnAlt.on { background: #2563eb; border-color: #1d4ed8; color: #fff; }
 #btnAlt:disabled { opacity: .45; cursor: default; }
-#statusbar { height: 30px; flex: none; display: flex; align-items: center; gap: 6px; padding: 0 10px; border-top: 1px solid #d9dce1; background: #f6f7f9; font-size: 12px; color: #555; }
-#statusbar .sp { flex: 1; }
-#statusbar select { font-size: 12px; }
-#toolHint { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#topbar { height: 36px; flex: none; display: flex; align-items: center; gap: 5px; padding: 0 10px; border-bottom: 1px solid #d9dce1; background: #f6f7f9; font-size: 12px; color: #333; white-space: nowrap; }
+#topbar .sp { flex: 1; }
+#topbar .div { width: 1px; height: 18px; background: #c9ced6; margin: 0 4px; }
+#docName { font-weight: bold; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+#docPages { color: #777; margin-left: 4px; }
+#topbar button, #topbar select { flex: none; font-size: 12px; }
 
 /* PDFの文字の選択 */
 svg.overlay .tsel { fill: rgba(29, 95, 209, .28); pointer-events: none; }
