@@ -1,7 +1,7 @@
 // pdf.js は古いブラウザにも対応した legacy 版を同梱して使う（ネット接続不要）
 import * as pdfjsLib from '../node_modules/pdfjs-dist/legacy/build/pdf.mjs';
 import {
-  importPdf, exportPdf, layoutText, fitText, calloutJoint, calloutDotR, arrowHead, caretPoints, strikeLine, markShapes, textWidth, FIX_MARKS, TEXT_TYPES, SUBJ, fillOf, dashArray, strokeW, padOf, LINE_H, DEFAULT_LAYER, DEFAULT_COLOR,
+  importPdf, exportPdf, layoutText, fitText, calloutJoint, calloutDotR, arrowHead, caretPoints, strikeLine, markShapes, textWidth, FIX_MARKS, TEXT_TYPES, MARK_TYPES, INSTR_TYPES, TYPE_INFO, SUBJ, fillOf, dashArray, strokeW, padOf, LINE_H, DEFAULT_LAYER, DEFAULT_COLOR,
 } from './pdfio.js';
 
 // ---------------------------------------------------------------- pdf.js の準備
@@ -108,7 +108,7 @@ const ICONS = {
 };
 const TB_LABEL = { '#btnOpen': '開く', '#btnExport': '書き出し', '#btnUndo': '戻す', '#btnRedo': 'やり直し' };
 // 注釈の種類 → アイコン（右パネルの一覧用）。ツールバーのツールと同じ絵柄にそろえる（グループ・下線は専用）
-const TYPE_ICON = { freetext: 'text', callout: 'symbol', symbol: 'symbol', caret: 'insert', strike: 'fix', underline: 'underline', highlight: 'highlight', note: 'note', rect: 'rect', ellipse: 'ellipse', arrow: 'arrow', line: 'line', ink: 'ink' };
+const TYPE_ICON = Object.fromEntries(Object.entries(TYPE_INFO).map(([t, i]) => [t, i.icon]));
 const icon = (k) => `<svg viewBox="0 0 20 20">${ICONS[k] || ''}</svg>`;
 // なぞって指示のツールは引出し指示のスタイルを使う
 const TRACE_TOOLS = ['insert'];
@@ -149,30 +149,15 @@ function loadUi() {
 const saveUi = () => localStorage.setItem('proof.ui', JSON.stringify({ textForm: S.textForm, annoKind: S.annoKind, shapeKind: S.shapeKind, insLineH: S.insLineH, lineKind: S.lineKind, fixH: S.fixH, toolOrder: S.toolOrder, rightTab: S.rightTab, recentTexts: S.recentTexts }));
 const saveMySymbols = () => localStorage.setItem('proof.mySymbols', JSON.stringify(S.mySymbols));
 // ---- 線・塗りの既定値（ツールごと。変更すると localStorage に保存され、次回以降も使われる）
-const RED = '#e60012';
-const STYLE_DEFAULTS = {
-  callout: { color: RED, width: 1, dash: 'solid', fill: '#ffffff', opacity: 1, font: 'gothic', fontSize: 10 },
-  freetext: { color: RED, width: 1, dash: 'solid', fill: '#ffffff', opacity: 1, font: 'gothic', fontSize: 10 },
-  symbol: { color: RED, width: 1, dash: 'solid', fill: '#ffffff', opacity: 1, font: 'gothic', fontSize: 7 },
-  note: { color: '#f6c600', opacity: 1 },
-  caret: { color: RED, width: 1, opacity: 1 },
-  strike: { color: RED, width: 1, opacity: 1 },
-  underline: { color: RED, width: 1, opacity: 1 },
-  highlight: { color: '#ffe600', width: 0, opacity: 1 },
-  rect: { color: RED, width: 1, dash: 'solid', fill: null, opacity: 1 },
-  ellipse: { color: RED, width: 1, dash: 'solid', fill: null, opacity: 1 },
-  arrow: { color: RED, width: 1, dash: 'solid', opacity: 1 },
-  line: { color: RED, width: 1, dash: 'solid', opacity: 1 },
-  ink: { color: RED, width: 1, dash: 'solid', opacity: 1 },
-};
+const STYLE_DEFAULTS = Object.fromEntries(Object.entries(TYPE_INFO).map(([t, i]) => [t, i.style]));
 // 種類ごとに設定できる項目
 const CAN = {
-  width: (t) => !['note', 'highlight'].includes(t),
-  dash: (t) => ['rect', 'ellipse', 'line', 'arrow', 'ink', 'freetext', 'callout', 'symbol'].includes(t),
+  width: (t) => TYPE_INFO[t]?.width !== false,
+  dash: (t) => !!TYPE_INFO[t]?.dash,
   // 囲み（線・背景）：テキスト系だけ。オンで 線＋白背景、オフで 線なし＋背景なし（引出し指示は引出し線と枠が同じ線なので背景だけ）
-  box: (t) => ['freetext', 'callout', 'symbol'].includes(t),
-  fontSize: (t) => ['freetext', 'callout', 'symbol'].includes(t),
-  font: (t) => ['freetext', 'callout', 'symbol'].includes(t),
+  box: (t) => TEXT_TYPES.includes(t),
+  fontSize: (t) => TEXT_TYPES.includes(t),
+  font: (t) => TEXT_TYPES.includes(t),
 };
 // 囲みの状態：none（囲みなし）／line（線）／bg（線＋白背景）。引出し指示は引出し線があるので none にならない
 const boxMode = (type, st) => (type !== 'callout' && !(strokeW(st) > 0) ? 'none' : fillOf(st) ? 'bg' : 'line');
@@ -720,7 +705,7 @@ function drawPage(p) {
   const svg = p.svg;
   svg.textContent = '';
   svg.classList.toggle('drawing', drawLook());
-  svg.classList.toggle('marking', drawLook() && ['highlight', 'underline', 'strike'].includes(S.tool));
+  svg.classList.toggle('marking', drawLook() && MARK_TYPES.includes(S.tool));
   p.el.classList.toggle('drawing', drawLook());
   const sc = p.viewport.scale;
   const selA = byId(S.selected), selG = selA && !S.single ? selA.gid : null; // 選択中のグループ
@@ -975,7 +960,7 @@ function addInsertBeside(p, caret, text) {
 }
 // 直書きの指示の枠 r（PDF座標）が、同じページの∧・テキスト・指示と重なるときは右へずらし、右端からはみ出すときは左へ寄せる
 function avoidOverlap(p, r, self) {
-  const box = (x) => (x.type === 'caret' ? [x.pt[0] - 6, x.pt[1] - 9, x.pt[0] + 6, x.pt[1]] : ['freetext', 'callout', 'symbol'].includes(x.type) ? x.rect : null);
+  const box = (x) => (x.type === 'caret' ? [x.pt[0] - 6, x.pt[1] - 9, x.pt[0] + 6, x.pt[1]] : TEXT_TYPES.includes(x.type) ? x.rect : null);
   for (let k = 0; k < 6; k++) {
     const hit = S.annots.find((x) => x.page === p.i && !self.has(x.id) && box(x) && box(x)[0] < r[2] && box(x)[2] > r[0] && box(x)[1] < r[3] && box(x)[3] > r[1]);
     if (!hit) break;
@@ -1308,7 +1293,7 @@ const MODES = {
   anno: { name: '注記ツール', tip: '<kbd>Alt</kbd>を押しながらクリック・ドラッグで書き込む' },
 };
 function syncMode() {
-  const on = drawLook(), mk = on && ['highlight', 'underline', 'strike'].includes(S.tool);
+  const on = drawLook(), mk = on && MARK_TYPES.includes(S.tool);
   for (const p of S.pages) {
     if (!p?.svg) continue;
     p.svg.classList.toggle('drawing', on); p.el.classList.toggle('drawing', on); p.svg.classList.toggle('marking', mk);
@@ -1666,7 +1651,6 @@ function shiftScreen(p, a, dx, dy) {
 }
 
 // マーカー・取消線系の注釈を、いまの範囲に中心が入る文字の枠にそろえる（行ごとの枠にも直す）。そろえられたら true
-const MARK_TYPES = ['strike', 'underline', 'highlight'];
 function snapMarkRect(p, a) {
   if (!p.chars?.length) return false;
   const rs = a.quads?.length ? a.quads : [a.rect];
@@ -1895,7 +1879,7 @@ function cancelEditor() {
 // 書き出し時は標準の返信グループ（/IRT＋/RT /Group）と /ProofGroup にする
 const membersOf = (a) => (a.gid ? S.annots.filter((x) => x.gid === a.gid) : [a]);
 // 校正の指示（印＋文字、挿入記号＋縦線＋文字）は、分けられない1組。グループの解除・ほかとの結合・一部だけの削除はできない
-const instrUnit = (a) => !!a?.gid && ['strike', 'caret'].includes(byId(a.gid)?.type);
+const instrUnit = (a) => !!a?.gid && INSTR_TYPES.includes(byId(a.gid)?.type);
 // 1件になった・親がいなくなったグループを整える
 function fixGroup(gid) {
   if (!gid) return;
@@ -2327,7 +2311,7 @@ function stylePreview(type, st, lineOn) {
     note: `<path d="M12 8h30v24l-10 10H12z" fill="${c}" stroke="#00000055" stroke-width="1"/><path d="M42 32H32v10" fill="none" stroke="#00000055"/>`,
   }[type] || '';
   // マーカー・取消線・下線は下に「文字」を敷く（マーカーは乗算で重ねる）
-  const under = ['highlight', 'strike', 'underline'].includes(type) ? ink : '';
+  const under = MARK_TYPES.includes(type) ? ink : '';
   const hl = type === 'highlight';
   return `<svg viewBox="0 0 54 50">${under}<g opacity="${op}"${hl ? ' style="mix-blend-mode:multiply"' : ''}>${body}</g></svg>`;
 }
@@ -2500,7 +2484,7 @@ function setTool(t) {
   commitEditor();
   // 文字を選択した状態でマーカー・赤字を選んだら、その文字にすぐ付ける
   const sel = S.textSel;
-  if (sel && ['highlight', 'underline', 'strike'].includes(t)) {
+  if (sel && MARK_TYPES.includes(t)) {
     S.textSel = null;
     S.tool = t;
     markSelection(markType(t), S.pages[sel.page], sel, null);

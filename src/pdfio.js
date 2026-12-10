@@ -5,7 +5,32 @@ const { PDFDocument, PDFName, PDFString, PDFHexString, PDFArray, PDFDict, PDFRef
 const N = (s) => PDFName.of(s);
 
 // ---------------------------------------------------------------- 共通レイアウト
-export const TEXT_TYPES = ['freetext', 'callout', 'symbol'];
+// ---------------------------------------------------------------- 注釈の種類の定義（種類ごとの性質は、ここ1か所）
+// label：名称／icon：一覧のアイコン／text：文字を持つ（枠・文字サイズ・書体）／mark：マーカー類（文字にそろえる）／instr：校正の指示の部品
+// dash：線種を選べる／width:false：線幅なし／style：線・塗りの既定値（変更は localStorage に保存）。キーは種類名＝ツール名
+const RED = '#e60012';
+const BOX = { color: RED, width: 1, dash: 'solid', fill: '#ffffff', opacity: 1, font: 'gothic' };
+const LN = { color: RED, width: 1, dash: 'solid', opacity: 1 };
+export const TYPE_INFO = {
+  callout: { label: '引出し指示', icon: 'symbol', text: true, dash: true, style: { ...BOX, fontSize: 10 } },
+  freetext: { label: 'テキスト指示', icon: 'text', text: true, dash: true, style: { ...BOX, fontSize: 10 } },
+  symbol: { label: '校正記号', icon: 'symbol', text: true, dash: true, style: { ...BOX, fontSize: 7 } },
+  note: { label: '付箋', icon: 'note', width: false, style: { color: '#f6c600', opacity: 1 } },
+  caret: { label: '挿入', icon: 'insert', instr: true, style: { color: RED, width: 1, opacity: 1 } },
+  strike: { label: '取消線', icon: 'fix', mark: true, instr: true, style: { color: RED, width: 1, opacity: 1 } },
+  underline: { label: '下線', icon: 'underline', mark: true, style: { color: RED, width: 1, opacity: 1 } },
+  highlight: { label: 'ハイライト', icon: 'highlight', mark: true, width: false, style: { color: '#ffe600', width: 0, opacity: 1 } },
+  rect: { label: '矩形', icon: 'rect', dash: true, style: { ...LN, fill: null } },
+  ellipse: { label: '楕円', icon: 'ellipse', dash: true, style: { ...LN, fill: null } },
+  arrow: { label: '矢印', icon: 'arrow', dash: true, style: LN },
+  line: { label: '線', icon: 'line', dash: true, style: LN },
+  ink: { label: '手書き', icon: 'ink', dash: true, style: LN },
+};
+const typesWith = (k) => Object.keys(TYPE_INFO).filter((t) => TYPE_INFO[t][k]);
+export const TEXT_TYPES = typesWith('text');
+export const MARK_TYPES = typesWith('mark');
+export const INSTR_TYPES = typesWith('instr');
+export const SUBJ = Object.fromEntries(Object.entries(TYPE_INFO).map(([t, i]) => [t, i.label]));
 // レイヤー情報のない注釈（Acrobat で付けた普通のコメントなど）と新規PDFの既定レイヤー
 export const DEFAULT_LAYER = '校正';
 export const DEFAULT_COLOR = '#e60012';
@@ -179,11 +204,6 @@ export const hexToRgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 
 export const rgbToHex = (a) =>
   '#' + a.map((v) => Math.round(Math.max(0, Math.min(1, v)) * 255).toString(16).padStart(2, '0')).join('');
 
-export const SUBJ = {
-  callout: '引出し指示', freetext: 'テキスト指示', symbol: '校正記号', note: '付箋', caret: '挿入',
-  strike: '取消線', underline: '下線', highlight: 'ハイライト', rect: '矩形', ellipse: '楕円',
-  arrow: '矢印', line: '線', ink: '手書き',
-};
 
 // PDF日付 "D:YYYYMMDDHHmmSS+09'00'" → ミリ秒
 function pdfDate(s) {

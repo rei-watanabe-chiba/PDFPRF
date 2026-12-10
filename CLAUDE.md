@@ -7,7 +7,7 @@
 
 ## 構成
 - src/app.js   … UI全体（約1700行）。区切り行 `// ------...------ 見出し` で分かれている
-- src/pdfio.js … 注釈モデル ⇔ PDF の読み込み・書き出し（pdf-lib）、文字レイアウト
+- src/pdfio.js … 注釈モデル ⇔ PDF の読み込み・書き出し（pdf-lib）、文字レイアウト。**注釈の種類の性質（名称・アイコン・文字を持つか・マーカー類か・指示の部品か・既定スタイル）は `TYPE_INFO` の1か所**。種類を足す・直すときはここを先に見る
 - src/index.html / src/style.css
 - build.mjs → dist/PDF校正ツール.html（約4.8MB。pdf.js・ワーカー・CMap・フォントを埋め込み）
 - samples/sample.pdf（「入力と署名」の文字 "test" 入り）、samples/sample_form.pdf（フォーム）
@@ -24,7 +24,7 @@
   `(echo "var PDFLib={};"; cat src/app.js) | sed 's#\.\./node_modules#./node_modules#' > "$TEMP/c.mjs"; node --check "$TEMP/c.mjs"`
 - ビルド: `node build.mjs`（機能を変えたら最後に必ず実行して dist を更新）
 - 配布版の確認: `node tools/cdp-test.mjs [テストJS]`（headless Edge で file:// を開き `RESULT ...` を表示）
-- 自動テスト: `npm test`（ビルド＋全件）。機能を直したら実行し、不具合を直したら tools/test/regress.test.js に再現を足す
+- 自動テスト: `npm test`（ビルド＋代表の組み合わせ。並列で約1分）。区切り・main に入れる前は `npm run test:full`（全組み合わせ。約3〜6分）、日常の確認は `npm run test:smoke`（約30秒）。出力は1行＋失敗の要約で、詳細は tools/test/last-failures.txt。結果は全文を読まず、`> log` に書いて末尾だけ見る。機能を直したら実行し、不具合を直したら tools/test/regress.test.js に再現を足す
 
 ## 動作確認
 - 開発サーバー: preview_start name "pdfediter"（.claude/launch.json、ポート8766）
