@@ -144,7 +144,7 @@ aside#left #secProof, aside#left #secAnno { border-top: 0; margin-top: 0; paddin
 /* PDFの文字の選択 */
 svg.overlay .tsel { fill: rgba(29, 95, 209, .28); pointer-events: none; }
 svg.overlay.marking { cursor: text; }
-svg.overlay.ongap { cursor: text; }
+svg.overlay.ongap, svg.overlay.ontext { cursor: text; }
 svg.overlay line.gaphint { stroke: #e60012; stroke-width: 1.5; pointer-events: none; }
 .seltext { font-size: 12px; background: #fff; border: 1px solid #e1e4e8; border-radius: 4px; padding: 4px 6px; max-height: 120px; overflow: auto; white-space: pre-wrap; word-break: break-all; }
 #propBody .prow button { flex: 1; padding: 4px 2px; font-size: 12px; }

@@ -84,7 +84,7 @@ const TOOL_NAME = {
   symbol: '校正指示', highlight: 'マーカー', underline: '線引き', strike: '線引き', note: '付箋', caret: '挿入',
 };
 const TOOL_HINT = {
-  select: 'クリックで選択・ドラッグで移動、Enter/ダブルクリックで文字を編集。選択したグループの指示箇所（取消線・∧）や文字をつかむと、その1つだけを動かせます。PDFの文字はドラッグで選択（Ctrl+C でコピー）',
+  select: 'クリックで選択・ドラッグで移動、Enter/ダブルクリックで文字を編集。選択したグループの指示箇所（取消線・∧）や文字をつかむと、その1つだけを動かせます。PDFの文字はドラッグで選択（Ctrl+C でコピー）。Alt＋クリックで挿入、Alt＋ドラッグで削除の指示',
   proof: '左パネルで、最後の項目まで選ぶとPDFに入れられます',
   pan: 'ドラッグで表示を移動',
   freetext: 'クリックで配置（ドラッグで幅を指定）',
@@ -1038,6 +1038,160 @@ function convertInsert(a) {
   refreshAll();
 }
 
+// ---------------------------------------------------------------- 指示の作り替え・Alt操作
+// 校正の指示＝印（取消線 または ∧）＋指示の文字（印と link で結ぶ）。a がその一部なら { t: 印, n: 文字 }
+function instrOf(a) {
+  if (!a) return null;
+  const linked = a.link ? byId(a.link) : null;
+  const isMark = (x) => x?.type === 'strike' || x?.type === 'caret';
+  if (isMark(a)) return { t: a, n: linked };
+  if (isMark(linked)) return { t: linked, n: a };
+  const c = a.type === 'line' && a.gid ? byId(a.gid) : null; // 挿入の縦線
+  return c?.type === 'caret' ? { t: c, n: c.link ? byId(c.link) : null } : null;
+}
+const isSymText = (x) => SYMBOL_GROUPS.some(([, l]) => l.includes(x)) || S.mySymbols.includes(x);
+// いまの指示が、左パネルのどの選び方にあたるか
+function instrLevels({ t, n }) {
+  const item = t.type === 'caret' ? 'ins' : !n ? (S.pItem && S.pItem !== 'ins' ? S.pItem : 'del') : DEL_ITEMS.includes(n.text) ? 'del' : isSymText(n.text) ? 'sym' : 'edit';
+  return {
+    pPlace: n ? (n.type === 'callout' ? 'leader' : 'std') : S.pPlace,
+    pItem: item,
+    pMark: t.type === 'caret' ? (insertLineOf(t) ? 'vline' : 'none') : t.mark || 'line',
+    pSym: (item === 'del' || item === 'sym') && n ? n.text : null,
+    insUp: t.type === 'caret' ? !!t.down : S.insUp,
+  };
+}
+// クリックして選んだ指示の内容を、左パネルの選び方に写す
+function adoptInstr(a) {
+  const inst = instrOf(a);
+  if (!inst) return;
+  Object.assign(S, instrLevels(inst));
+  syncProof();
+  if (GROUP_OF[S.tool] === 'proof') { S.tool = proofTool(); renderToolbar(); }
+}
+// 左パネルで選び方を変えた：指示を選んでいればその指示を作り替え、なければ校正ツールを構える
+function applyProof() {
+  const inst = instrOf(byId(S.selected));
+  if (!inst) return setTool('proof');
+  S.pPlace ||= 'std';
+  if (S.pItem) {
+    S.pMark ||= S.pItem === 'ins' ? 'none' : 'line';
+    if (S.pItem === 'del' && !DEL_ITEMS.includes(S.pSym)) S.pSym = 'トル';
+    syncProof();
+    convertInstr(inst);
+  }
+  if (GROUP_OF[S.tool] === 'proof') S.tool = proofTool();
+  renderToolbar();
+  refreshAll();
+}
+// 文字の境目 pt（PDF座標）の直後の1文字の枠。行末で後ろがなければ直前の1文字
+function charBeside(p, c0) {
+  const [x, y] = c0.pt;
+  const near = (after) => {
+    let best = null, bd = 3;
+    for (const c of p.chars || []) {
+      if (!!c.v !== !!c0.vert) continue; // 空白も1文字（スペースの削除）
+      const d = c.v
+        ? Math.abs((after ? c.y2 : c.y1) - y) + Math.min(Math.abs(c.x1 - x), Math.abs(c.x2 - x))
+        : Math.abs((after ? c.x1 : c.x2) - x) + Math.min(Math.abs(c.y1 - y), Math.abs(c.y2 - y));
+      if (d < bd) { bd = d; best = c; }
+    }
+    return best;
+  };
+  const c = near(true) || near(false);
+  return c ? [[c.x1, c.y1, c.x2, c.y2]] : null;
+}
+// 範囲（行ごとの枠）の先頭に置く挿入記号の境目
+function headGap(q, vert) {
+  return vert ? { v: true, x: S.insUp ? q[2] : q[0], y1: q[3], y2: q[3], x1: q[0], x2: q[2] } : { x: q[0], y1: q[1], y2: q[3] };
+}
+function convertInstr(inst) {
+  const { t, n } = inst, old = instrLevels(inst), item = S.pItem;
+  const same = old.pItem === item && old.pPlace === S.pPlace && old.pMark === S.pMark
+    && (item === 'ins' ? old.insUp === S.insUp : item === 'edit' || old.pSym === S.pSym) && (n || item === 'sym' && !S.pSym);
+  if (same) return;
+  let typed = null; // 入力中の文字は引き継ぐ（確定はせずに閉じる）
+  if (S.editor && (S.editor.id === n?.id || S.editor.id === t.id)) { typed = S.editor.ta.value.trim(); S.editor.ta.remove(); S.editor = null; }
+  else commitEditor();
+  const p = S.pages[t.page];
+  const keeps = old.pItem === 'ins' || old.pItem === 'edit'; // 自分で入れた文字（指示の定型文は引き継がない）
+  const userText = keeps ? typed ?? n?.text ?? t.text ?? '' : t.userText || '';
+  const quads = t.type === 'strike' ? t.quads || [t.rect] : null;
+  // 挿入記号は、直前の範囲を覚えている（記号が範囲の先頭から動いていないときだけ使う）
+  const atHead = (r) => r && Math.abs(r[0][t.vert ? 3 : 0] - t.pt[t.vert ? 1 : 0]) < 2;
+  const range = quads || (atHead(t.range) ? t.range : null);
+  let gap = null, target = null;
+  if (item === 'ins') {
+    // 挿入記号から作った取消線は、元の記号の位置を覚えている
+    const at = quads && t.caretAt && t.caretAt[0] > t.rect[0] - 2 && t.caretAt[0] < t.rect[2] + 2 && t.caretAt[1] > t.rect[1] - 2 && t.caretAt[1] < t.rect[3] + 2 ? t.caretAt : null;
+    gap = quads && !at ? headGap(quads[0], t.vert) : gapAt(p, toScreen(p, at || t.pt), at ? S.insUp : !!t.down);
+  } else {
+    target = range || charBeside(p, t);
+    if (!target) return status('文字が読み取れない位置のため、挿入記号は作り替えられません');
+  }
+  pushUndo();
+  const gone = [t, n, t.type === 'caret' ? insertLineOf(t) : null].filter(Boolean);
+  S.annots = S.annots.filter((x) => !gone.includes(x));
+  fixGroup(t.gid);
+  const before = new Set(S.annots);
+  let mark, note = null;
+  if (item === 'ins') {
+    const pt = gap ? gapPt(gap, S.insUp) : t.pt;
+    mark = newAnnot('caret', p, { pt, ...(gap?.v || t.vert ? { vert: true } : {}), ...(S.insUp ? { down: true } : {}), ...(range ? { range } : {}) }, { noUndo: true });
+    addInsertLine(p, mark, gap);
+    note = S.insMode === 'leader' ? addTraceCallout(p, mark, toScreen(p, pt), userText) : addInsertBeside(p, mark, userText);
+    mark.text = userText;
+  } else {
+    const vert = t.type === 'strike' ? !!t.vert : !!t.vert;
+    mark = newAnnot('strike', p, { rect: unionRect(target), ...(target.length > 1 ? { quads: target } : {}), ...(symKind()?.mark ? { mark: symKind().mark } : {}), ...(vert ? { vert: true } : {}) }, { noUndo: true });
+    const text = item === 'edit' ? userText : S.pSym || '';
+    if (item === 'edit' || text) {
+      const r = scrRect(p, target[0]);
+      note = addFixNote(p, mark, vert ? [r.x + r.w, r.y + r.h / 2] : [r.x + r.w / 2, r.y], text);
+    }
+  }
+  mark.userText = userText;
+  if (t.type === 'caret' && mark.type === 'strike') mark.caretAt = t.pt;
+  for (const x of S.annots) if (!before.has(x)) { x.layer = t.layer; x.color = t.color; }
+  const sel = note || mark;
+  select(sel.id, false);
+  S.clicked = sel.id;
+  refreshAll();
+  if (note && !userText && (item === 'ins' || item === 'edit')) openEditor(note, false);
+}
+// 選択ツールの Alt＋クリック：文字の境目に挿入記号を置いて、校正ツール（挿入）へ
+function altInsert(p, pt) {
+  S.pPlace ||= 'std';
+  setItem('ins');
+  S.pMark ||= 'none';
+  syncProof();
+  const gap = gapAt(p, pt);
+  if (!gap) return;
+  const d = { start: toScreen(p, gapPt(gap, S.insUp)), gap };
+  const caret = newCaret(p, d);
+  addInsertLine(p, caret, gap);
+  const t = S.insMode === 'leader' ? addTraceCallout(p, caret, d.start, '') : addInsertBeside(p, caret, '');
+  toProofTool(t.id);
+  openEditor(t, true);
+}
+// 選択ツールの Alt＋ドラッグ：なぞった文字に取消線と「トル」を入れて、校正ツール（削除）へ
+function altDelete(p, sel) {
+  S.pPlace ||= 'std';
+  setItem('del');
+  S.pMark ||= 'line';
+  if (!DEL_ITEMS.includes(S.pSym)) S.pSym = 'トル';
+  syncProof();
+  if (markSelection('strike', p, sel, 'del')) toProofTool(S.selected);
+}
+function toProofTool(id) {
+  S.tool = proofTool();
+  S.textSel = null;
+  select(id, false);
+  S.clicked = id;
+  renderToolbar();
+  refreshAll();
+}
+
 // ---------------------------------------------------------------- 当たり判定
 // 画面上のpxで判定するので、拡大するほどPDF上の判定範囲は狭くなり、隣に描きやすくなる
 const HIT_TOL = 6;
@@ -1101,11 +1255,14 @@ function hitAnnot(p, q) {
 // マウスを重ねた時点で、クリックすると選択される注釈を枠で示す（カーソルも移動用に変わる）
 function onHover(e, p) {
   if (S.drag || e.buttons) return;
-  if (S.editor || S.tool === 'pan' || S.space || e.altKey || e.target.closest('[data-handle]')) { setHover(null); showGap(p, null); return; }
+  const sel = isSelTool(S.tool);
+  if (S.editor || S.tool === 'pan' || S.space || (e.altKey && !sel) || e.target.closest('[data-handle]')) { setHover(null); showGap(p, null); p.svg.classList.remove('ontext'); return; }
   const pt = localPt(e, p);
-  const a = hitAnnot(p, pt);
+  const a = sel && e.altKey ? null : hitAnnot(p, pt);
+  const onText = sel && !a && nearestChar(p, pt, 3) >= 0; // 選択ツール：文字の上では文字入力のカーソル
   setHover(a ? { page: p.i, id: a.id } : null);
-  showGap(p, !a && (S.tool === 'insert' || S.tool === 'symbol') ? gapAt(p, pt) : null);
+  showGap(p, (!a && (S.tool === 'insert' || S.tool === 'symbol')) || (onText && e.altKey) ? gapAt(p, pt) : null);
+  p.svg.classList.toggle('ontext', onText);
 }
 function setHover(h) {
   const old = S.hover;
@@ -1133,6 +1290,11 @@ function onDown(e, p) {
   const hEl = e.target.closest('[data-handle]');
   const hadSel = !!S.textSel;
   if (S.textSel) { S.textSel = null; drawAll(); }
+  // 選択ツール：Alt＋クリック／ドラッグで、PDFの文字に挿入・削除の指示を入れる
+  if (e.altKey && !hEl && isSelTool(tool)) {
+    const ci = nearestChar(p, pt, 3);
+    if (ci >= 0) { startTextSel(e, p, pt, ci, null, null); S.drag.alt = true; return; }
+  }
   // 既存の注釈の近く（画面で6px以内）なら、どのツールでも選択に切り替わる。Alt を押していれば必ず新しく描く
   const hitA = !hEl && !e.altKey ? hitAnnot(p, pt) : null;
   const hit = hitA ? { dataset: { id: hitA.id } } : null;
@@ -1239,6 +1401,7 @@ function onMove(e) {
   if (!d) return;
   const pt = localPt(e, d.p), p = d.p;
   if (d.mode === 'textsel') {
+    if (d.alt && Math.hypot(pt[0] - d.start[0], pt[1] - d.start[1]) > 4) d.moved = true;
     const ci = nearestChar(p, pt);
     if (ci >= 0 && ci !== S.textSel.i1) { S.textSel.i1 = ci; d.moved = true; drawPage(p); }
     return;
@@ -1315,6 +1478,7 @@ function onUp() {
   const a = d.a, p = d.p;
   if (d.mode === 'textsel') {
     const sel = S.textSel;
+    if (d.alt) { S.textSel = null; return d.moved ? altDelete(p, sel) : altInsert(p, d.start); }
     if (d.trace === 'sym' && !d.moved) { // 示し方ありでもクリックだけなら、示し方なしと同じく指示だけを置く
       S.textSel = null;
       const gap = gapAt(p, d.start);
@@ -1605,6 +1769,7 @@ function select(id, redraw = true, single = false) {
 function clickSelect(id, redraw = true, single = false) {
   select(id, false, single);
   S.clicked = id;
+  adoptInstr(byId(id));
   if (redraw) { drawAll(); renderPanel(); renderProps(); renderList(); }
 }
 function deleteSelected() {
@@ -1650,28 +1815,7 @@ function renderProps() {
     $('#btnPickDel').onclick = deleteSelected;
     return;
   }
-  if (!a) {
-    const sel = S.textSel, p = sel && S.pages[sel.page];
-    if (sel && p) {
-      // PDFの文字を選択中：その文字への操作
-      const txt = selText(p, sel);
-      box.innerHTML = `<div class="lbl">選択中の文字</div><div class="seltext"></div>
-        <div class="prow"><button data-act="highlight">マーカー</button><button data-act="underline">下線</button><button data-act="strike">取消線</button><button data-act="replace">修正</button><button data-act="del">トル</button></div>
-        <div class="prow end"><button data-act="copy">コピー (Ctrl+C)</button></div>`;
-      box.querySelector('.seltext').textContent = txt.length > 200 ? txt.slice(0, 200) + '…' : txt;
-      box.querySelectorAll('[data-act]').forEach((b) => {
-        b.onclick = () => {
-          const act = b.dataset.act;
-          if (act === 'copy') return copySelection();
-          S.textSel = null;
-          markSelection(markType(act), p, sel, act === 'replace' || act === 'del' ? act : null);
-        };
-      });
-      return;
-    }
-    box.innerHTML = '<p class="hint">注釈をクリックで選択すると、ここで文字・レイヤー・線や塗りを変更できます。<br>PDFの文字はドラッグで選択できます。</p>';
-    return;
-  }
+  if (!a) { box.innerHTML = ''; return; }
   const gn = a.gid ? membersOf(a).length : 0;
   box.innerHTML = `
     ${gn ? `<div class="prow"><span class="hint">グループ（${gn}件）${S.single ? '：この注釈だけを選択中' : '：まとめて移動・削除'}</span><button id="btnUngroup">グループ解除</button></div>` : ''}
@@ -2250,7 +2394,9 @@ function renderPanel() {
   const show = (id, on) => { $(id).hidden = !on; };
   show('#secPan', t === 'pan');
   show('#secAnno', g === 'anno');
-  show('#secProof', g === 'proof');
+  // 選択ツール：クリックして選んだ指示があるときは、校正の選び方を出す（切り替えるとその指示が変わる）
+  const proofOn = g === 'proof' || (isSelTool(t) && !!a && S.clicked === a.id && !!instrOf(a));
+  show('#secProof', proofOn);
   // ---- 注記：種類（テキスト・図形・マーカー・線引き・付箋）と、その中の切り替え
   if (g === 'anno') {
     const seg = (id, v) => $(id).querySelectorAll('button').forEach((b) => b.classList.toggle('sel', b.dataset.v === v));
@@ -2260,7 +2406,7 @@ function renderPanel() {
     show('#rowLineKind', S.annoKind === 'line'); seg('#segLineKind', S.lineKind);
   }
   // ---- 校正：階層ごとに、前の階層を選ぶまで無効（グレー）で表示
-  if (g === 'proof') {
+  if (proofOn) {
     const item = S.pItem, ins = item === 'ins';
     const onItem = !!S.pPlace, onMark = onItem && !!item, onLast = onMark && !!S.pMark;
     const dim = (id, on) => $(id).classList.toggle('off', !on);
@@ -2291,7 +2437,7 @@ function renderPanel() {
   $('#proofText').hidden = !inProof;
   $('#lblPLast').hidden = inProof; // 文字入力のときは欄の見出しだけを出す
   // 作図ツールでも、注釈をクリックしたら選択中のパネルを出す
-  show('#propPanel', isSelTool(t) || (!!a && S.clicked === a.id));
+  show('#propPanel', S.picks.size >= 2 || (!!a && (isSelTool(t) || S.clicked === a.id))); // 何も選んでいなければ出さない
   const styled = isSelTool(t) ? !!(a && STYLE_DEFAULTS[a.type]) : t === 'proof' || !!(STYLE_DEFAULTS[t] || TRACE_TOOLS.includes(t));
   show('#secStyle', styled);
   const nt = $('#nextText'), id = et?.id || '';
@@ -2327,7 +2473,7 @@ function setItem(v) {
 function armSymbol(txt) {
   setItem(txt === SYM_INPUT ? 'edit' : DEL_ITEMS.includes(txt) ? 'del' : 'sym');
   if (txt !== SYM_INPUT) S.pSym = txt;
-  setTool('proof');
+  applyProof();
   if (proofReady()) status(`指示「${symLabel(txt)}」：${symHint()}`);
   else status('校正：左パネルで、残りの項目（位置・示し方）を選んでください');
 }
@@ -2399,8 +2545,10 @@ function init() {
       case 'mark': S.pMark = v; break;
       case 'item': setItem(v); break;
     }
-    setTool('proof');
+    applyProof();
   };
+  // ボタンを押しても入力中の欄からフォーカスを外さない（外れると未入力の指示が取り消される）
+  $('#secProof').onmousedown = (e) => { if (e.target.closest('button')) e.preventDefault(); };
   $('#insLineH').onchange = (e) => { const n = Math.round(+e.target.value); S.insLineH = n >= 2 && n <= 80 ? n : S.insLineH; saveUi(); renderPanel(); };
   // 入力欄：注釈をクリックしているときは打つたびにPDF上へ反映（確定は Ctrl+Enter／ボタン／欄の外をクリック、取消は Esc）
   const typed = () => {
