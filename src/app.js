@@ -1,7 +1,7 @@
 // pdf.js は古いブラウザにも対応した legacy 版を同梱して使う（ネット接続不要）
 import * as pdfjsLib from '../node_modules/pdfjs-dist/legacy/build/pdf.mjs';
 import {
-  importPdf, exportPdf, layoutText, fitText, calloutJoint, calloutDotR, arrowHead, caretPoints, strikeLine, markShapes, textWidth, FIX_MARKS, TEXT_TYPES, SUBJ, fillOf, dashArray, strokeW, padOf, DEFAULT_LAYER, DEFAULT_COLOR,
+  importPdf, exportPdf, layoutText, fitText, calloutJoint, calloutDotR, arrowHead, caretPoints, strikeLine, markShapes, textWidth, FIX_MARKS, TEXT_TYPES, SUBJ, fillOf, dashArray, strokeW, padOf, LINE_H, DEFAULT_LAYER, DEFAULT_COLOR,
 } from './pdfio.js';
 
 // ---------------------------------------------------------------- pdf.js の準備
@@ -775,8 +775,9 @@ function drawPage(p) {
           el('circle', { cx: ax, cy: ay, r: calloutDotR(lw) * sc, fill: a.color, stroke: 'none' }, g); // 先端は丸（矢印は校正記号と紛れる）
         }
         const r = scrRect(p, a.rect), bw = strokeW(a) * sc;
-        el('rect', { x: r.x + bw / 2, y: r.y + bw / 2, width: Math.max(0, r.w - bw), height: Math.max(0, r.h - bw), fill: fc || 'rgba(0,0,0,0)', stroke: bw > 0 ? a.color : 'none', 'stroke-width': bw, ...(da && bw > 0 ? { 'stroke-dasharray': da.map((v) => v * sc).join(' ') } : {}), 'pointer-events': 'all' }, g);
-        if (S.editor?.id !== a.id) {
+        const editing = S.editor?.id === a.id;
+        el('rect', { visibility: editing ? 'hidden' : 'visible', x: r.x + bw / 2, y: r.y + bw / 2, width: Math.max(0, r.w - bw), height: Math.max(0, r.h - bw), fill: fc || 'rgba(0,0,0,0)', stroke: bw > 0 ? a.color : 'none', 'stroke-width': bw, ...(da && bw > 0 ? { 'stroke-dasharray': da.map((v) => v * sc).join(' ') } : {}), 'pointer-events': 'all' }, g);
+        if (!editing) {
           const t = el('text', { 'font-size': a.fontSize * sc, fill: a.color, 'font-family': screenFont(a), 'pointer-events': 'none' }, g);
           for (const ln of layoutText(a)) {
             el('tspan', { x: r.x + ln.x * sc, y: r.y + ln.yTop * sc }, t).textContent = ln.s;
@@ -790,7 +791,7 @@ function drawPage(p) {
       const q = toScreen(p, a.anchor);
       el('rect', { class: 'handle h-anchor', x: q[0] - 4.5, y: q[1] - 4.5, width: 9, height: 9, 'data-handle': 'anchor', 'data-id': a.id }, svg);
     }
-    if (S.selected === a.id) drawSelection(p, a, svg);
+    if (S.selected === a.id) { if (!(S.editor?.id === a.id && TEXT_TYPES.includes(a.type))) drawSelection(p, a, svg); }
     else if ((selG && a.gid === selG) || S.picks.has(a.id)) {
       const bb = svg.querySelector(`[data-id="${a.id}"]`)?.getBBox();
       if (bb) el('rect', { class: S.picks.has(a.id) ? 'pickbox' : 'grpbox', x: bb.x - 3, y: bb.y - 3, width: bb.width + 6, height: bb.height + 6 }, svg);
@@ -1652,6 +1653,21 @@ function onDbl(e, p) {
 }
 
 // ---------------------------------------------------------------- テキスト編集
+// 文字の注釈の入力欄：置いたあとと同じ位置・大きさ・線・塗り・文字で入力する
+function placeEditor(p, a, ta, text) {
+  const sc = p.viewport.scale, fs = a.fontSize * sc;
+  const tmp = { ...a, rect: a.rect.slice(), text };
+  fitText(tmp);
+  const r = scrRect(p, tmp.rect), bw = strokeW(a) * sc, pad = (padOf(a) - strokeW(a)) * sc, da = dashArray(a);
+  Object.assign(ta.style, {
+    left: r.x + 'px', top: r.y + 'px', width: r.w + 'px', height: r.h + 'px',
+    fontSize: fs + 'px', lineHeight: LINE_H, fontFamily: screenFont(a), color: a.color, textAlign: a.align === 1 ? 'center' : 'left',
+    background: fillOf(a) || 'transparent', border: bw > 0 ? `${bw}px ${da ? 'dashed' : 'solid'} ${a.color}` : '0',
+    // 上の余白は、行の高さの分だけ詰めて、置いたあとの文字の高さにそろえる
+    padding: `${Math.max(0, pad - fs * 0.12)}px ${pad}px 0`, opacity: a.opacity ?? 1,
+    whiteSpace: a.type === 'symbol' || a.autoW ? 'pre' : 'pre-wrap',
+  });
+}
 function openEditor(a, isNew, opts = {}) {
   commitEditor();
   if (!canEditText(a)) return;
@@ -1660,8 +1676,8 @@ function openEditor(a, isNew, opts = {}) {
   const ta = document.createElement('textarea');
   ta.className = 'editor';
   if (TEXT_TYPES.includes(a.type)) {
-    const r = scrRect(p, a.rect);
-    Object.assign(ta.style, { left: r.x + 'px', top: r.y + 'px', width: Math.max(80, r.w + 8) + 'px', height: Math.max(r.h + 8, 40) + 'px', fontSize: a.fontSize * sc + 'px', color: a.color, fontFamily: screenFont(a) });
+    ta.classList.add('inline');
+    placeEditor(p, a, ta, a.text || '');
   } else {
     const anchor = a.pt ? toScreen(p, a.pt) : (() => { const r = scrRect(p, a.rect); return [r.x, r.y + r.h]; })();
     Object.assign(ta.style, { left: anchor[0] + 10 + 'px', top: anchor[1] + 4 + 'px', width: '220px', height: '80px', fontSize: '13px' });
@@ -1686,10 +1702,7 @@ function openEditor(a, isNew, opts = {}) {
     // 左パネルの入力欄へ同じ文字を写す（日本語の変換中は待つ）
     const pt = $('#nextText');
     if (pt.dataset.id === a.id && !e.isComposing && pt.value !== ta.value) pt.value = ta.value;
-    if (!TEXT_TYPES.includes(a.type)) return;
-    const tmp = { ...a, rect: a.rect.slice(), text: ta.value };
-    fitText(tmp);
-    ta.style.height = Math.max(40, scrRect(p, tmp.rect).h + 8) + 'px';
+    if (TEXT_TYPES.includes(a.type)) placeEditor(p, a, ta, ta.value);
   });
   ta.addEventListener('compositionend', () => ta.dispatchEvent(new Event('input')));
   // 左パネルの入力欄へフォーカスが移るときは確定しない（同じ編集を続ける）
