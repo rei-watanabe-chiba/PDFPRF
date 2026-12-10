@@ -1231,7 +1231,7 @@ function startTextSel(e, p, pt, ci, apply, trace) {
   S.textSel = { page: p.i, i0: ci, i1: ci };
   S.drag = { mode: 'textsel', p, start: pt, apply, trace };
   try { p.svg.setPointerCapture(e.pointerId); } catch { /* 合成イベント */ }
-  drawAll(); renderProps();
+  drawAll(); renderProps(); renderPanel();
 }
 
 function onMove(e) {
@@ -1492,8 +1492,8 @@ function openEditor(a, isNew, opts = {}) {
   });
   ta.addEventListener('input', (e) => {
     // 左パネルの入力欄へ同じ文字を写す（日本語の変換中は待つ）
-    const pt = $('#propBody [data-k="text"]');
-    if (pt && !e.isComposing && pt.value !== ta.value) pt.value = ta.value;
+    const pt = $('#nextText');
+    if (pt.dataset.id === a.id && !e.isComposing && pt.value !== ta.value) pt.value = ta.value;
     if (!TEXT_TYPES.includes(a.type)) return;
     const tmp = { ...a, rect: a.rect.slice(), text: ta.value };
     fitText(tmp);
@@ -1501,21 +1501,17 @@ function openEditor(a, isNew, opts = {}) {
   });
   ta.addEventListener('compositionend', () => ta.dispatchEvent(new Event('input')));
   // 左パネルの入力欄へフォーカスが移るときは確定しない（同じ編集を続ける）
-  ta.addEventListener('blur', () => setTimeout(() => { if (document.activeElement?.matches?.('#propBody [data-k="text"]')) return; commitEditor(); }, 0));
+  ta.addEventListener('blur', () => setTimeout(() => { const act = document.activeElement; if (act?.id === 'nextText' && act.dataset.id === a.id) return; commitEditor(); }, 0));
 }
 
-// 左パネルの入力欄で打った文字を、PDF上の編集（入力欄・枠）へ打つたびに反映する。編集が始まっていなければここで始める
+// 左パネルの入力欄（#nextText）で打った文字を、PDF上の編集（入力欄・枠）へ打つたびに反映する。編集が始まっていなければここで始める
 function panelToSession(a, pta) {
   if (!S.editor || S.editor.id !== a.id) openEditor(a, false, { noFocus: true });
   const ed = S.editor;
   if (ed.ta.value !== pta.value) { ed.ta.value = pta.value; ed.ta.dispatchEvent(new Event('input')); }
   setTxState(true);
 }
-function setTxState(on) {
-  const tag = $('#txTag'), btns = $('#txBtns');
-  if (tag) { tag.textContent = on ? '編集中・PDF上と同期' : '確定済み'; tag.classList.toggle('on', on); }
-  if (btns) btns.style.display = on ? '' : 'none';
-}
+function setTxState(on) { $('#txBtns').style.display = on ? '' : 'none'; }
 function commitEditor() {
   const ed = S.editor;
   if (!ed) return;
@@ -1602,8 +1598,8 @@ function ungroupSelected() {
 // ---------------------------------------------------------------- 選択・削除
 // single：グループの一員だけを選ぶ（一覧から個別に選んだとき）
 function select(id, redraw = true, single = false) {
-  S.selected = id; S.clicked = null; S.single = single && canSingle(byId(id)); S.picks.clear();
-  if (redraw) { drawAll(); renderProps(); renderList(); }
+  S.selected = id; if (S.clicked !== id) S.clicked = null; S.single = single && canSingle(byId(id)); S.picks.clear();
+  if (redraw) { drawAll(); renderProps(); renderList(); renderPanel(); }
 }
 // 注釈をクリックして選んだとき：左パネルに入力欄を出す（新規作成で選ばれただけでは出さない）
 function clickSelect(id, redraw = true, single = false) {
@@ -1628,6 +1624,8 @@ function deleteSelected() {
 }
 
 // ---------------------------------------------------------------- パネル
+// 左パネルの入力欄で直す注釈：クリックして選んだ、文字を持つもの（新規作成で選ばれただけでは対象にしない）
+const editTarget = () => { const a = byId(S.selected); return a && S.clicked === a.id && canEditText(a) ? a : null; };
 // テキスト欄の見出し（どの文字を入れる欄か）
 function txLabel(a) {
   if (a.type === 'caret' || insertOf(a)) return '挿入するテキスト';
@@ -1674,18 +1672,12 @@ function renderProps() {
     box.innerHTML = '<p class="hint">注釈をクリックで選択すると、ここで文字・レイヤー・線や塗りを変更できます。<br>PDFの文字はドラッグで選択できます。</p>';
     return;
   }
-  const showText = S.clicked === a.id && canEditText(a); // 入力欄は、注釈をクリックしたときだけ
   const gn = a.gid ? membersOf(a).length : 0;
   box.innerHTML = `
     ${gn ? `<div class="prow"><span class="hint">グループ（${gn}件）${S.single ? '：この注釈だけを選択中' : '：まとめて移動・削除'}</span><button id="btnUngroup">グループ解除</button></div>` : ''}
     ${a.type === 'strike' ? `<div class="lbl">修正位置の示し方</div><div class="seg tools" id="segMark">${[['line', '取消線'], ['diag', '斜線'], ['box', '囲い（四角囲み）']].map(([k, t]) => `<button data-v="${k}" title="${t}" class="${(a.mark || 'line') === k ? 'sel' : ''}"><svg viewBox="0 0 24 24">${PI[k]}</svg></button>`).join('')}</div>` : ''}
     <div class="hint">${SUBJ[a.type]}・p.${a.page + 1}${a.author ? '・' + esc(a.author) : ''}</div>
     <label>レイヤー <select data-k="layer">${S.layers.map((l) => `<option value="${l.id}" ${l.id === a.layer ? 'selected' : ''}>${esc(l.name)}</option>`).join('')}</select></label>
-    ${showText ? `<div class="txbox">
-      <div class="txh"><span class="lbl">${txLabel(a)}</span><span class="txtag${S.editor?.id === a.id ? ' on' : ''}" id="txTag">${S.editor?.id === a.id ? '編集中・PDF上と同期' : '確定済み'}</span></div>
-      <textarea data-k="text">${esc(S.editor?.id === a.id ? S.editor.ta.value : a.text || '')}</textarea>
-      <div class="prow end" id="txBtns" style="display:${S.editor?.id === a.id ? '' : 'none'}"><button class="primary" id="btnTxOk">確定 Ctrl+Enter</button><button id="btnTxCancel">取消 Esc</button></div>
-    </div>` : ''}
     ${insertOf(a) ? `<div class="prow"><span class="hint">挿入指示の文字</span><button id="btnInsConv">${a.type !== 'callout' ? '引出し線にする' : '∧の横に置く'}</button></div>` : ''}
     <div class="row"><button id="btnDel">${gn && (!S.single || insertGroup(a)) ? 'グループごと削除 (Del)' : '削除 (Del)'}</button></div>`;
   if ($('#btnUngroup')) $('#btnUngroup').onclick = ungroupSelected;
@@ -1698,25 +1690,7 @@ function renderProps() {
     refreshAll();
   };
   if ($('#btnInsConv')) $('#btnInsConv').onclick = () => convertInsert(a);
-  // テキスト欄：打つたびにPDF上へ反映。確定は Ctrl+Enter／ボタン／欄の外をクリック、取消は Esc
-  if (showText) {
-    const tbox = box.querySelector('[data-k="text"]');
-    tbox.addEventListener('input', (e) => { if (!e.isComposing) panelToSession(a, tbox); });
-    tbox.addEventListener('compositionend', () => panelToSession(a, tbox));
-    tbox.addEventListener('keydown', (e) => {
-      e.stopPropagation();
-      if (e.key === 'Escape') { e.preventDefault(); cancelEditor(); }
-      if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); commitEditor(); }
-    });
-    tbox.addEventListener('blur', () => setTimeout(() => {
-      const act = document.activeElement;
-      if (S.editor && S.editor.id === a.id && act !== S.editor.ta && !act?.closest?.('#txBtns')) commitEditor();
-    }, 0));
-    for (const b of box.querySelectorAll('#txBtns button')) b.onmousedown = (e) => e.preventDefault(); // 押してもフォーカスを外さない
-    $('#btnTxOk').onclick = () => commitEditor();
-    $('#btnTxCancel').onclick = () => cancelEditor();
-  }
-  box.querySelectorAll('[data-k]:not([data-k="text"])').forEach((inp) => {
+  box.querySelectorAll('[data-k]').forEach((inp) => {
     inp.addEventListener('change', () => {
       const k = inp.dataset.k;
       const v = inp.type === 'checkbox' ? inp.checked : inp.type === 'number' ? +inp.value : inp.value;
@@ -1724,7 +1698,6 @@ function renderProps() {
       if (k === 'layer') return moveToLayer(a.id, v);
       pushUndo();
       a[k] = v; a.modified = Date.now();
-      if (k === 'text') a.text = String(v).replace(/\s+$/, '');
       fitText(a);
       refreshAll();
     });
@@ -2306,27 +2279,31 @@ function renderPanel() {
     $('#lblPLast').textContent = item === 'del' ? '削除の指示' : item === 'sym' ? '指示' : ins ? '挿入するテキスト' : item === 'edit' ? '修正後のテキスト' : '指示の内容';
     dim('#pLvLast', onLast);
   }
-  // 「次に置く文字」の欄：校正では最下段（挿入・修正）、注記のテキストでは独立した欄
-  const nk = nextKey();
-  const inProof = g === 'proof';
-  show('#secNext', !!nk && !inProof);
+  // 文字の入力欄：注釈をクリックしたときはその文字、ほかは「次に置く文字」。校正の挿入・修正では最下段、それ以外は独立した欄
+  const et = editTarget(), nk = nextKey();
+  const inProof = g === 'proof' && !!nk;
+  show('#secNext', !inProof && !!(nk || et));
   const nb = $('#nextBox');
   const host = inProof ? $('#proofText') : $('#secNext');
   if (nb.parentElement !== host) host.append(nb);
-  nb.hidden = !nk;
-  $('#nextLabel').textContent = inProof ? (S.pItem === 'ins' ? '挿入するテキスト' : '修正後のテキスト') : '次に置く文字';
-  $('#proofText').hidden = !(inProof && nk);
-  $('#lblPLast').hidden = !!(inProof && nk); // 文字入力のときは欄の見出しだけを出す
+  nb.hidden = !(nk || et);
+  $('#nextLabel').textContent = et ? txLabel(et) : inProof ? (S.pItem === 'ins' ? '挿入するテキスト' : '修正後のテキスト') : '次に置く文字';
+  $('#proofText').hidden = !inProof;
+  $('#lblPLast').hidden = inProof; // 文字入力のときは欄の見出しだけを出す
   // 作図ツールでも、注釈をクリックしたら選択中のパネルを出す
   show('#propPanel', isSelTool(t) || (!!a && S.clicked === a.id));
   const styled = isSelTool(t) ? !!(a && STYLE_DEFAULTS[a.type]) : t === 'proof' || !!(STYLE_DEFAULTS[t] || TRACE_TOOLS.includes(t));
   show('#secStyle', styled);
-  if (nk) {
-    const nt = $('#nextText');
-    if (nt !== document.activeElement) nt.value = S.nextText[nk];
-    $('#nextCount').textContent = nt.value ? nt.value.length + '文字' : '';
-    $('#nextChips').innerHTML = S.recentTexts.map((x) => `<button data-t="${esc(x)}" title="この文字を入れる">${esc(x)}</button>`).join('');
+  const nt = $('#nextText'), id = et?.id || '';
+  // 打っている最中の欄は書き換えない（対象が変わったとき・確定や取消のあとは入れ直す）
+  if (nt.dataset.id !== id || nt !== document.activeElement || (et && !S.editor)) {
+    nt.dataset.id = id;
+    nt.value = et ? (S.editor?.id === id ? S.editor.ta.value : et.text || '') : nk ? S.nextText[nk] : '';
   }
+  nt.placeholder = et ? '' : 'テキストを入れて、PDFをクリック';
+  $('#nextCount').textContent = nt.value ? nt.value.length + '文字' : '';
+  $('#nextChips').innerHTML = et || !nk ? '' : S.recentTexts.map((x) => `<button data-t="${esc(x)}" title="この文字を入れる">${esc(x)}</button>`).join('');
+  setTxState(!!et && S.editor?.id === et.id);
   $('#toolHint').textContent = t === 'insert' ? INS_HINT[S.insMode] : t === 'symbol' ? symHint() : TOOL_HINT[t] || '';
   renderSymbols();
 }
@@ -2425,8 +2402,31 @@ function init() {
     setTool('proof');
   };
   $('#insLineH').onchange = (e) => { const n = Math.round(+e.target.value); S.insLineH = n >= 2 && n <= 80 ? n : S.insLineH; saveUi(); renderPanel(); };
-  $('#nextText').oninput = (e) => { const k = nextKey(); if (k) S.nextText[k] = e.target.value; $('#nextCount').textContent = e.target.value ? e.target.value.length + '文字' : ''; };
-  $('#nextText').onkeydown = (e) => e.stopPropagation();
+  // 入力欄：注釈をクリックしているときは打つたびにPDF上へ反映（確定は Ctrl+Enter／ボタン／欄の外をクリック、取消は Esc）
+  const typed = () => {
+    const nt = $('#nextText'), a = byId(nt.dataset.id), k = nextKey();
+    if (a) panelToSession(a, nt);
+    else if (k) S.nextText[k] = nt.value;
+    $('#nextCount').textContent = nt.value ? nt.value.length + '文字' : '';
+  };
+  $('#nextText').oninput = (e) => { if (!e.isComposing || !e.target.dataset.id) typed(); };
+  $('#nextText').addEventListener('compositionend', typed);
+  $('#nextText').onkeydown = (e) => {
+    e.stopPropagation();
+    if (!e.target.dataset.id) return;
+    if (e.key === 'Escape') { e.preventDefault(); cancelEditor(); }
+    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); commitEditor(); }
+  };
+  $('#nextText').onblur = (e) => {
+    const id = e.target.dataset.id;
+    if (id) setTimeout(() => {
+      const act = document.activeElement;
+      if (S.editor?.id === id && act !== S.editor.ta && act !== $('#nextText') && !act?.closest?.('#txBtns')) commitEditor();
+    }, 0);
+  };
+  for (const b of document.querySelectorAll('#txBtns button')) b.onmousedown = (e) => e.preventDefault(); // 押してもフォーカスを外さない
+  $('#btnTxOk').onclick = () => commitEditor();
+  $('#btnTxCancel').onclick = () => cancelEditor();
   $('#nextChips').onclick = (e) => {
     const b = e.target.closest('button');
     const k = nextKey();
