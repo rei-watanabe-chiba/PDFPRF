@@ -27,6 +27,7 @@ PDFediter/
 │   ├─ pdfio.js             PDFの読み込み・注釈の書き出し
 │   └─ style.css
 ├─ samples/                … 動作確認用のPDF（sample.pdf, sample_form.pdf）
+├─ testdata/               … 画像入りのダミー原稿（manuscript.pdf）。node tools/build-usertest.mjs でユーザーテスト用HTMLを作る
 ├─ build.mjs               … 配布用HTMLを作るスクリプト
 ├─ tools/                  … 配布版の自動テスト（test.mjs・test/・cdp-test.mjs。headless Edge を使用）
 ├─ CLAUDE.md               … Claude Code 用の開発メモ

@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8"><title>ダミー原稿</title>
+<style>
+@page { size: A4; margin: 0; }
+html, body { margin: 0; }
+body { font-family: "Yu Mincho", "Noto Serif CJK JP", serif; font-size: 10.5pt; line-height: 1.9; color: #222; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.page { width: 210mm; height: 296mm; box-sizing: border-box; padding: 18mm 18mm 14mm; position: relative; overflow: hidden; page-break-after: always; }
+h1, h2, .tag, th, .foot, .cap { font-family: "Yu Gothic", "Meiryo", "Noto Sans CJK JP", sans-serif; }
+h1 { font-size: 24pt; margin: 0 0 4mm; border-bottom: 3px solid #2c7a4b; }
+h2 { font-size: 14pt; margin: 6mm 0 2mm; padding-left: 3mm; border-left: 5px solid #2c7a4b; line-height: 1.4; }
+p { margin: 0 0 2mm; text-align: justify; }
+canvas { display: block; width: 100%; }
+.cap { font-size: 8.5pt; color: #555; margin: 1mm 0 3mm; }
+.cols { display: flex; gap: 8mm; } .cols > div { flex: 1; }
+.tate { writing-mode: vertical-rl; height: 70mm; border: 1px solid #999; padding: 4mm; margin: 4mm 0 0 auto; width: max-content; }
+table { border-collapse: collapse; width: 100%; font-size: 10pt; } th, td { border: 1px solid #777; padding: 1.5mm 3mm; text-align: left; } th { background: #e5f0e9; }
+.foot { position: absolute; bottom: 7mm; left: 18mm; right: 18mm; display: flex; justify-content: space-between; font-size: 8pt; color: #666; }
+</style></head><body>
+
+<section class="page">
+  <h1>広報みどり野　春の号</h1>
+  <canvas id="park" width="1600" height="760"></canvas>
+  <div class="cap">写真1　中央公園の桜並木（イメージ図）</div>
+  <h2>中央公園がリニュアールオープンします</h2>
+  <p>昨年から改修工事を進めてきた中央公園が、4月5日（土曜日）にリニューアルオープンします。老朽化した遊具を新しくするとともに、誰でも利用しやすいように園路の段差を無くしまいた。</p>
+  <p>当日は午前10時からオープニングセレモニーを行ないます。先着200名の方には、花の苗をプレゼンとします。雨天の場合は、市民ホールにて開催致します。</p>
+  <p>公園内には芝生ひろばや、健康遊具コーナー、災害時に利用できるかまどベンチも設置しました。ぜひご家族そろってお越し下さい。</p>
+  <div class="foot"><span>※動作確認用のダミー原稿です。内容はすべて架空です。</span><span>1</span></div>
+</section>
+
+<section class="page">
+  <h2 style="margin-top:0">ごみの減量にご協力ください</h2>
+  <p>令和6年度の市内の家庭ごみは、前年度に比べて約3％減少しました。引き続き、分別の徹底と食品ロスの削減にご協力をおねがいします。</p>
+  <canvas id="chart" width="1600" height="700"></canvas>
+  <div class="cap">図1　家庭ごみの排出量の推移（トン）</div>
+  <div class="cols">
+    <div>
+      <p>生ごみは、捨てる前にしっかり水を切るだけで、重さを約1割減らすことができます。また、買い物の前に冷蔵庫の中を確認し、必要な分だけを購入することも大切です。</p>
+      <p>資源物は、汚れを軽く落してから出して下さい。ペットボトルのキャップとラベルは、外してプラスチック製容器包装に分別します。</p>
+    </div>
+    <div class="tate"><p>もったいないを合言葉に、<br>できることから始めましょう。<br>みどり野市は皆様の取り組みを<br>応援しています。</p></div>
+  </div>
+  <div class="foot"><span>お問い合わせ：環境政策課　電話 000-000-0000</span><span>2</span></div>
+</section>
+
+<section class="page">
+  <h2 style="margin-top:0">市民講座の受講生を募集します</h2>
+  <canvas id="hall" width="1600" height="600"></canvas>
+  <div class="cap">写真2　会場の市民ホール（イメージ図）</div>
+  <table>
+    <tr><th>講座名</th><th>日時</th><th>定員</th><th>受講料</th></tr>
+    <tr><td>はじめてのスマートフォン</td><td>5月10日（土）10時～12時</td><td>20名</td><td>無料</td></tr>
+    <tr><td>季節の寄せ植え教室</td><td>5月17日（金）13時～15時</td><td>15名</td><td>1,500円</td></tr>
+    <tr><td>やさしい体そう</td><td>5月24日（土）9時30分～11時</td><td>30人</td><td>無料</td></tr>
+  </table>
+  <h2>申し込み方法</h2>
+  <p>4月21日（月曜日）までに、電話、窓口、または市のホームページからお申し込みください。申込多数の場合は、抽選を行ないます。結果は4月下旬ごろに郵送でお知らせいたします。</p>
+  <p>対象は市内に在住、在勤、在学のかたです。手話通訳や一時保育を希望される方は、申し込みの際にお申し出てください。</p>
+  <div class="foot"><span>お問い合わせ：生涯学習課　電話 000-000-0000</span><span>3</span></div>
+</section>
+
+<script>
+// 画像は外部ファイルを使わず、その場で描く（PDFにはビットマップ画像として入る）
+const cx = (id) => document.getElementById(id).getContext('2d');
+let seed = 7; const rnd = (n) => (seed = (seed * 16807) % 2147483647) % n;
+const sky = (c, w, h) => { const g = c.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#8ec5f0'); g.addColorStop(1, '#e8f4fc'); c.fillStyle = g; c.fillRect(0, 0, w, h); };
+const dot = (c, x, y, r, col) => { c.fillStyle = col; c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); };
+{
+  const c = cx('park'); sky(c, 1600, 760);
+  c.fillStyle = '#7fb069'; c.fillRect(0, 500, 1600, 260);
+  c.fillStyle = '#d8c3a0'; c.beginPath(); c.moveTo(700, 500); c.lineTo(900, 500); c.lineTo(1200, 760); c.lineTo(400, 760); c.fill();
+  for (const x of [130, 400, 590, 1010, 1220, 1470]) {
+    c.fillStyle = '#6b4a34'; c.fillRect(x - 18, 360, 36, 190);
+    for (let i = 0; i < 260; i++) dot(c, x - 130 + rnd(260), 200 + rnd(220), 14 + rnd(22), ['#f6b8cf', '#fbd5e2', '#ee9dbb'][rnd(3)]);
+  }
+  for (let i = 0; i < 700; i++) dot(c, rnd(1600), 520 + rnd(240), 3 + rnd(4), ['#fbd5e2', '#fff3a0', '#5e9250'][rnd(3)]);
+}
+{
+  const c = cx('chart'); c.fillStyle = '#f7f9f7'; c.fillRect(0, 0, 1600, 700);
+  c.strokeStyle = '#ccc'; c.lineWidth = 2; for (let y = 100; y <= 600; y += 100) { c.beginPath(); c.moveTo(120, y); c.lineTo(1560, y); c.stroke(); }
+  [['令和2', 520], ['令和3', 500], ['令和4', 470], ['令和5', 450], ['令和6', 436]].forEach(([n, v], i) => {
+    const x = 220 + i * 270; c.fillStyle = i === 4 ? '#e08a2e' : '#2c7a4b'; c.fillRect(x, 600 - v, 130, v);
+    c.fillStyle = '#222'; c.font = '36px "Yu Gothic", sans-serif'; c.textAlign = 'center'; c.fillText(n + '年度', x + 65, 655); c.fillText(String(v * 25), x + 65, 580 - v);
+  });
+}
+{
+  const c = cx('hall'); sky(c, 1600, 600);
+  c.fillStyle = '#9aa57f'; c.fillRect(0, 480, 1600, 120);
+  c.fillStyle = '#e9ddc6'; c.fillRect(360, 200, 880, 300);
+  c.fillStyle = '#8c5a3c'; c.beginPath(); c.moveTo(320, 210); c.lineTo(800, 60); c.lineTo(1280, 210); c.fill();
+  c.fillStyle = '#4d6f8f'; for (let x = 420; x < 1200; x += 130) for (const y of [250, 350]) c.fillRect(x, y, 70, 60);
+  c.fillStyle = '#5b3a28'; c.fillRect(750, 390, 100, 110);
+  for (const x of [150, 260, 1360, 1480]) { c.fillStyle = '#6b4a34'; c.fillRect(x - 8, 380, 16, 110); for (let i = 0; i < 60; i++) dot(c, x - 55 + rnd(110), 300 + rnd(110), 16 + rnd(14), ['#4f8a4a', '#6aa55f'][rnd(2)]); }
+}
+</script>
+</body></html>

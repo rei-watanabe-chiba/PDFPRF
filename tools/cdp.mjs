@@ -24,7 +24,7 @@ export async function runPage(test, { timeout = 60000, onLog } = {}) {
   const src = readFileSync(join(root, 'dist/PDF校正ツール.html'), 'utf8').replace(/<meta charset="utf-8">/i, (m) => m + pre);
   writeFileSync(html, `${src}\n<script>window.addEventListener('load',()=>setTimeout(async()=>{try{\n${body}\n}catch(e){window.__result={fatal:String(e.stack||e)};document.title='RESULT ERR '+e.message}if(!document.title.startsWith('RESULT'))document.title='RESULT'},1500));</script>\n`);
 
-  const p = spawn(exe, ['--headless=new', '--disable-gpu', '--no-first-run', '--window-size=1400,950', `--user-data-dir=${profile}`, '--remote-debugging-port=0', 'about:blank'], { stdio: 'ignore' });
+  const p = spawn(exe, ['--headless=new', '--disable-gpu', ...(process.platform === 'win32' ? [] : ['--no-sandbox']), '--no-first-run', '--window-size=1400,950', `--user-data-dir=${profile}`, '--remote-debugging-port=0', 'about:blank'], { stdio: 'ignore' });
   const logs = [];
   let sock;
   try {

@@ -3,12 +3,15 @@
 元のPDFは変更せず、校正指示を標準のPDF注釈（Acrobatで編集できる）として重ねるブラウザアプリ。
 配布物は単一HTML（ネット接続・Python・.bat なしの役所PCで動かす前提）。UI・コメント・README・ユーザーへの返答は日本語。
 
+**引き継ぎ中の作業があるときは、はじめに HANDOFF.md を読む。**
+
 ## 構成
 - src/app.js   … UI全体（約1700行）。区切り行 `// ------...------ 見出し` で分かれている
 - src/pdfio.js … 注釈モデル ⇔ PDF の読み込み・書き出し（pdf-lib）、文字レイアウト
 - src/index.html / src/style.css
 - build.mjs → dist/PDF校正ツール.html（約4.8MB。pdf.js・ワーカー・CMap・フォントを埋め込み）
 - samples/sample.pdf（「入力と署名」の文字 "test" 入り）、samples/sample_form.pdf（フォーム）
+- testdata/（ダミー原稿PDF）、tools/build-usertest.mjs（ユーザーテスト版のHTMLを作る）
 - tools/test.mjs・tools/test/（配布版の自動テスト）、tools/cdp-test.mjs と tools/smoke.js（単発の確認）、tools/cdp.mjs（両方の共通処理）
 
 ## 読み方（トークン節約）
