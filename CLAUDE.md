@@ -41,10 +41,13 @@
 - セッション開始時に `.claude/settings.json` のフックが `tools/sync-check.sh` を実行し、差分を表示する（書き換えはしない）。
   未取り込みのブランチや遅れがあれば、作業の前にユーザーに取り込みを提案する
 - 取り込み手順: 未コミットの変更を先にコミット → `git merge --ff-only <ブランチ>`（分岐していれば通常の `git merge`）
-  → `node build.mjs` → コミット → `git push origin main` → 取り込み済みのリモートブランチは確認してから削除
+  → 分岐して merge したときだけ `node build.mjs` → dist をコミット（早送りなら dist は取り込み済み）→ `git push origin main` → 取り込み済みのリモートブランチは確認してから削除
 - `reset --hard`・`push --force`・`rebase`・`checkout -- .` などデータが消える操作はしない
-- dist/PDF校正ツール.html は git 管理する（ビルドは決定的）。ビルドとそのコミットはローカルで行う。
-  クラウドでは dist をコミットしない。dist が競合したら src をマージしてから `node build.mjs` で作り直す
+- dist/PDF校正ツール.html は git 管理する。ビルドは決定的で、OS（Windows／クラウドのLinux）によらず同じ結果になる
+  （埋め込むファイルの並びは build.mjs で名前順に固定済み。確認済み）。**ローカルでもクラウドでも、`node build.mjs` の結果をコミットしてよい**
+  - src を変えたコミットには、ビルドした dist を一緒に入れる（古い dist を残さない）
+  - **package-lock.json はコミットしない**（`npm install` のたびに環境で変わるため）。差分が残っていても無視する
+  - dist が競合したら、手で直さず、src をマージしてから `node build.mjs` で作り直す
 - 作業の終わりにはビルド・コミット・push まで行う（クラウドは GitHub の main から始まるため）
 
 ## デザインモック（クラウド・ローカル共通で見る場所）
