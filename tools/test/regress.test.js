@@ -112,3 +112,15 @@ await scenario('指示の状態でも、文字の Alt+クリックは挿入記�
   const added = S.annots.slice(n);
   if (!added.some((a) => a.type === 'caret')) bad.push('追加されたもの ' + added.map((a) => a.type));
 });
+// 校正の指示（印＋文字）は分けられない1組：グループ解除の表示なし／一部だけ選んでも削除は全体
+await scenario('指示は分けられない（解除なし・一部を選んでも削除は全体）', async (bad) => {
+  await open(sample); P.setTool('proof'); await level('place', 'leader'); await level('item', 'del'); await level('mark', 'line'); await press(symBtn('del'));
+  draw(0, charPt(0, 4), charPt(0, 10)); await nap(); if (S.editor) { key('Escape'); await nap(); }
+  const mark = S.annots.find((a) => a.type === 'strike'), note = mark && S.annots.find((a) => a.id !== mark.id && a.gid === mark.gid);
+  if (!mark || !note) return bad.push('指示が作られない');
+  P.setTool('select'); key('Escape'); ptr(0, annPt(mark)); await nap();
+  if ($('#btnUngroup')) bad.push('指示にグループ解除が出ている');
+  if (!/1組/.test($('#propBody').textContent)) bad.push('指示の表示になっていない');
+  S.selected = note.id; S.single = true; key('Delete'); await nap();
+  if (S.annots.some((a) => a.id === mark.id || a.id === note.id)) bad.push('一部だけ残った ' + S.annots.map((a) => a.type));
+});

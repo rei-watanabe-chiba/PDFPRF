@@ -1894,6 +1894,8 @@ function cancelEditor() {
 // 注釈の gid が同じものが1つのグループ（gid は親＝最初の注釈の id）。同じレイヤーに置く。
 // 書き出し時は標準の返信グループ（/IRT＋/RT /Group）と /ProofGroup にする
 const membersOf = (a) => (a.gid ? S.annots.filter((x) => x.gid === a.gid) : [a]);
+// 校正の指示（印＋文字、挿入記号＋縦線＋文字）は、分けられない1組。グループの解除・ほかとの結合・一部だけの削除はできない
+const instrUnit = (a) => !!a?.gid && ['strike', 'caret'].includes(byId(a.gid)?.type);
 // 1件になった・親がいなくなったグループを整える
 function fixGroup(gid) {
   if (!gid) return;
@@ -1920,6 +1922,7 @@ function togglePick(id) {
 function groupPicks() {
   const list = [...S.picks].map(byId).filter(Boolean);
   if (list.length < 2) return;
+  if (list.some(instrUnit)) return status('校正の指示は、ほかの注釈とグループにできません');
   if (new Set(list.flatMap(membersOf).map((x) => x.page)).size > 1) return status('別のページの注釈はグループにできません');
   pushUndo();
   const all = makeGroup(list);
@@ -1929,7 +1932,7 @@ function groupPicks() {
 }
 function ungroupSelected() {
   const a = byId(S.selected);
-  if (!a?.gid) return;
+  if (!a?.gid || instrUnit(a)) return;
   pushUndo();
   membersOf(a).forEach((x) => delete x.gid);
   refreshAll();
@@ -1960,7 +1963,7 @@ function deleteSelected() {
   const a = byId(S.selected);
   if (!a) return;
   pushUndo();
-  const gone = a.gid && (!S.single || insertGroup(a)) ? new Set(membersOf(a)) : new Set([a]);
+  const gone = a.gid && (!S.single || instrUnit(a)) ? new Set(membersOf(a)) : new Set([a]);
   S.annots = S.annots.filter((x) => !gone.has(x));
   fixGroup(a.gid);
   S.selected = null;
@@ -1998,12 +2001,12 @@ function renderProps() {
   if (!a) { box.innerHTML = ''; return; }
   const gn = a.gid ? membersOf(a).length : 0;
   box.innerHTML = `
-    ${gn ? `<div class="prow"><span class="hint">グループ（${gn}件）${S.single ? '：この注釈だけを選択中' : '：まとめて移動・削除'}</span><button id="btnUngroup">グループ解除</button></div>` : ''}
+    ${gn ? (instrUnit(a) ? `<div class="prow"><span class="hint">校正の指示（${gn}件で1組）：移動・削除・レイヤー変更はまとめて</span></div>` : `<div class="prow"><span class="hint">グループ（${gn}件）${S.single ? '：この注釈だけを選択中' : '：まとめて移動・削除'}</span><button id="btnUngroup">グループ解除</button></div>`) : ''}
     ${a.type === 'strike' ? `<div class="lbl">修正位置の示し方</div><div class="seg tools" id="segMark">${[['line', '取消線'], ['diag', '斜線'], ['box', '囲い（四角囲み）']].map(([k, t]) => `<button data-v="${k}" title="${t}" class="${(a.mark || 'line') === k ? 'sel' : ''}"><svg viewBox="0 0 24 24">${PI[k]}</svg></button>`).join('')}</div>` : ''}
     <div class="hint">${SUBJ[a.type]}・p.${a.page + 1}${a.author ? '・' + esc(a.author) : ''}</div>
     <label>レイヤー <select data-k="layer">${S.layers.map((l) => `<option value="${l.id}" ${l.id === a.layer ? 'selected' : ''}>${esc(l.name)}</option>`).join('')}</select></label>
     ${insertOf(a) ? `<div class="prow"><span class="hint">挿入指示の文字</span><button id="btnInsConv">${a.type !== 'callout' ? '引出し線にする' : '∧の横に置く'}</button></div>` : ''}
-    <div class="row"><button id="btnDel">${gn && (!S.single || insertGroup(a)) ? 'グループごと削除 (Del)' : '削除 (Del)'}</button></div>`;
+    <div class="row"><button id="btnDel">${gn && (!S.single || instrUnit(a)) ? (instrUnit(a) ? '指示を削除 (Del)' : 'グループごと削除 (Del)') : '削除 (Del)'}</button></div>`;
   if ($('#btnUngroup')) $('#btnUngroup').onclick = ungroupSelected;
   if ($('#segMark')) $('#segMark').onclick = (e) => {
     const v = e.target.closest('button')?.dataset.v;
@@ -2180,7 +2183,7 @@ function renderList() {
       if (pageClosed) continue;
       const li = document.createElement('li');
       const selA = byId(S.selected);
-      const isSel = group ? selA?.gid === a.gid && !S.single : a.id === S.selected;
+      const isSel = group ? selA?.gid === a.gid && (!S.single || instrUnit(a)) : a.id === S.selected;
       li.className = 'item' + (isSel ? ' sel' : '') + (S.picks.has(a.id) ? ' pick' : '') + (group ? ' grp' : '');
       li.style.borderLeftColor = a.color;
       li.draggable = true;
@@ -2189,9 +2192,9 @@ function renderList() {
       const tip = (x) => `${SUBJ[x.type]}・p.${x.page + 1}${x.author ? '・' + x.author : ''}${x.text ? '\n' + x.text : ''}`;
       if (group) {
         const txt = group.map((x) => one(x.text)).filter(Boolean).join(' → ');
-        const open = S.openGroups.has(a.gid);
-        li.innerHTML = `<span class="ic" style="--c:${a.color}">${icon('group')}</span>${txt ? `<span class="t">${esc(txt)}</span>` : `<span class="t k">グループ（${group.map((x) => SUBJ[x.type]).join('＋')}）</span>`}<span class="gtw" title="メンバーを開く／閉じる">${open ? '▾' : '▸'}</span>`;
-        li.title = `グループ（${group.map((x) => SUBJ[x.type]).join('＋')}）・p.${a.page + 1}${a.author ? '・' + a.author : ''}${txt ? '\n' + txt : ''}\nクリックでグループ全体を選択。▸でメンバーを個別に選択。ほかのレイヤーへドラッグで移動`;
+        const unit = instrUnit(a), open = !unit && S.openGroups.has(a.gid), kind = unit ? '校正の指示' : 'グループ';
+        li.innerHTML = `<span class="ic" style="--c:${a.color}">${icon('group')}</span>${txt ? `<span class="t">${esc(txt)}</span>` : `<span class="t k">${kind}（${group.map((x) => SUBJ[x.type]).join('＋')}）</span>`}${unit ? '' : `<span class="gtw" title="メンバーを開く／閉じる">${open ? '▾' : '▸'}</span>`}`;
+        li.title = `${kind}（${group.map((x) => SUBJ[x.type]).join('＋')}）・p.${a.page + 1}${a.author ? '・' + a.author : ''}${txt ? '\n' + txt : ''}\n${unit ? 'クリックで指示全体を選択（分けられません）' : 'クリックでグループ全体を選択。▸でメンバーを個別に選択'}。ほかのレイヤーへドラッグで移動`;
       } else {
         li.innerHTML = `<span class="ic" style="--c:${a.color}">${icon(TYPE_ICON[a.type])}</span>${label(a)}`;
         li.title = `${tip(a)}\nクリックで選択、ダブルクリックで編集。ほかのレイヤーへドラッグで移動`;
@@ -2215,7 +2218,7 @@ function renderList() {
       li.addEventListener('dragend', () => { li.classList.remove('dragging'); document.body.classList.remove('annot-dragging'); });
       ul.append(li);
       // 開いているグループのメンバー（個別に選べる）
-      if (group && S.openGroups.has(a.gid)) {
+      if (group && !instrUnit(a) && S.openGroups.has(a.gid)) {
         for (const m of group) {
           const mi = document.createElement('li');
           mi.className = 'item sub' + (m.id === S.selected && S.single ? ' sel' : '');
