@@ -104,12 +104,19 @@ const inBox = (val, ph, arrow = true) => `<div class="m-combo"><textarea class="
 // 体裁の中身：小見出しは行頭の薄い見出し語、項目は枠のない文字（選択中だけ色が付く）
 const tokRows = (act) => FORM_SUBS.map(([n, l]) => `<div class="m-tr"><span class="m-tn">${n}</span>${l.map((x) => tok(x, act)).join('')}</div>`).join('');
 const PH = '指示のテキスト（直接入力もできます）';
+// 案G：入力欄の下に、グループのバッジ行と、固定高さでスクロールする一覧を常時表示（打った文字でも絞り込む）
+const BADGES = ['全部', '体裁', '文字種', '書体', '登録'];
+const gBadges = (cur) => `<div class="m-bdr">${BADGES.map((n) => `<span class="m-bd${n === cur ? ' on' : ''}">${n}</span>`).join('')}</div>`;
+const gRow = (x, { act, tag = '' } = {}) => `<div class="m-sr${act === x ? ' on' : ''}"><span>${x}</span>${tag ? `<span class="m-sgg">${tag}</span>` : ''}</div>`;
+const gList = (rows, extra = '') => `<div class="m-lst">${rows}</div>${extra}`;
+const gCard = (val, badge, listHtml, extra) => withContent(base, `<div class="lbl">指示の内容</div>${inBox(val, PH, false)}${gBadges(badge)}${gList(listHtml, extra)}`);
+const subHead = (n) => `<div class="m-sh">${n}</div>`;
 PROPOSALS = [
   ['現状（体裁タブ）', proofCard({ place: 'std', mark: 'line', tab: '体裁', sym: '改行' }), '内容の外にテキスト入力欄（別セクション）、タブは6つ、項目は枠付きボタン'],
-  ['案D：枠なしの文字＋左タブ', withContent(base, `<div class="lbl">指示の内容</div>${inBox('トル', PH, false)}<div class="symside">${rail('体裁')}<div class="symbody">${tokRows('トル')}</div></div>`), '項目をボタンでなく「文字そのもの」にして文字の流れで並べる。枠・余白がなくなるが、右側が約150pxと狭く折り返すため、体裁タブの高さは現状と同程度（小見出し込みで約7行）。選択中だけ青い地。左のグループ切り替えは現状どおり'],
-  ['案E：入力欄の▾から開く（閉じた状態）', withContent(base, `<div class="lbl">指示の内容</div>${inBox('', PH)}<p class="hint">▾ で定型の指示を選べます</p>`), '普段は入力欄1つだけで最も低い。PDFが混み合っていても入力欄で編集できる'],
-  ['案E：▾を開いた状態', withContent(base, `<div class="lbl">指示の内容</div>${inBox('', PH)}<div class="m-pop2"><div class="symside">${rail('体裁')}<div class="symbody">${tokRows('')}</div></div></div>`), '▾ を押すと、グループ（左）と項目（右）のポップアップが入力欄の下に重なって開く（パネルの高さは増えない）。項目を押すと入力欄に入って閉じる'],
-  ['案F：入力で絞り込み（候補リスト）', withContent(base, `<div class="lbl">指示の内容</div>${inBox('ア', PH, false)}<div class="m-sg">${[['全角アキ', '体裁'], ['半角アキ', '体裁'], ['トル全角アキ', '体裁'], ['トル半角アキ', '体裁']].map(([x, g], i) => `<div class="m-sr${i === 0 ? ' on' : ''}"><span>${x}</span><span class="m-sgg">${g}</span></div>`).join('')}</div><p class="hint">空欄のときは、グループ別の一覧を出す</p>`), '打った文字で、全グループの定型から絞り込む（行の右に所属グループ）。グループの切り替えを使わず、打つだけで済む'],
+  ['案G：グループ＝体裁（スクロール）', gCard('', '体裁', FORM_SUBS.map(([n, l]) => subHead(n) + l.map((x) => gRow(x)).join('')).join('')), '入力欄→グループのバッジ→一覧（高さ固定の約6行、あふれたらスクロール）。体裁の中は小見出しで区切る。バッジは1行で、縦タブより幅も高さも小さい'],
+  ['案G：「全部」で文字を打つと絞り込み', gCard('ア', '全部', ['全角アキ', '半角アキ', 'トル全角アキ', 'トル半角アキ'].map((x, i) => gRow(x, { act: i === 0 ? x : '', tag: '体裁' })).join('')), 'バッジ「全部」のとき、全グループから絞り込む。行の右に所属グループ。バッジを選んでいれば、そのグループの中だけを絞り込む'],
+  ['案G：グループ＝文字種', gCard('', '文字種', SYMBOL_GROUPS[1][1].map((x) => gRow(x, { act: '大文字' })).join('')), '項目が少ないグループは一覧がそのまま収まる（余白は空き）。高さは常に同じなので、グループを切り替えてもパネルが伸び縮みしない'],
+  ['案G：グループ＝登録', gCard('要確認', '登録', ['以下同', '要確認', 'ママ'].map((x) => gRow(x, { act: '要確認' })).join(''), '<div class="prow"><button class="small">＋ 入力欄の文字を登録</button></div>'), '一覧の下に登録ボタン。一覧の行の右端に「×」で削除（現状は項目ごとの×ボタン）。「自由入力…」は不要'],
 ];
 
 // 注記パネル：テキスト・図形・マーカー・線引き・付箋
@@ -196,6 +203,8 @@ aside.m-aside { width: 236px !important; height: auto !important; box-sizing: bo
 .m-tk { display: inline-block; padding: 0 5px; margin-right: 1px; border-radius: 3px; color: #c00018; cursor: pointer; } .m-tk:hover { background: #eef3fc; } .m-tk.on { background: #1d5fd1; color: #fff; }
 .m-pop2 { border: 1px solid #b9c2cf; border-radius: 4px; box-shadow: 0 4px 12px rgba(0,0,0,.18); background: #fff; padding: 6px; margin: -2px 0 6px; }
 .m-sg { border: 1px solid #b9c2cf; border-radius: 4px; background: #fff; margin: -2px 0 6px; } .m-sr { display: flex; justify-content: space-between; padding: 4px 8px; font-size: 12px; color: #c00018; } .m-sr.on { background: #dbe7fb; } .m-sgg { color: #888; font-size: 10px; }
+.m-bdr { display: flex; flex-wrap: wrap; gap: 3px; margin: 0 0 5px; } .m-bd { font-size: 10.5px; padding: 2px 8px; border: 1px solid #c8c8c8; border-radius: 10px; background: #fff; color: #555; cursor: pointer; } .m-bd.on { background: #1d5fd1; border-color: #1d5fd1; color: #fff; font-weight: bold; }
+.m-lst { height: 150px; overflow-y: scroll; border: 1px solid #b9c2cf; border-radius: 4px; background: #fff; margin-bottom: 6px; } .m-lst .m-sr { padding: 3px 8px; } .m-sh { position: sticky; top: 0; background: #f2f5f9; color: #667; font-size: 10px; padding: 1px 8px; }
 .m-aside .symgrid button.active, .m-aside .m-flow button.active { background: #1d5fd1; color: #fff; }
 </style></head><body>
 <h1>PDF校正ツール デザインモック</h1>
