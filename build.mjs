@@ -4,7 +4,7 @@
 //   どちらも pdf.js（legacy 版）・pdf-lib・日本語用 CMap・標準フォントをすべて埋め込む
 //   構文は古いブラウザでも動くよう変換する（PC：Edge/Chrome 87 相当、iPhone：Safari 15 以降）
 import { build } from 'esbuild';
-import { readFileSync, readdirSync, writeFileSync, mkdirSync } from 'node:fs';
+import { readFileSync, readdirSync, writeFileSync, mkdirSync, copyFileSync, existsSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { composePage } from './tools/lib/page.mjs';
@@ -55,5 +55,7 @@ ${css}
   });
   mkdirSync(dirname(file), { recursive: true });
   writeFileSync(file, out);
+  // ホーム画面に追加するときのアイコンと設定（apps/<端末>/pwa/ があれば、HTML と同じ場所に置く）
+  if (existsSync(`apps/${n}/pwa`)) for (const f of readdirSync(`apps/${n}/pwa`)) copyFileSync(`apps/${n}/pwa/${f}`, join(dirname(file), f));
   console.log(`${file}  ${(Buffer.byteLength(out) / 1048576).toFixed(1)} MB`);
 }

@@ -49,9 +49,9 @@ function initPhone() {
   api.setHitTol(20);
   const sub = document.createElement('small'); sub.id = 'btnAltSub'; $('#btnAlt').append(sub); // 使っているツール名
   document.addEventListener('gesturestart', (e) => e.preventDefault()); // Safari 全体のピンチ拡大を止める
-  // 上のバーへ：元に戻す・やり直し・開く・書き出し
+  // 上のバーへ：元に戻す・やり直し（開く・書き出し・全体表示は下の「ファイル」のメニューから）
   const top = $('#topbar');
-  for (const id of ['#btnUndo', '#btnRedo', '#btnOpen', '#btnExport']) top.append($(id));
+  for (const id of ['#btnUndo', '#btnRedo']) top.append($(id));
   // 操作バー：レイヤー（右パネル）と、選択／描くの切り替え（中央）
   const tb = $('#toolbox');
   tb.insertBefore($('#btnAlt'), $('#toolGroups').nextSibling);
@@ -60,6 +60,34 @@ function initPhone() {
   bl.innerHTML = '<svg viewBox="0 0 20 20"><path d="M10 3l7 3.5-7 3.5-7-3.5zM3 10l7 3.5 7-3.5M3 13.5L10 17l7-3.5"/></svg><span class="tl">レイヤー</span>';
   bl.onclick = () => { $('#rtabs button[data-t="layer"]').click(); openSheet('right', !sheetOpen('right')); };
   $('#btnAlt').after(bl);
+  // ファイル：開く・書き出し・表示の合わせ方
+  const bf = document.createElement('button');
+  bf.id = 'btnFile'; bf.className = 'tb'; bf.setAttribute('aria-label', 'ファイル');
+  bf.innerHTML = '<svg viewBox="0 0 20 20"><path d="M4 3.5h7l4.5 4.5v8.5H4z"/><path d="M11 3.5V8h4.5"/></svg><span class="tl">ファイル</span>';
+  const menu = document.createElement('div');
+  menu.id = 'fileMenu'; menu.hidden = true;
+  menu.innerHTML = '<button data-k="open">PDFを開く</button><button data-k="export">注釈付きPDFを書き出す</button><button data-k="fitw">ページの幅に合わせる</button><button data-k="fitp">ページ全体を表示</button>';
+  const closeMenu = () => { menu.hidden = true; bf.classList.remove('on'); };
+  bf.onclick = (e) => {
+    e.stopPropagation();
+    if (!menu.hidden) return closeMenu();
+    const has = !$('#btnFit').disabled; // PDFを開いているか
+    menu.querySelector('[data-k=export]').disabled = $('#btnExport').disabled;
+    menu.querySelector('[data-k=fitw]').disabled = !has; menu.querySelector('[data-k=fitp]').disabled = !has;
+    menu.hidden = false; bf.classList.add('on');
+  };
+  menu.addEventListener('click', (e) => {
+    const k = e.target.closest('button')?.dataset.k;
+    if (!k) return;
+    closeMenu();
+    if (k === 'open') $('#btnOpen').click();
+    else if (k === 'export') $('#btnExport').click();
+    else if (k === 'fitw') { fitMode = true; fitWidth(true); }
+    else if (k === 'fitp') $('#btnFit').click();
+  });
+  document.addEventListener('pointerdown', (e) => { if (!menu.hidden && !e.target.closest('#fileMenu, #btnFile')) closeMenu(); }, true);
+  bl.after(bf);
+  document.body.append(menu);
   // シートを閉じる
   for (const [id, which] of [['#left', 'left'], ['#right', 'right']]) {
     const g = document.createElement('div'); g.className = 'sheet-grab';

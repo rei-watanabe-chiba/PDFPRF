@@ -24,7 +24,7 @@ jobs:
       - name: 公開フォルダを作る（iPhone 版の単一HTML）
         run: |
           mkdir -p _site
-          cp dist/iphone/index.html _site/index.html
+          cp -r dist/iphone/. _site/
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

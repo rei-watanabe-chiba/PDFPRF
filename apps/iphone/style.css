@@ -14,6 +14,7 @@ body.phone #modeBar, body.phone #secAlt, body.phone #secPan, body.phone #altChip
 body.phone #dropHint .hint { padding: 0 20px; text-align: center; }
 /* 上のバー：ファイル名・ページ・元に戻す・やり直し・開く・書き出し */
 body.phone #topbar { height: 44px; padding: env(safe-area-inset-top) 6px 0 8px; gap: 0; box-sizing: content-box; }
+body.phone #btnOpen, body.phone #btnExport, body.phone #topbar #btnFit { display: none; } /* 下の「ファイル」のメニューから使う */
 body.phone #topbar select, body.phone #btnZoomOut, body.phone #btnZoomIn, body.phone #btnZoom100, body.phone #topbar .div { display: none; }
 body.phone #docName { overflow: hidden; text-overflow: ellipsis; max-width: 34vw; font-weight: 700; }
 body.phone #docPages { margin-left: 6px; color: #777; }
@@ -86,4 +87,17 @@ body.phone #docPages { flex: none; font-size: 11px; }
 body.phone #topbar #btnFit { flex: none; padding: 0 6px; font-size: 11px; }
 @media (orientation: landscape) {
   body.phone.sheet-left.sheet-right #docPages, body.phone.sheet-left.sheet-right #btnFit { display: none; }
+}
+/* 下の操作バー：ファイル（開く・書き出し・表示）のメニュー */
+body.phone #btnFile { order: 3; }
+#fileMenu { position: fixed; z-index: 70; right: 8px; bottom: calc(var(--dock-h, 58px) + env(safe-area-inset-bottom) + 8px); min-width: 230px; background: #fff; border-radius: 12px; box-shadow: 0 4px 20px rgba(0,0,0,.35); padding: 4px; display: flex; flex-direction: column; }
+#fileMenu[hidden] { display: none; }
+#fileMenu button { border: 0; background: none; text-align: left; padding: 13px 14px; font-size: 15px; border-radius: 8px; }
+#fileMenu button:disabled { color: #aaa; }
+#fileMenu button + button { border-top: 1px solid #eceef1; border-radius: 0; }
+@media (orientation: landscape) {
+  body.phone #btnLayers { order: 1; }
+  body.phone #btnFile { order: 2; }
+  body.phone #btnAlt { order: 3; }
+  #fileMenu { right: auto; left: calc(58px + env(safe-area-inset-left)); bottom: 8px; }
 }

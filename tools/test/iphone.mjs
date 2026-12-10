@@ -35,6 +35,10 @@ async function open(w, h) {
   const s0 = await st();
   check('起動：iPhone の画面になる', s0.cls.includes('phone'), s0.cls);
   check('起動：幅に合わせて開く', s0.zoom < 0.7, 'zoom=' + s0.zoom);
+  check('下の操作バーは5つ', await p.evaluate(() => [...document.querySelectorAll('#toolbox > *, #toolGroups > *')].filter((e) => e.matches('button') && getComputedStyle(e).display !== 'none').length) === 5);
+  await p.tap('#btnFile'); await sleep(200);
+  check('ファイルのメニューが開く', await p.evaluate(() => { const m = document.querySelector('#fileMenu'); return !m.hidden && m.getBoundingClientRect().bottom <= innerHeight && !m.querySelector('[data-k=open]').disabled; }));
+  await p.tap('#btnFile'); await sleep(200);
   check('下の操作バーが見える', await p.evaluate(() => { const r = document.querySelector('#btnAlt').getBoundingClientRect(); return r.bottom <= innerHeight && r.top > innerHeight * 0.8; }));
   // 1本指でスクロール（描かない）
   await T('touchStart', [[200, 500]]); for (let y = 500; y >= 300; y -= 20) { await T('touchMove', [[200, y]]); await sleep(16); } await T('touchEnd', []);
@@ -95,5 +99,5 @@ async function open(w, h) {
   await ctx.close();
 }
 await browser.close();
-console.log(fails.length ? `NG iphone ${fails.length}件\n  ${fails.join('\n  ')}` : 'OK iphone 16件');
+console.log(fails.length ? `NG iphone ${fails.length}件\n  ${fails.join('\n  ')}` : 'OK iphone 18件');
 process.exit(fails.length ? 1 : 0);

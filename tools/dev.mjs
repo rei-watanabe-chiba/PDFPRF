@@ -25,6 +25,8 @@ createServer(async (req, res) => {
       res.writeHead(200, { 'Content-Type': TYPES['.html'], 'Cache-Control': 'no-store' });
       return res.end(html);
     }
+    const pwa = path.match(/^\/iphone\/([\w.-]+\.(?:png|webmanifest))$/); // ホーム画面用のアイコン・設定
+    if (pwa) { res.writeHead(200, { 'Content-Type': pwa[1].endsWith('.png') ? 'image/png' : 'application/manifest+json' }); return res.end(await readFile(join(root, 'apps/iphone/pwa', pwa[1]))); }
     if (path === '/') { res.writeHead(200, { 'Content-Type': TYPES['.html'] }); return res.end('<meta charset="utf-8"><a href="/pc/">PC版</a> / <a href="/iphone/">iPhone版</a>'); }
     const file = join(root, normalize(path));
     if (!file.startsWith(root)) { res.writeHead(403); return res.end(); }
