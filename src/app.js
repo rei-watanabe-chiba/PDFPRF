@@ -2428,6 +2428,7 @@ function renderPanel() {
   $('#panelTitle').textContent = S.editor && a && !(S.editor.isNew && ((g === 'proof' && symInput()) || !TEXT_TYPES.includes(a.type))) ? `入力中：${SUBJ[a.type]}` : isSelTool(t) && a ? `選択中：${SUBJ[a.type]}` : title;
   const show = (id, on) => { $(id).hidden = !on; };
   show('#secPan', t === 'pan');
+  show('#secAlt', isSelTool(t) && !a && !S.picks.size);
   show('#secAnno', g === 'anno');
   // 選択ツール：クリックして選んだ指示があるときは、校正の選び方を出す（切り替えるとその指示が変わる）
   const proofOn = g === 'proof' || (isSelTool(t) && !!a && S.clicked === a.id && !!instrOf(a));

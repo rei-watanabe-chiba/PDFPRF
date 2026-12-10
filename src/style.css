@@ -145,6 +145,8 @@ aside#left #secProof, aside#left #secAnno { border-top: 0; margin-top: 0; paddin
 svg.overlay .tsel { fill: rgba(29, 95, 209, .28); pointer-events: none; }
 svg.overlay.marking { cursor: text; }
 svg.overlay.ongap, svg.overlay.ontext { cursor: text; }
+.altrow { display: flex; align-items: center; justify-content: space-between; padding: 7px 0; border-bottom: 1px solid #e5e7ea; font-size: 12px; }
+.altrow kbd { display: inline-block; padding: 1px 6px; border: 1px solid #c4c9d0; border-bottom-width: 2px; border-radius: 4px; background: #fff; font: 600 11px/16px sans-serif; }
 svg.overlay line.gaphint { stroke: #e60012; stroke-width: 1.5; pointer-events: none; }
 .seltext { font-size: 12px; background: #fff; border: 1px solid #e1e4e8; border-radius: 4px; padding: 4px 6px; max-height: 120px; overflow: auto; white-space: pre-wrap; word-break: break-all; }
 #propBody .prow button { flex: 1; padding: 4px 2px; font-size: 12px; }
