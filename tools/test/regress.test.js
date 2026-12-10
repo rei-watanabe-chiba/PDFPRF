@@ -94,3 +94,13 @@ await scenario('指示の文字の種類と幅の合わせ方が開き直して�
   const want = brief(S.annots), { bytes } = await roundtrip(); await open(bytes);
   if (brief(S.annots) !== want) bad.push(`${want} → ${brief(S.annots)}`);
 });
+for (const [name, mode] of [['標準', 'std'], ['引出し線', 'leader']]) {
+  await scenario(`挿入の状態でも、文字を Alt+ドラッグすれば指示になる（${name}）`, async (bad) => {
+    await open(sample); P.setTool('proof'); await level('place', mode); await level('item', 'ins'); await level('mark', 'none');
+    draw(0, charPt(0, 4)); await nap(); if (S.editor) { type('ins'); key('Enter', { ctrlKey: true }); await nap(); }
+    if (S.tool !== 'insert') bad.push('挿入の状態にならない ' + S.tool);
+    const n = S.annots.length; draw(0, charPt(0, 60), charPt(0, 70)); await nap();
+    const added = S.annots.slice(n);
+    if (!added.some((a) => a.type === 'strike') || added.some((a) => a.type === 'caret')) bad.push('追加されたもの ' + added.map((a) => a.type));
+  });
+}

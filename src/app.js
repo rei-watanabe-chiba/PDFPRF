@@ -1298,9 +1298,9 @@ const isAltSel = (t) => isSelTool(t) || t === 'proof';
 // 画面の見た目（十字カーソルなど）。キーの状態だけで決める
 const drawLook = () => S.altDown !== S.altLatch && !isSelTool(S.tool) && S.tool !== 'pan';
 const MODES = {
-  sel: { name: '選択モード', tip: '' },
-  proof: { name: '校正モード', tip: '<kbd>Alt</kbd>＋クリックで挿入／<kbd>Alt</kbd>＋ドラッグで指示' },
-  anno: { name: '注記モード', tip: '<kbd>Alt</kbd>を押しながらクリック・ドラッグで書き込む' },
+  sel: { name: '選択ツール', tip: '' },
+  proof: { name: '校正ツール', tip: '<kbd>Alt</kbd>＋クリックで挿入記号／<kbd>Alt</kbd>＋ドラッグで校正指示' },
+  anno: { name: '注記ツール', tip: '<kbd>Alt</kbd>を押しながらクリック・ドラッグで書き込む' },
 };
 function syncMode() {
   const on = drawLook(), mk = on && ['highlight', 'underline', 'strike'].includes(S.tool);
@@ -1313,7 +1313,7 @@ function syncMode() {
     b.classList.toggle('on', S.altLatch); b.classList.toggle('held', S.altDown && !S.altLatch);
     b.disabled = S.tool === 'pan';
     b.setAttribute('aria-pressed', S.altLatch ? 'true' : 'false');
-    // ボタンはいまのモード（選んでいるツール）を示し、校正・注記では右に Alt の使い方を出す
+    // ボタンはいま選んでいるツールを示し、校正・注記では右に Alt の使い方を出す
     const m = MODES[S.tool === 'pan' || isSelTool(S.tool) ? 'sel' : S.tool === 'proof' || ['symbol', 'insert'].includes(S.tool) ? 'proof' : 'anno'];
     $('#btnAltText').textContent = m.name;
     const chip = $('#altChip');
@@ -1433,7 +1433,8 @@ function onDown(e, p) {
     // PDFの文字の近くなら、文字の境目（行の下端）に合わせる
     const gap = gapAt(p, pt);
     const start = gap ? toScreen(p, gapPt(gap, S.insUp)) : pt;
-    S.drag = { mode: 'insdown', p, start, a: null, gap };
+    // 文字の上から始めたときは、文字をなぞれば校正指示にする（onMove）。ci はなぞり始めの文字
+    S.drag = { mode: 'insdown', p, start, a: null, gap, from: pt, ci: nearestChar(p, pt, 3) };
     try { p.svg.setPointerCapture(e.pointerId); } catch { /* 合成イベント */ }
     return;
   } else if (symM) {
@@ -1501,6 +1502,17 @@ function onMove(e) {
   const dist = Math.hypot(pt[0] - d.start[0], pt[1] - d.start[1]);
   if (dist > 3) d.moved = true;
   if (d.mode === 'insdown') {
+    // 挿入の状態でも、文字をなぞったら校正指示（削除）。文字から離れた所へのドラッグは、これまでどおり挿入
+    if (d.ci >= 0 && charNear(p, pt, 16)) {
+      const ci = nearestChar(p, pt);
+      if (ci !== d.ci && Math.hypot(pt[0] - d.from[0], pt[1] - d.from[1]) > 4) {
+        S.textSel = { page: p.i, i0: d.ci, i1: ci };
+        S.selected = null;
+        S.drag = { mode: 'textsel', p, start: d.from, alt: true, moved: true };
+        drawAll();
+      }
+      return;
+    }
     if (dist <= 6 || S.insMode !== 'leader') return; // 標準はドラッグしても引出し線にしない
     const caret = newCaret(p, d);
     addInsertLine(p, caret, d.gap);
