@@ -97,13 +97,19 @@ const contentBlock = ({ tab = '体裁', act, val = '', variant = 'A', sub = '削
 };
 const withContent = (html, block) => html.replace(/<div class="lbl">指示の内容<\/div>[\s\S]*?<\/section>/, `${block}</div></section>`);
 const base = proofCard({ place: 'std', mark: 'line' });
+const ALLG = [['体裁', FORM_SUBS.flatMap(([, l]) => l)], ['文字種', GROUPS2[1][1]], ['書体', GROUPS2[2][1]], ['登録', GROUPS2[3][1]]];
+const tok = (x, act) => `<span class="m-tk${act === x ? ' on' : ''}">${x}</span>`;
+const rail = (tab) => `<div class="symcats">${GROUPS2.map(([k]) => `<button class="${k === tab ? 'sel' : ''}">${k}</button>`).join('')}</div>`;
+const inBox = (val, ph, arrow = true) => `<div class="m-combo"><textarea class="m-in" rows="1" placeholder="${ph}">${val}</textarea>${arrow ? '<span class="m-arr">▾</span>' : ''}</div>`;
+// 体裁の中身：小見出しは行頭の薄い見出し語、項目は枠のない文字（選択中だけ色が付く）
+const tokRows = (act) => FORM_SUBS.map(([n, l]) => `<div class="m-tr"><span class="m-tn">${n}</span>${l.map((x) => tok(x, act)).join('')}</div>`).join('');
+const PH = '指示のテキスト（直接入力もできます）';
 PROPOSALS = [
-  ['現状（体裁タブ）', proofCard({ place: 'std', mark: 'line', tab: '体裁', sym: '改行' }), '内容の外にテキスト入力欄（別セクション）、タブは6つ'],
-  ['案A：小見出し＋2列', withContent(base, contentBlock({ variant: 'A', act: 'トル', val: 'トル' })), 'タブは4つ。入力欄が最上段で常に編集可。体裁の中を小見出しで3つに分ける（12項目＝6行）。「トル全角アキ」など長い項目は2列では切れる'],
-  ['案B：小見出し＋流し込み', withContent(base, contentBlock({ variant: 'B', act: '１字下げ', val: '２字下げ' })), 'ボタン幅を文字数に合わせて詰める。長い項目も切れない（ただし高さは案Aと同程度）。選んだ「１字下げ」を入力欄で「２字下げ」に直した例'],
-  ['案C：サブタブ＋2列', withContent(base, contentBlock({ variant: 'C', act: '', val: '', sub: 'アキ・ベタ' })), '体裁の中を小さな切り替え（削除｜アキ・ベタ｜行・字下げ）で分け、一度に4項目だけ出す。高さは固定で最小、1操作増える'],
-  ['案B：文字種タブ', withContent(base, contentBlock({ variant: 'B', tab: '文字種', act: '大文字', val: '大文字' })), 'ほかのタブの見え方（高さは体裁タブ以下）'],
-  ['案B：登録タブ', withContent(base, contentBlock({ variant: 'B', tab: '登録', act: '', val: '要確認', extra: '<div class="prow"><button class="small">＋ 入力欄の文字を登録</button></div>' })), '「自由入力…」は不要（入力欄が自由入力）。登録は入力欄の文字をそのまま追加'],
+  ['現状（体裁タブ）', proofCard({ place: 'std', mark: 'line', tab: '体裁', sym: '改行' }), '内容の外にテキスト入力欄（別セクション）、タブは6つ、項目は枠付きボタン'],
+  ['案D：枠なしの文字＋左タブ', withContent(base, `<div class="lbl">指示の内容</div>${inBox('トル', PH, false)}<div class="symside">${rail('体裁')}<div class="symbody">${tokRows('トル')}</div></div>`), '項目をボタンでなく「文字そのもの」にして文字の流れで並べる。枠・余白がなくなるが、右側が約150pxと狭く折り返すため、体裁タブの高さは現状と同程度（小見出し込みで約7行）。選択中だけ青い地。左のグループ切り替えは現状どおり'],
+  ['案E：入力欄の▾から開く（閉じた状態）', withContent(base, `<div class="lbl">指示の内容</div>${inBox('', PH)}<p class="hint">▾ で定型の指示を選べます</p>`), '普段は入力欄1つだけで最も低い。PDFが混み合っていても入力欄で編集できる'],
+  ['案E：▾を開いた状態', withContent(base, `<div class="lbl">指示の内容</div>${inBox('', PH)}<div class="m-pop2"><div class="symside">${rail('体裁')}<div class="symbody">${tokRows('')}</div></div></div>`), '▾ を押すと、グループ（左）と項目（右）のポップアップが入力欄の下に重なって開く（パネルの高さは増えない）。項目を押すと入力欄に入って閉じる'],
+  ['案F：入力で絞り込み（候補リスト）', withContent(base, `<div class="lbl">指示の内容</div>${inBox('ア', PH, false)}<div class="m-sg">${[['全角アキ', '体裁'], ['半角アキ', '体裁'], ['トル全角アキ', '体裁'], ['トル半角アキ', '体裁']].map(([x, g], i) => `<div class="m-sr${i === 0 ? ' on' : ''}"><span>${x}</span><span class="m-sgg">${g}</span></div>`).join('')}</div><p class="hint">空欄のときは、グループ別の一覧を出す</p>`), '打った文字で、全グループの定型から絞り込む（行の右に所属グループ）。グループの切り替えを使わず、打つだけで済む'],
 ];
 
 // 注記パネル：テキスト・図形・マーカー・線引き・付箋
@@ -185,6 +191,11 @@ aside.m-aside { width: 236px !important; height: auto !important; box-sizing: bo
 .m-aside .psum { display: none; }
 .m-aside .fl textarea { display: block; width: 100%; box-sizing: border-box; border: 0; outline: 0; background: none; padding: 8px 8px 14px; resize: none; }
 .m-flow { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 6px; } .m-flow button.sym { width: auto; padding: 5px 7px; } .m-sub { margin: 0 0 6px; } .m-sub button { padding: 3px 4px; font-size: 10.5px; } .m-in { margin: 2px 0 6px; font-size: 12px; }
+.m-combo { position: relative; } .m-combo .m-in { padding-right: 20px; } .m-arr { position: absolute; right: 6px; top: 4px; font-size: 11px; color: #555; }
+.m-tr { font-size: 12px; line-height: 1.9; margin-bottom: 3px; } .m-tn { display: block; font-size: 10px; color: #888; line-height: 1.4; margin-top: 4px; }
+.m-tk { display: inline-block; padding: 0 5px; margin-right: 1px; border-radius: 3px; color: #c00018; cursor: pointer; } .m-tk:hover { background: #eef3fc; } .m-tk.on { background: #1d5fd1; color: #fff; }
+.m-pop2 { border: 1px solid #b9c2cf; border-radius: 4px; box-shadow: 0 4px 12px rgba(0,0,0,.18); background: #fff; padding: 6px; margin: -2px 0 6px; }
+.m-sg { border: 1px solid #b9c2cf; border-radius: 4px; background: #fff; margin: -2px 0 6px; } .m-sr { display: flex; justify-content: space-between; padding: 4px 8px; font-size: 12px; color: #c00018; } .m-sr.on { background: #dbe7fb; } .m-sgg { color: #888; font-size: 10px; }
 .m-aside .symgrid button.active, .m-aside .m-flow button.active { background: #1d5fd1; color: #fff; }
 </style></head><body>
 <h1>PDF校正ツール デザインモック</h1>
