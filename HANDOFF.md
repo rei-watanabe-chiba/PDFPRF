@@ -1,6 +1,6 @@
 # 引き継ぎ：手で確かめる項目（2026-12-10 時点）
 
-リモート（claude.ai/code）のセッションで続ける作業。下の「未確認」を確かめ終えたら、このファイルは削除する。
+リモート（claude.ai/code）のセッションで続ける作業。下の「Claude側の未確認」を片付け、「ユーザー確認事項」の結果を受けて直したら、このファイルは削除する。
 
 ## 完了
 - 全件テスト：**498件すべて成功**（alt 18・annot 66・convert 136・document 12・proof 208・random 40・regress 18）。クラウドの Chromium で実行
@@ -11,10 +11,11 @@
 - main へ反映済み：不具合5件と改善2件の修正、自動テスト（tools/test/）、左上のモード表示ボタンと黒い吹き出し、上部バー（下部バーは廃止）、校正パネルの組み直し（位置 → 指示箇所の表示 → 内容。`S.pMark` が表示、`S.pItem` は text／del／sym）、ダミー原稿とユーザーテスト版
 - dist/ はローカルで `node build.mjs` してコミットする（クラウドではコミットしない）。package-lock.json も `npm install` の差分はコミットしない
 
-## 次にやること
-1. 下の「未確認」を、実機（ローカルPC）で確かめる。不具合が出たら修正し、regress.test.js に再現を足す
-2. ローカルで main を origin/main に追いつかせ、`node build.mjs` → dist をコミット → push（tools/sync-check.sh の表示のとおり）
-3. 確認が済んだらこのファイルを削除する
+## 次にやること（Claude）
+1. 下の「Claude側の未確認」を確かめる（不具合が出たら修正し、regress.test.js に再現を足す）
+2. ユーザーから確認結果が届いたら、不具合を直す
+3. ローカルで main を origin/main に追いつかせ、`node build.mjs` → dist をコミット → push（tools/sync-check.sh の表示のとおり。ローカル作業）
+4. すべて済んだらこのファイルを削除する
 
 ## クラウド（Linux）での注意
 - Edge の代わりに Chromium 系を使う：`EDGE=/opt/pw-browsers/chromium npm test`（このクラウド環境で動作確認済み。約6分）。無ければ `npx @puppeteer/browsers install chrome-headless-shell@stable` などで入れる
@@ -25,8 +26,15 @@
 ## ユーザーテスト版
 - 作り方：`node build.mjs` → `node tools/build-usertest.mjs`（testdata/usertest.html。git管理外）
 - 公開先：アーティファクト slug `3494b1cc-9039-456f-ae5f-3ce84b84f30b`（downloads を宣言済み。更新は同じ slug に上書き）
-- 公開ページ上での表示と書き出し（保存）は未確認
 - ダミー原稿は testdata/manuscript.pdf（元は testdata/manuscript.html。Edge の `--print-to-pdf` で作成）
 
-## 未確認（手で確かめる）
-実際のマウス・キー操作、日本語入力の変換、Acrobat での表示、Chrome 87、実際の原稿
+## Claude側の未確認
+- ユーザーテスト版の公開ページ上での表示と書き出し（保存）。artifact-emulator などで開いて確かめる（ダウンロードの宣言済み）
+
+## ユーザー確認事項（人が実機で確かめる。Claudeは代行できない）
+- 実際のマウス・キー操作（テストは合成イベントのため、実機の感触・Alt の押し離しなど）
+- 日本語入力（IME）の変換中の入力欄の挙動
+- Acrobat での表示と編集（書き出した注釈が標準の注釈として開けるか）
+- Chrome/Edge 87 相当の古いブラウザでの動作（対象ブラウザ）
+- 実際の原稿（役所PC・本番のPDF）での動作
+- ユーザーテスト版を実際に配って得る操作感の感想
