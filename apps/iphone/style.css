@@ -79,3 +79,11 @@ body.phone #status { bottom: calc(var(--dock-h) + env(safe-area-inset-bottom) + 
 body.phone #center { min-height: 0; }
 body.phone #pages { padding: 8px 6px 16px; gap: 10px; }
 body.phone #status { top: calc(env(safe-area-inset-top) + 52px); bottom: auto; }
+/* 上のバー：入りきらないときは、ファイル名を縮め、横持ちで両パネルを開いたときはページ数・全体表示を隠す */
+body.phone #topbar { overflow: hidden; }
+body.phone #docName { flex: 0 1 auto; min-width: 0; }
+body.phone #docPages { flex: none; font-size: 11px; }
+body.phone #topbar #btnFit { flex: none; padding: 0 6px; font-size: 11px; }
+@media (orientation: landscape) {
+  body.phone.sheet-left.sheet-right #docPages, body.phone.sheet-left.sheet-right #btnFit { display: none; }
+}

@@ -85,9 +85,15 @@ async function open(w, h) {
   await p.tap('#btnLayers'); await sleep(300);
   const s = await st();
   check('横持ち：左右のパネルが同時に開く', s.cls.includes('sheet-left') && s.cls.includes('sheet-right'), s.cls);
+  await sleep(600);
   check('横持ち：PDFの幅が残る', await p.evaluate(() => document.querySelector('#viewer').clientWidth > 250));
+  check('横持ち：パネルを開いてもページが横に切れない', await p.evaluate(() => { const v = document.querySelector('#viewer'); return __proof.S.pages[0].el.getBoundingClientRect().width <= v.clientWidth + 1; }));
+  check('横持ち：上のバーが入りきる', await p.evaluate(() => { const t = document.querySelector('#topbar'); return t.scrollWidth <= t.clientWidth; }));
+  await p.tap('#toolGroups button[data-g=proof]'); await sleep(300); // 左パネルを閉じる
+  await p.tap('#btnLayers'); await sleep(600);
+  check('横持ち：パネルを閉じるとページが広がる', await p.evaluate(() => { const v = document.querySelector('#viewer'); return __proof.S.pages[0].el.getBoundingClientRect().width >= v.clientWidth * 0.8; }));
   await ctx.close();
 }
 await browser.close();
-console.log(fails.length ? `NG iphone ${fails.length}件\n  ${fails.join('\n  ')}` : 'OK iphone 13件');
+console.log(fails.length ? `NG iphone ${fails.length}件\n  ${fails.join('\n  ')}` : 'OK iphone 16件');
 process.exit(fails.length ? 1 : 0);

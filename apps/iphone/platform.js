@@ -68,6 +68,10 @@ function initPhone() {
     $(id).prepend(g);
   }
   syncMode();
+  // 画面の幅が変わったら（横持ち・パネルの開閉）、ページの幅を合わせ直す
+  let fitTimer = 0;
+  new ResizeObserver(() => { if (fitMode && S.pages.length) { clearTimeout(fitTimer); fitTimer = setTimeout(() => fitWidth(true), 120); } }).observe(v);
+  $('#btnFit').addEventListener('click', () => { fitMode = false; });
 
   // ---- 指の操作
   const ptrs = new Map();
@@ -85,7 +89,7 @@ function initPhone() {
     drawAll(); renderProps();
   }
   function startPinch() {
-    clearTimeout(press); stopInertia();
+    clearTimeout(press); stopInertia(); fitMode = false;
     if (mode === 'pass' || mode === 'handed') cancelDrag();
     const t = two();
     mode = 'pinch'; st = { d0: t.d || 1, z0: S.zoom, cx: t.x, cy: t.y };
@@ -182,14 +186,18 @@ function initPhone() {
   }
 }
 
-// ページの幅が画面に収まる倍率にする
-function fitWidth() {
+// ページの幅が画面に収まる倍率にする。fitMode の間は、画面の幅が変わる（横持ち・パネルの開閉）たびに合わせ直す。
+// ピンチ・「全体表示」で倍率を変えたら fitMode を切る
+let fitMode = true;
+function fitWidth(keepPos = false) {
   const v = $('#viewer'), p = S.pages[0];
   if (!p) return;
+  const ratio = v.scrollHeight ? v.scrollTop / v.scrollHeight : 0;
   const base = p.page.getViewport({ scale: 96 / 72 });
   const side = parseFloat(getComputedStyle($('#pages')).paddingLeft);
   setZoom(Math.floor((v.clientWidth - side * 2) / base.width * 100) / 100);
-  v.scrollTop = 0;
+  v.scrollLeft = 0;
+  v.scrollTop = keepPos ? ratio * v.scrollHeight : 0;
 }
 
 export default {
@@ -202,7 +210,7 @@ export default {
     if (sub) sub.textContent = S.altLatch ? (TOOL_NAME[S.tool] || m.name) : 'スクロール';
   },
   beforeAltToggle: () => { if (!S.altLatch && (isSelTool(S.tool) || S.tool === 'pan')) { setTool(proofTool()); openSheet('left'); } }, // 描くツールが未選択なら校正から
-  onOpened: () => fitWidth(), // ページの幅を画面に合わせて開く
+  onOpened: () => { fitMode = true; fitWidth(); }, // ページの幅を画面に合わせて開く
   setup: (a) => {
     api = a;
     ({ S, $, TOOL_NAME, localPt, onDown, onUp, hitAnnot, clickSelect, setZoom, restore, drawAll, renderProps, setTool, setAltLatch, syncMode, proofTool, isSelTool, markSelection, markType, altDelete, copySelection } = a);
