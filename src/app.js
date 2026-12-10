@@ -1116,8 +1116,8 @@ function convertInstr(inst) {
   const same = old.pItem === item && old.pPlace === S.pPlace && old.pMark === S.pMark
     && (item === 'ins' ? old.insUp === S.insUp : item === 'edit' || old.pSym === S.pSym) && (n || item === 'sym' && !S.pSym);
   if (same) return;
-  let typed = null; // 入力中の文字は引き継ぐ（確定はせずに閉じる）
-  if (S.editor && (S.editor.id === n?.id || S.editor.id === t.id)) { typed = S.editor.ta.value.trim(); S.editor.ta.remove(); S.editor = null; }
+  let typed = null, cursor = null; // 入力中の文字とカーソル位置は引き継ぐ（確定はせずに閉じる）
+  if (S.editor && (S.editor.id === n?.id || S.editor.id === t.id)) { typed = S.editor.ta.value.trim(); cursor = [S.editor.ta.selectionStart, S.editor.ta.selectionEnd]; S.editor.ta.remove(); S.editor = null; }
   else commitEditor();
   const p = S.pages[t.page];
   const keeps = old.pItem === 'ins' || old.pItem === 'edit'; // 自分で入れた文字（指示の定型文は引き継がない）
@@ -1181,7 +1181,10 @@ function convertInstr(inst) {
   select(sel.id, false);
   S.clicked = sel.id;
   refreshAll();
-  if (note && !userText && (item === 'ins' || item === 'edit')) openEditor(note, false);
+  if (note && (item === 'ins' || item === 'edit')) {
+    openEditor(note, false);
+    S.editor.ta.setSelectionRange(...(cursor || [userText.length, userText.length]));
+  }
 }
 // 選択ツールの Alt＋クリック：文字の境目に挿入記号を置いて、校正ツール（挿入）へ
 function altInsert(p, pt) {
@@ -1706,7 +1709,7 @@ function openEditor(a, isNew, opts = {}) {
   });
   ta.addEventListener('compositionend', () => ta.dispatchEvent(new Event('input')));
   // 左パネルの入力欄へフォーカスが移るときは確定しない（同じ編集を続ける）
-  ta.addEventListener('blur', () => setTimeout(() => { const act = document.activeElement; if (act?.id === 'nextText' && act.dataset.id === a.id) return; commitEditor(); }, 0));
+  ta.addEventListener('blur', () => setTimeout(() => { if (S.editor?.ta !== ta) return; const act = document.activeElement; if (act?.id === 'nextText' && act.dataset.id === a.id) return; commitEditor(); }, 0));
 }
 
 // 左パネルの入力欄（#nextText）で打った文字を、PDF上の編集（入力欄・枠）へ打つたびに反映する。編集が始まっていなければここで始める
@@ -2099,6 +2102,10 @@ function refreshAll() { drawAll(); renderProps(); renderList(); renderStyleBar()
 // ---------------------------------------------------------------- スタイル（線・塗り）
 // 選択中の注釈があればその注釈を、なければ現在の描画ツールの既定値を表示・変更する。
 // どちらの場合も、その種類の既定値として保存する（次に描く注釈・次回起動時にも使われる）。
+// 入力中の欄を、変えたあとのスタイルに合わせ直す
+function refitEditor(a) {
+  if (a && S.editor?.id === a.id && TEXT_TYPES.includes(a.type)) placeEditor(S.pages[a.page], a, S.editor.ta, S.editor.ta.value);
+}
 function styleTarget() {
   const a = byId(S.selected);
   if (a && STYLE_DEFAULTS[a.type]) return { a, type: a.type };
@@ -2193,6 +2200,7 @@ function onStyleInput(key, val) {
     fitText(a);
     drawAll(); renderList();
   }
+  refitEditor(a);
   renderStyleBar();
 }
 
@@ -2658,6 +2666,8 @@ function init() {
   $('#stOpacity').addEventListener('change', () => onStyleInput('opacity', $('#stOpacity').value));
   $('#stColorCustom').addEventListener('change', (e) => onStyleInput('color', e.target.value));
   $('#stDash').onclick = (e) => { const v = e.target.closest('button')?.dataset.v; if (v) onStyleInput('dash', v); };
+  // ボタンを押しても入力中の欄からフォーカスを外さない
+  $('#secStyle').addEventListener('mousedown', (e) => { if (e.target.closest('button') && e.target.closest('button').id !== 'stReset') e.preventDefault(); });
   $('#stReset').onclick = () => {
     const { a, type } = styleTarget();
     if (!confirm(`${SUBJ[type]}の既定スタイルを初期値に戻しますか？`)) return;
