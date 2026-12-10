@@ -1049,6 +1049,11 @@ function instrOf(a) {
   const c = a.type === 'line' && a.gid ? byId(a.gid) : null; // 挿入の縦線
   return c?.type === 'caret' ? { t: c, n: c.link ? byId(c.link) : null } : null;
 }
+function dropInstr({ t, n }) {
+  const gone = [t, n, t.type === 'caret' ? insertLineOf(t) : null].filter(Boolean);
+  S.annots = S.annots.filter((x) => !gone.includes(x));
+  fixGroup(t.gid);
+}
 const isSymText = (x) => SYMBOL_GROUPS.some(([, l]) => l.includes(x)) || S.mySymbols.includes(x);
 // いまの指示が、左パネルのどの選び方にあたるか
 function instrLevels({ t, n }) {
@@ -1130,12 +1135,23 @@ function convertInstr(inst) {
     if (!target) return status('文字が読み取れない位置のため、挿入記号は作り替えられません');
   }
   pushUndo();
-  const gone = [t, n, t.type === 'caret' ? insertLineOf(t) : null].filter(Boolean);
-  S.annots = S.annots.filter((x) => !gone.includes(x));
-  fixGroup(t.gid);
+  // 直前の状態（手で動かした位置・幅を含む）を、作り替えた先の印に覚えさせる（PDFを開いている間だけ・1つ前まで）
+  const list = [t, n, t.type === 'caret' ? insertLineOf(t) : null].filter(Boolean);
+  const snap = JSON.parse(JSON.stringify({ lv: old, list: list.map(({ prev, ...x }) => x) }));
+  const m = t.prev, want = item === 'edit' || item === 'ins' ? userText : S.pSym || '';
+  const back = m && m.lv.pItem === item && m.lv.pPlace === S.pPlace && m.lv.pMark === S.pMark && (item !== 'ins' || m.lv.insUp === S.insUp)
+    && (m.list.some((x) => x.id !== m.list[0].id && x.type !== 'line') || item === 'sym' && !want);
+  dropInstr({ t, n });
   const before = new Set(S.annots);
   let mark, note = null;
-  if (item === 'ins') {
+  if (back) {
+    const old2 = JSON.parse(JSON.stringify(m.list));
+    S.annots.push(...old2);
+    mark = old2[0];
+    note = old2.find((x) => x !== mark && x.type !== 'line') || null;
+    if (note) { note.text = want; fitText(note); }
+    if (mark.type === 'caret') mark.text = want;
+  } else if (item === 'ins') {
     const pt = gap ? gapPt(gap, S.insUp) : t.pt;
     mark = newAnnot('caret', p, { pt, ...(gap?.v || t.vert ? { vert: true } : {}), ...(S.insUp ? { down: true } : {}), ...(range ? { range } : {}) }, { noUndo: true });
     addInsertLine(p, mark, gap);
@@ -1150,6 +1166,13 @@ function convertInstr(inst) {
       note = addFixNote(p, mark, vert ? [r.x + r.w, r.y + r.h / 2] : [r.x + r.w / 2, r.y], text);
     }
   }
+  // 同じ形の指示どうしなら、手で調整した文字の位置・幅・大きさを引き継ぐ
+  if (!back && n && note && n.type === note.type && t.type === mark.type && (item !== 'ins' || old.insUp === S.insUp)) {
+    for (const k of ['rect', 'anchor', 'fontSize', 'autoW', 'anchorL', 'anchorR', 'align']) if (n[k] !== undefined) note[k] = Array.isArray(n[k]) ? n[k].slice() : n[k];
+    fitText(note);
+  }
+  mark.prev = snap;
+  mark.pending = !note;
   mark.userText = userText;
   if (t.type === 'caret' && mark.type === 'strike') mark.caretAt = t.pt;
   for (const x of S.annots) if (!before.has(x)) { x.layer = t.layer; x.color = t.color; }
@@ -1280,7 +1303,12 @@ function onDown(e, p) {
   if (e.button !== 0) return;
   e.preventDefault(); // 既定のフォーカス移動で編集中のテキスト欄が閉じないように
   // 入力中に外側をクリックしたら、入力を終えるだけ（未入力なら取り消し、入力済みなら確定）。新しくは作らない
-  if (S.editor) { commitEditor(); setHover(null); return; }
+  if (S.editor) {
+    const next = instrOf(hitAnnot(p, localPt(e, p))), cur = instrOf(byId(S.editor.id));
+    const other = next && next.t !== cur?.t ? hitAnnot(p, localPt(e, p)) : null;
+    commitEditor(); setHover(null);
+    if (!other || !S.annots.includes(other)) return; // 別の指示を押したときは、そのまま選ぶ
+  }
   // 左パネルなどの入力欄にフォーカスが残っていると Delete などがそちらに行くので、PDF上を押したら外す
   const act = document.activeElement;
   if (act?.matches?.('input, textarea, select, button')) act.blur();
@@ -1685,7 +1713,12 @@ function commitEditor() {
   if (!a) return refreshAll();
   const t = ed.ta.value.replace(/\s+$/, '');
   const linked = a.link ? byId(a.link) : null;
-  if (!t && (TEXT_TYPES.includes(a.type) || a.type === 'note')) {
+  const inst = !t && instrOf(a);
+  if (inst) {
+    if (ed.isNew) S.undo.pop(); else pushUndo();
+    dropInstr(inst);
+    S.selected = null;
+  } else if (!t && (TEXT_TYPES.includes(a.type) || a.type === 'note')) {
     const remove = (x) => S.annots.splice(S.annots.indexOf(x), 1);
     if (ed.isNew) {
       remove(a);
@@ -1762,6 +1795,8 @@ function ungroupSelected() {
 // ---------------------------------------------------------------- 選択・削除
 // single：グループの一員だけを選ぶ（一覧から個別に選んだとき）
 function select(id, redraw = true, single = false) {
+  const prev = id !== S.selected && instrOf(byId(S.selected)); // 指示の中身を選ばないまま離れたら、印も消す
+  if (prev && prev.t.pending && !prev.n && instrOf(byId(id))?.t !== prev.t) { pushUndo(); dropInstr(prev); }
   S.selected = id; if (S.clicked !== id) S.clicked = null; S.single = single && canSingle(byId(id)); S.picks.clear();
   if (redraw) { drawAll(); renderProps(); renderList(); renderPanel(); }
 }
@@ -2296,7 +2331,7 @@ function setTool(t) {
   saveUi();
   if (STYLE_DEFAULTS[t]) S.lastDrawTool = t;
   $('#viewer').classList.toggle('pan', t === 'pan' || S.space);
-  if (!isSelTool(t) && !sel) S.selected = null;
+  if (!isSelTool(t) && !sel && S.selected) select(null, false);
   renderToolbar();
   refreshAll();
 }
