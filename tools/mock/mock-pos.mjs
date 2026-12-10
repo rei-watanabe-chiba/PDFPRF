@@ -1,13 +1,13 @@
-// 校正パネルの再編案の個別モック： node tools/build-mock-pos.mjs  →  mock-pos/index.html（git管理外）
+// 校正パネルの再編案の個別モック： node tools/mock/mock-pos.mjs  →  mock/pos/index.html（git管理外）
 // 案：① 指示テキストの「位置」を第一階層へ（文字つきボタン・アイコンは挿入／校正系で共通）、② 項目を トル／校正／修正／挿入 の4つに（モードの廃止）
-// 左パネルの部品は src/index.html・src/style.css・src/app.js（PI・SYMBOL_GROUPS）をそのまま使う
+// 左パネルの部品は packages/core/index.html・packages/core/style.css・packages/core/app.js（PI・SYMBOL_GROUPS）をそのまま使う
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const css = fs.readFileSync(path.join(root, 'src/style.css'), 'utf8');
-const appSrc = fs.readFileSync(path.join(root, 'src/app.js'), 'utf8');
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+const css = fs.readFileSync(path.join(root, 'packages/core/style.css'), 'utf8');
+const appSrc = fs.readFileSync(path.join(root, 'packages/core/app.js'), 'utf8');
 const SYMBOL_GROUPS = new Function(`return ${appSrc.match(/const SYMBOL_GROUPS = (\[[\s\S]*?\n\]);/)[1]}`)();
 const DEL_ITEMS = new Function(`return ${appSrc.match(/const DEL_ITEMS = (\[[^\]]*\]);/)[1]}`)();
 const PI = new Function(`return ${appSrc.match(/const PI = (\{[\s\S]*?\n\});/)[1]}`)();
@@ -114,7 +114,7 @@ const IMPACT = [
   ['スタイル欄', '見本の種類を決める条件が pMode===\'ins\'（引出し線の挿入＝callout、校正指示＝symbol）。pItem===\'ins\' に読み替え。', 'app.js 1888', '小'],
   ['入力欄の見出し', '「挿入するテキスト」「修正後のテキスト」の切り替えを pItem で判定。', 'renderPanel 2262 付近', '小'],
   ['README', '階層の説明（「5つの階層」→4つ、モード→位置が先頭、項目が4つ）、キー表、PDFに文字がある所での置き方の説明。', 'README.md 82・88–94・118–120', '中'],
-  ['デザインモック', 'proofCard の状態一覧（mode を持つ）を新しい階層に作り直し。実装したら本案はモックから外す。', 'tools/build-mock.mjs 68–104', '小'],
+  ['デザインモック', 'proofCard の状態一覧（mode を持つ）を新しい階層に作り直し。実装したら本案はモックから外す。', 'tools/mock/mock.mjs 68–104', '小'],
   ['変わらないもの', '注釈の中身・書き出し・読み込み（pdfio.js）、取消線／斜線／囲い、挿入の ∧、登録、1〜9キーの割り当て、既存PDFの読み込み。自動確認（tools/cdp-test.mjs・smoke.js）は pMode・pPlace を参照していない。', '—', '—'],
 ];
 const ASK = [
@@ -176,6 +176,6 @@ ${card('絵だけ（参考）', '今のように絵だけ。ホバーで名前�
 <h2>決めたいこと</h2>
 <ol>${ASK.map(([a, b]) => `<li><b>${a}</b>：${b}</li>`).join('')}</ol>
 </body></html>`;
-fs.mkdirSync(path.join(root, 'mock-pos'), { recursive: true });
-fs.writeFileSync(path.join(root, 'mock-pos/index.html'), page);
-console.log('mock-pos/index.html', Math.round(page.length / 1024) + 'KB');
+fs.mkdirSync(path.join(root, 'mock/pos'), { recursive: true });
+fs.writeFileSync(path.join(root, 'mock/pos/index.html'), page);
+console.log('mock/pos/index.html', Math.round(page.length / 1024) + 'KB');

@@ -1,10 +1,10 @@
-# main に push されたら、dist の単一HTMLを GitHub Pages に公開する（iPhone などで URL から開くため）。
+# main に push されたら、dist/iphone の単一HTMLを GitHub Pages に公開する（iPhone などで URL から開くため）。
 # 初回だけ、リポジトリの Settings → Pages → Source を「GitHub Actions」にする。
 name: Pages
 on:
   push:
     branches: [main]
-    paths: ['dist/**', '.github/workflows/pages.yml']
+    paths: ['dist/iphone/**', '.github/workflows/pages.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -21,10 +21,10 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
-      - name: 公開フォルダを作る（単一HTMLを index.html として置く）
+      - name: 公開フォルダを作る（iPhone 版の単一HTML）
         run: |
           mkdir -p _site
-          cp "dist/PDF校正ツール.html" _site/index.html
+          cp dist/iphone/index.html _site/index.html
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

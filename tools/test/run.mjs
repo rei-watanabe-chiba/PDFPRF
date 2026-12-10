@@ -2,7 +2,7 @@
 //   npm test                         ビルド＋通常（代表の組み合わせ。並列で約1分）
 //   npm run test:full                ビルド＋全組み合わせ（--full。区切り・main に入れる前）
 //   npm run test:smoke               alt・regress・document だけ（約30秒。日常の確認）
-//   node tools/test.mjs [名前…] [--full] [-j N]   例: node tools/test.mjs proof convert
+//   node tools/test/run.mjs [名前…] [--full] [-j N]   例: node tools/test/run.mjs proof convert
 // tools/test/lib.js が共通の道具、tools/test/*.test.js がシナリオ。1ファイルごとに別の Edge で、-j 本まで並列に実行する。
 // 出力は最小限：スイートごとに1行＋失敗は同じ原因ごとに1行にまとめる。詳細は tools/test/last-failures.txt（失敗時のみ作る）
 import { readFileSync, readdirSync, writeFileSync, rmSync } from 'node:fs';

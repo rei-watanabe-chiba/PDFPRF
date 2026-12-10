@@ -1,16 +1,22 @@
 {
   "name": "pdf-proof-tool",
   "private": true,
-  "description": "PDF校正ツール（単一HTML版のビルド用）",
+  "description": "PDF校正ツール（PC版・iPhone版。単一HTMLのビルド用）",
   "scripts": {
+    "dev": "node tools/dev.mjs",
+    "check": "node tools/check.mjs",
     "build": "node build.mjs",
-    "test": "node build.mjs && node tools/test.mjs",
-    "test:full": "node build.mjs && node tools/test.mjs --full",
-    "test:smoke": "node tools/test.mjs alt regress document"
+    "build:pc": "node build.mjs pc",
+    "build:iphone": "node build.mjs iphone",
+    "test": "node build.mjs pc && node tools/test/run.mjs",
+    "test:full": "node build.mjs pc && node tools/test/run.mjs --full",
+    "test:smoke": "node tools/test/run.mjs alt regress document",
+    "test:iphone": "node tools/test/iphone.mjs"
   },
   "devDependencies": {
     "esbuild": "^0.25.0",
     "pdf-lib": "1.17.1",
-    "pdfjs-dist": "4.10.38"
+    "pdfjs-dist": "4.10.38",
+    "playwright-core": "^1.66.0"
   }
 }

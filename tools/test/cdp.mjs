@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-export const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+export const root = join(dirname(fileURLToPath(import.meta.url)), '../..');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const EDGES = [process.env.EDGE, 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', 'C:/Program Files/Microsoft/Edge/Application/msedge.exe'];
 
@@ -21,7 +21,7 @@ export async function runPage(test, { timeout = 60000, onLog } = {}) {
   // 読み込み前から例外と console.error を集める
   const pre = `<script>window.__errs=[];addEventListener('error',e=>__errs.push('error: '+(e.error?.stack||e.message)));addEventListener('unhandledrejection',e=>__errs.push('reject: '+(e.reason?.stack||e.reason)));{const ce=console.error;console.error=(...a)=>{__errs.push('console.error: '+a.map(x=>x?.stack||x).join(' '));ce(...a)}}</script>`;
   const body = test.replace(/<\/script/gi, '<\\/script'); // テスト内の文字列でスクリプトが途切れないように
-  const src = readFileSync(join(root, 'dist/PDF校正ツール.html'), 'utf8').replace(/<meta charset="utf-8">/i, (m) => m + pre);
+  const src = readFileSync(join(root, 'dist/pc/PDF校正ツール.html'), 'utf8').replace(/<meta charset="utf-8">/i, (m) => m + pre);
   writeFileSync(html, `${src}\n<script>window.addEventListener('load',()=>setTimeout(async()=>{try{\n${body}\n}catch(e){window.__result={fatal:String(e.stack||e)};document.title='RESULT ERR '+e.message}if(!document.title.startsWith('RESULT'))document.title='RESULT'},1500));</script>\n`);
 
   const p = spawn(exe, ['--headless=new', '--disable-gpu', ...(process.platform === 'win32' ? [] : ['--no-sandbox']), '--no-first-run', '--window-size=1400,950', `--user-data-dir=${profile}`, '--remote-debugging-port=0', 'about:blank'], { stdio: 'ignore' });

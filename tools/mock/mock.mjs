@@ -1,17 +1,17 @@
-// モック（デザイン案）ページを作る： node tools/build-mock.mjs  →  mock/index.html
-// 左パネルの部品は src/index.html と src/style.css をそのまま使うので、他のツールと並べて比べられる。
+// モック（デザイン案）ページを作る： node tools/mock/mock.mjs  →  mock/main/index.html
+// 左パネルの部品は packages/core/index.html と packages/core/style.css をそのまま使うので、他のツールと並べて比べられる。
 // 案の中身はこのファイルの PROPOSALS を書き換える。できたページは claude.ai のアーティファクトとして置き、
 // クラウド・ローカルのどちらからも同じURLで見る（更新は同じアーティファクトに上書き）。
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const html = fs.readFileSync(path.join(root, 'src/index.html'), 'utf8');
-const css = fs.readFileSync(path.join(root, 'src/style.css'), 'utf8');
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+const html = fs.readFileSync(path.join(root, 'packages/core/index.html'), 'utf8');
+const css = fs.readFileSync(path.join(root, 'packages/core/style.css'), 'utf8');
 
-// src/app.js の定義を読み取る
-const appSrc = fs.readFileSync(path.join(root, 'src/app.js'), 'utf8');
+// packages/core/app.js の定義を読み取る
+const appSrc = fs.readFileSync(path.join(root, 'packages/core/app.js'), 'utf8');
 const readObj = (name) => new Function(`return ${appSrc.match(new RegExp(`const ${name} = (\\{[\\s\\S]*?\\n\\});`))[1]}`)();
 const SYMBOL_GROUPS = new Function('SYM_INPUT', `return ${appSrc.match(/const SYMBOL_GROUPS = (\[[\s\S]*?\n\]);/)[1]}`)('修正'); // SYM_INPUT は一覧では「修正」と表示
 
@@ -165,11 +165,11 @@ aside.m-aside { width: 236px !important; height: auto !important; box-sizing: bo
 .m-aside .symgrid button.active { background: #1d5fd1; color: #fff; }
 </style></head><body>
 <h1>PDF校正ツール デザインモック</h1>
-<p class="m-s">左パネルの部品・文言は実際の画面（src/index.html・src/style.css・src/app.js）から作っています。選択肢ごとの全パターンを並べています。更新: ${new Date().toISOString().slice(0, 16).replace('T', ' ')} UTC</p>
+<p class="m-s">左パネルの部品・文言は実際の画面（packages/core/index.html・packages/core/style.css・packages/core/app.js）から作っています。選択肢ごとの全パターンを並べています。更新: ${new Date().toISOString().slice(0, 16).replace('T', ' ')} UTC</p>
 ${PROPOSALS.length ? `<h2>検討中の案</h2>${row(PROPOSALS)}` : ''}
 ${TOOLS.map(([name, items]) => `<h2>${name}（${items.length}パターン）</h2>${row(items)}`).join('\n')}
 </body></html>`;
 
-fs.mkdirSync(path.join(root, 'mock'), { recursive: true });
-fs.writeFileSync(path.join(root, 'mock/index.html'), page);
-console.log('mock/index.html', Math.round(page.length / 1024) + 'KB');
+fs.mkdirSync(path.join(root, 'mock/main'), { recursive: true });
+fs.writeFileSync(path.join(root, 'mock/main/index.html'), page);
+console.log('mock/main/index.html', Math.round(page.length / 1024) + 'KB');

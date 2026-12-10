@@ -1,13 +1,13 @@
-// 校正指示パレットの表示パターンの個別モック： node tools/build-mock-sym.mjs  →  mock-sym/index.html（git管理外）
-// 全体モック（tools/build-mock.mjs）とは別のアーティファクトとして置く。左パネルの部品は src/index.html・src/style.css をそのまま使う。
+// 校正指示パレットの表示パターンの個別モック： node tools/mock/mock-sym.mjs  →  mock/sym/index.html（git管理外）
+// 全体モック（tools/mock/mock.mjs）とは別のアーティファクトとして置く。左パネルの部品は packages/core/index.html・packages/core/style.css をそのまま使う。
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const html = fs.readFileSync(path.join(root, 'src/index.html'), 'utf8');
-const css = fs.readFileSync(path.join(root, 'src/style.css'), 'utf8');
-const appSrc = fs.readFileSync(path.join(root, 'src/app.js'), 'utf8');
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+const html = fs.readFileSync(path.join(root, 'packages/core/index.html'), 'utf8');
+const css = fs.readFileSync(path.join(root, 'packages/core/style.css'), 'utf8');
+const appSrc = fs.readFileSync(path.join(root, 'packages/core/app.js'), 'utf8');
 const SYMBOL_GROUPS = new Function('SYM_INPUT', `return ${appSrc.match(/const SYMBOL_GROUPS = (\[[\s\S]*?\n\]);/)[1]}`)('修正');
 const CATS = [...SYMBOL_GROUPS, ['登録', ['以下同', '要確認', 'ママ']]];
 const items = (c) => CATS.find(([n]) => n === c)[1];
@@ -82,6 +82,6 @@ aside.m-aside { width: 256px !important; height: auto !important; box-sizing: bo
 <h1 style="margin-top:24px;font-size:15px">「文字種」を開いたとき</h1>
 <div class="m-row">${P.map((x) => card(x, '文字種')).join('')}</div>
 </body></html>`;
-fs.mkdirSync(path.join(root, 'mock-sym'), { recursive: true });
-fs.writeFileSync(path.join(root, 'mock-sym/index.html'), page);
-console.log('mock-sym/index.html', Math.round(page.length / 1024) + 'KB');
+fs.mkdirSync(path.join(root, 'mock/sym'), { recursive: true });
+fs.writeFileSync(path.join(root, 'mock/sym/index.html'), page);
+console.log('mock/sym/index.html', Math.round(page.length / 1024) + 'KB');

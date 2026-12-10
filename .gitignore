@@ -3,8 +3,4 @@ node_modules/
 *.log
 tools/test/last-failures.txt
 mock/
-mock-sym/
-mock-linetool/
-mock-pos/
 testdata/usertest.html
-mock-iphone/

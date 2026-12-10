@@ -1,11 +1,11 @@
-// 囲み（なし／線／線＋背景）のアイコン案の個別モック： node tools/build-mock-box.mjs  →  mock-box/index.html（git管理外）
+// 囲み（なし／線／線＋背景）のアイコン案の個別モック： node tools/mock/mock-box.mjs  →  mock/box/index.html（git管理外）
 // 本体のスタイル行（見出し左・枠なしアイコン右・選択は青）と同じ見た目で、案ごとに3つのボタンの絵だけを変えて並べる。
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const css = fs.readFileSync(path.join(root, 'src/style.css'), 'utf8');
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+const css = fs.readFileSync(path.join(root, 'packages/core/style.css'), 'utf8');
 const TX = (y = 16.5, s = 10) => `<text x="16" y="${y}" text-anchor="middle" font-size="${s}">文字</text>`;
 const RECT = (cls = '') => `<rect x="3" y="3.5" width="26" height="17" rx="1.5" class="${cls}"/>`;
 const BARS = '<path d="M5 8h22M5 12h22M5 16h22" class="bar"/>'; // PDF本文の行（グレーの線）
@@ -43,6 +43,6 @@ aside.m-aside { width: 236px !important; height: auto !important; box-sizing: bo
 <p class="m-s">スタイル行の「囲み」（なし／線／線＋背景）の3つのボタンの絵の案です。本体と同じ見た目（見出し左・枠なしアイコン右・選択は青）で、案ごとに3つの選択状態と、引出し指示のときの状態を並べています。更新: ${new Date().toISOString().slice(0, 16).replace('T', ' ')} UTC</p>
 <div class="m-row">${V.map(card).join('')}</div>
 </body></html>`;
-fs.mkdirSync(path.join(root, 'mock-box'), { recursive: true });
-fs.writeFileSync(path.join(root, 'mock-box/index.html'), page);
-console.log('mock-box/index.html', Math.round(page.length / 1024) + 'KB');
+fs.mkdirSync(path.join(root, 'mock/box'), { recursive: true });
+fs.writeFileSync(path.join(root, 'mock/box/index.html'), page);
+console.log('mock/box/index.html', Math.round(page.length / 1024) + 'KB');

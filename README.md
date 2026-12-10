@@ -5,7 +5,7 @@
 
 ## 使い方（配布版：単一HTML）
 
-`dist/PDF校正ツール.html` を **ダブルクリック** するだけで、Edge / Chrome で開いて使えます。
+`dist/pc/PDF校正ツール.html` を **ダブルクリック** するだけで、Edge / Chrome で開いて使えます。
 
 - Python・バッチファイル・インストール・管理者権限・インターネット接続は不要です（pdf.js・pdf-lib・日本語用の文字情報をすべてHTMLに埋め込み済み、約5MB）
 - PDFは冒頭画面の点線の枠のクリック、画面左下の「開く」、またはドラッグ＆ドロップで読み込みます。ファイルはPCの外に送信されません
@@ -17,44 +17,65 @@
 
 ## フォルダ構成
 
+PC版とiPhone版は、共通のコア（`packages/core`）の上に、端末ごとの画面と操作（`apps/`）を載せています。
+
 ```
-PDFediter/
-├─ dist/
-│   └─ PDF校正ツール.html   … 配布用（これ1つを渡す）
-├─ src/                    … ソース
-│   ├─ index.html           画面
-│   ├─ app.js               操作・描画
-│   ├─ pdfio.js             PDFの読み込み・注釈の書き出し
-│   └─ style.css
+PDFPRF/
+├─ packages/core/          … 共通（PC・iPhone 両方が使う）
+│   ├─ index.html           画面のHTML（<head> と <script> は端末ごとに差し込む）
+│   ├─ style.css            画面の共通スタイル
+│   ├─ app.js               操作・描画。startApp(端末別の処理) で起動
+│   └─ pdfio.js             PDFの読み込み・注釈の書き出し
+├─ apps/
+│   ├─ pc/                 … PC版：main.js（入口）・platform.js（端末別の処理）・style.css・head.html
+│   └─ iphone/             … iPhone版：同上（タッチ操作・シート・横持ちレイアウト）
+├─ dist/                   … ビルドした単一HTML（git管理。src を変えたら一緒にコミット）
+│   ├─ pc/PDF校正ツール.html   配布用（これ1つを渡す）
+│   └─ iphone/index.html       GitHub Pages に公開する
 ├─ samples/                … 動作確認用のPDF（sample.pdf, sample_form.pdf）
-├─ testdata/               … 画像入りのダミー原稿（manuscript.pdf）。node tools/build-usertest.mjs でユーザーテスト用HTMLを作る
-├─ build.mjs               … 配布用HTMLを作るスクリプト
-├─ tools/                  … 配布版の自動テスト（test.mjs・test/・cdp-test.mjs。headless Edge を使用）
+├─ testdata/               … 画像入りのダミー原稿（manuscript.pdf）。node tools/usertest.mjs でユーザーテスト用HTMLを作る
+├─ build.mjs               … 単一HTMLを作る（node build.mjs [pc|iphone]）
+├─ tools/
+│   ├─ dev.mjs              開発サーバー（npm run dev）
+│   ├─ check.mjs            構文チェック（npm run check）
+│   ├─ lib/page.mjs         画面のHTMLを組み立てる（build と dev で共通）
+│   ├─ test/                自動テスト（run.mjs・*.test.js・iphone.mjs・cdp.mjs など）
+│   ├─ mock/                デザインモックを作るスクリプト（出力は mock/<名前>/。git管理外）
+│   ├─ usertest.mjs         ユーザーテスト版のHTMLを作る
+│   └─ sync-check.sh        ローカルとクラウドの差分の確認（Claude Code の起動時に実行）
+├─ .github/workflows/      … main への push で iPhone 版を GitHub Pages に公開
 ├─ CLAUDE.md               … Claude Code 用の開発メモ
 ├─ package.json / package-lock.json
 └─ node_modules/           … npm install で作られる（配布には不要）
 ```
+
+端末ごとの違いは `apps/<端末>/platform.js` のフック（`showGroup`・`toolTap`・`syncMode` など。`packages/core/app.js` の `startApp` を参照）に閉じ込めます。PDFの入出力や注釈の動きは共通コアなので、直すのは1か所です。
 
 ## 開発・ビルド
 
 Node.js が必要です（配布先のPCには不要）。
 
 ```
-npm install        # pdf.js（legacy）・pdf-lib・esbuild をダウンロード
-npm run build      # dist/PDF校正ツール.html を作成
+npm install            # pdf.js（legacy）・pdf-lib・esbuild をダウンロード
+npm run dev            # 開発サーバー（http://localhost:8766/pc/ と /iphone/。ビルドなしで反映）
+npm run check          # 構文チェック（app.js などを変えたら毎回）
+npm run build          # PC版・iPhone版の両方を dist/ に作成（build:pc / build:iphone で片方だけ）
 ```
 
-開発中は、プロジェクト直下をローカルサーバーで公開して `src/index.html?src=../samples/sample.pdf` を開くと、ソースをそのまま動かせます（例：`python -m http.server 8766`。ライブラリは `node_modules` から読み込みます）。
-ソースを直したら `npm run build` で配布用HTMLを作り直してください。
+開発中は `http://localhost:8766/pc/?src=../samples/sample.pdf`（PC版）か `/iphone/?src=...`（iPhone版）を開くと、ソースをそのまま動かせます（再読み込みで反映）。iPhone版はブラウザの開発者ツールでスマホ表示にすると同じ画面になります。
+機能を変えたら最後に `npm run build` で `dist/` を作り直し、ソースと一緒にコミットします。
 
 ### 自動テスト
 
 ```
-npm test                          # ビルドしてから、配布版に全テストを実行（約2分）
-node tools/test.mjs alt regress   # 名前を指定して一部だけ（ビルドは別に）
+npm test                                # PC版をビルドしてから、全テストを実行（約1分）
+npm run test:full                       # 全組み合わせ（区切り・main に入れる前。約3〜6分）
+npm run test:smoke                      # alt・regress・document だけ（日常の確認。約30秒）
+node tools/test/run.mjs alt regress     # 名前を指定して一部だけ（ビルドは別に）
+npm run test:iphone                     # iPhone版のタッチ操作（先に npm run build:iphone）
 ```
 
-画面を出さない Edge で配布版を開き、操作を自動で行います。失敗があれば内容を表示し、終了コード 1 で終わります。
+画面を出さない Edge でPC版（`dist/pc`）を開き、操作を自動で行います。iPhone版は `playwright-core` でスマホの画面と指の操作を再現します（Safari 固有の挙動は実機で確認）。失敗があれば内容を表示し、終了コード 1 で終わります。
 
 | 名前 | 内容 |
 |---|---|
@@ -70,18 +91,18 @@ node tools/test.mjs alt regress   # 名前を指定して一部だけ（ビル�
 
 ### クラウド（claude.ai/code）で開発する
 
-ソースは GitHub の [rei-watanabe-chiba/PDFPRF](https://github.com/rei-watanabe-chiba/PDFPRF) にあります。`node_modules/` はリポジトリに入れていません。配布版 `dist/PDF校正ツール.html` はリポジトリに入れていますが、作り直してコミットするのは手元のPCだけです。
+ソースは GitHub の [rei-watanabe-chiba/PDFPRF](https://github.com/rei-watanabe-chiba/PDFPRF) にあります。`node_modules/` はリポジトリに入れていません。`dist/` のビルド結果はリポジトリに入れています（ビルドは OS によらず同じ結果になるので、クラウドでビルドしたものをコミットしてかまいません）。
 
 1. claude.ai/code を開き、リポジトリに `rei-watanabe-chiba/PDFPRF` を選んでセッションを始める（初回は Claude の GitHub アプリにこのリポジトリへのアクセスを許可する）
 2. 最初に `npm install` を実行してもらう
-3. ソースを直したら `npm run build` で動作を確かめる（構文チェックなどの手順は CLAUDE.md のとおり）。`dist/` の変更はコミットしない
+3. ソースを直したら `npm run check` で構文を確かめ、機能を変えたら `npm run build` で `dist/` を作り直してソースと一緒にコミットする。`package-lock.json` はコミットしない
 4. 作業は `claude/...` ブランチに push してもらう
 
 クラウドで作業を始める前に、手元の変更を `git push` しておいてください（クラウドは GitHub の main から始まります）。
 
 クラウドの環境は Linux です。次の点が手元のPCと違います。
-- `.claude/launch.json` の開発サーバー（Windows の python とパス）はそのまま使えません。必要なら `python3 -m http.server 8766` などで代わりに起動します
-- `tools/cdp-test.mjs` は既定で Windows の Edge を探します。Chromium 系のブラウザがある場合は、環境変数 `EDGE` にその実行ファイルのパスを入れて実行します
+- 開発サーバーは `npm run dev`（`.claude/launch.json` も同じ）。Windows・Linux のどちらでも動きます
+- `tools/test/cdp.mjs`（自動テスト）は既定で Windows の Edge を探します。Chromium 系のブラウザがある場合は、環境変数 `EDGE` にその実行ファイルのパスを入れて実行します
 
 クラウドで入った変更を手元のPCに取り込む方法：
 - 手元で Claude Code のセッションを始めると、`tools/sync-check.sh` が自動で GitHub との差分を表示します。未取り込みのブランチがあれば Claude が取り込みを提案します（自分で確認するときは `bash tools/sync-check.sh`）
@@ -92,13 +113,13 @@ node tools/test.mjs alt regress   # 名前を指定して一部だけ（ビル�
 ## iPhone で使う（試作）
 iPhone（iOS 15 以降の Safari）では、公開したページの URL を開いて使います（ローカルのHTMLは Safari では開けません）。共有メニューの「ホーム画面に追加」で、アプリのように全画面で開けます。PDFは端末の中だけで処理し、アップロードしません。
 
-- **公開**：main に push すると、GitHub Actions（`.github/workflows/pages.yml`）が `dist` の単一HTMLを GitHub Pages に置きます。初回だけ、リポジトリの Settings → Pages → Source を「GitHub Actions」にします。URL は `https://<ユーザー名>.github.io/<リポジトリ名>/` です
+- **公開**：main に push すると、GitHub Actions（`.github/workflows/pages.yml`）が `dist/iphone/index.html` を GitHub Pages に置きます。初回だけ、リポジトリの Settings → Pages → Source を「GitHub Actions」にします。URL は `https://<ユーザー名>.github.io/<リポジトリ名>/` です
 - **画面（縦持ち）**：上に ファイル名・元に戻す・やり直し・開く・書き出し、下に 校正／注記／選択⇔描く／レイヤー。ツールを押すと下からシートが出ます（もう一度押すと閉じる）
 - **画面（横持ち）**：左にレール。ツールやレイヤーのパネルが、PDFの左右に開きます
 - **選択モード（ふだん）**：1本指＝スクロール、2本指＝拡大縮小。注釈をタップで選択（選ぶと下に設定が出る）。選んだ注釈はドラッグで動かせます。**長押し**してなぞると文字を選べ、離すと「マーカー・取消線・トル・コピー」のバーが出ます
 - **描くモード**（中央のボタンが青）：1本指で選んだツールで描きます。2本指でスクロール・拡大縮小（描きかけは取り消し）。既存の注釈を**長押し**すると、その間だけ選択になります（Alt を押すのと同じ）
 - 中央のボタンは、PC の「Alt固定」と同じものです
-- PCでの確認：`src/index.html?phone=1`（Chrome の開発者ツールでスマホ表示にすると同じ画面になります）
+- PCでの確認：`npm run dev` で `http://localhost:8766/iphone/`（開発者ツールでスマホ表示にすると同じ画面）。ソースは `apps/iphone/`
 
 ## 画面
 

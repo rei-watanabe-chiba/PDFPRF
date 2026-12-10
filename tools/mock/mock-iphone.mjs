@@ -1,10 +1,10 @@
-// iPhone 版のレイアウト・操作の案（個別モック）： node tools/build-mock-iphone.mjs  →  mock-iphone/index.html（git管理外）
-// 全体モック（tools/build-mock.mjs）とは別のアーティファクト。案が決まって実装したら削除してよい。
+// iPhone 版のレイアウト・操作の案（個別モック）： node tools/mock/mock-iphone.mjs  →  mock/iphone/index.html（git管理外）
+// 全体モック（tools/mock/mock.mjs）とは別のアーティファクト。案が決まって実装したら削除してよい。
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 
 // ---- 部品 -------------------------------------------------------------
 const lines = [
@@ -183,6 +183,6 @@ ${gest}
 <li>長押しで文字を選ぶ案（P2）の、指示バーの項目</li></ul></div>
 </body></html>`;
 
-fs.mkdirSync(path.join(root, 'mock-iphone'), { recursive: true });
-fs.writeFileSync(path.join(root, 'mock-iphone/index.html'), html);
-console.log('mock-iphone/index.html', html.length);
+fs.mkdirSync(path.join(root, 'mock/iphone'), { recursive: true });
+fs.writeFileSync(path.join(root, 'mock/iphone/index.html'), html);
+console.log('mock/iphone/index.html', html.length);

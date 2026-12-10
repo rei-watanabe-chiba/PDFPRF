@@ -1,4 +1,4 @@
 * text=auto eol=lf
 *.pdf binary
 # 配布版は自動生成の単一HTML。差分表示・行単位のマージはしない（競合したら src をマージしてから作り直す）
-dist/*.html binary
+dist/**/*.html binary

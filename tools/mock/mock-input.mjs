@@ -1,11 +1,11 @@
-// テキスト入力欄（校正の「挿入するテキスト」「修正後のテキスト」）の見た目案の個別モック： node tools/build-mock-input.mjs  →  mock-input/index.html（git管理外）
-// 全体モック（tools/build-mock.mjs）とは別のアーティファクトとして置く。左パネルと同じ幅・書体で、案ごとに「空」と「入力中」の2状態を並べる。
+// テキスト入力欄（校正の「挿入するテキスト」「修正後のテキスト」）の見た目案の個別モック： node tools/mock/mock-input.mjs  →  mock/input/index.html（git管理外）
+// 全体モック（tools/mock/mock.mjs）とは別のアーティファクトとして置く。左パネルと同じ幅・書体で、案ごとに「空」と「入力中」の2状態を並べる。
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const css = fs.readFileSync(path.join(root, 'src/style.css'), 'utf8');
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+const css = fs.readFileSync(path.join(root, 'packages/core/style.css'), 'utf8');
 const PH = 'テキストを入れて、PDFをクリック';
 const RECENT = ['令和六年', '株式会社', '要確認'];
 const chips = (cls = 'chips') => `<div class="${cls}">${RECENT.map((x) => `<button>${x}</button>`).join('')}</div>`;
@@ -66,6 +66,6 @@ aside.m-aside { width: 236px !important; height: auto !important; box-sizing: bo
 <p class="m-s">校正ツールの最後の階層（修正後のテキスト／挿入するテキスト）の入力欄です。左パネルと同じ幅で、案ごとに「空」「入力中」「挿入のとき」を並べています。更新: ${new Date().toISOString().slice(0, 16).replace('T', ' ')} UTC</p>
 <div class="m-row">${V.map(card).join('')}</div>
 </body></html>`;
-fs.mkdirSync(path.join(root, 'mock-input'), { recursive: true });
-fs.writeFileSync(path.join(root, 'mock-input/index.html'), page);
-console.log('mock-input/index.html', Math.round(page.length / 1024) + 'KB');
+fs.mkdirSync(path.join(root, 'mock/input'), { recursive: true });
+fs.writeFileSync(path.join(root, 'mock/input/index.html'), page);
+console.log('mock/input/index.html', Math.round(page.length / 1024) + 'KB');

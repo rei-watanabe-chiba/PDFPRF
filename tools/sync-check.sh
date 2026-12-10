@@ -46,10 +46,10 @@ done
 [ "$pending" = 0 ] && echo "未取り込みのクラウドのブランチはありません。"
 
 # 配布版が古くないか
-dist="dist/PDF校正ツール.html"
+dist="dist/pc/PDF校正ツール.html"
 if [ ! -f "$dist" ]; then
   echo "配布版 $dist がありません（node build.mjs が必要）。"
-elif [ -n "$(find src build.mjs -newer "$dist" -type f 2>/dev/null | head -1)" ]; then
+elif [ -n "$(find packages apps build.mjs -newer "$dist" -type f 2>/dev/null | head -1)" ]; then
   echo "src が配布版より新しいので、node build.mjs が必要です。"
 fi
 exit 0

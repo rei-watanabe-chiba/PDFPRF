@@ -1,12 +1,12 @@
-// 「下線・取消線」ツールの名前とアイコン案の個別モック： node tools/build-mock-linetool.mjs  →  mock-linetool/index.html（git管理外）
-// ツールバーの見た目は src/style.css、既存のアイコンは src/app.js の ICONS をそのまま使う。
+// 「下線・取消線」ツールの名前とアイコン案の個別モック： node tools/mock/mock-linetool.mjs  →  mock/linetool/index.html（git管理外）
+// ツールバーの見た目は packages/core/style.css、既存のアイコンは packages/core/app.js の ICONS をそのまま使う。
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const css = fs.readFileSync(path.join(root, 'src/style.css'), 'utf8');
-const appSrc = fs.readFileSync(path.join(root, 'src/app.js'), 'utf8');
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+const css = fs.readFileSync(path.join(root, 'packages/core/style.css'), 'utf8');
+const appSrc = fs.readFileSync(path.join(root, 'packages/core/app.js'), 'utf8');
 const ICONS = new Function(`return ${appSrc.match(/const ICONS = (\{[\s\S]*?\n\});/)[1]}`)();
 const svg = (body) => `<svg viewBox="0 0 20 20">${body}</svg>`;
 const T = (body) => `<text x="10" y="14" font-size="12" text-anchor="middle" font-family="Yu Gothic UI,Meiryo,sans-serif" style="fill:currentColor;stroke:none">字</text>${body}`;
@@ -28,7 +28,7 @@ const card = ([t, icon, note]) => `<div class="m-card"><div class="m-cap">${t}</
   <div id="flyout" class="m-fly"><button>${svg(ICONS.highlight)}<span>マーカー</span><kbd>M</kbd></button><button class="cur">${svg(icon)}<span>線引き</span><kbd>U</kbd></button></div></div>
   <div class="m-big">${svg(icon)}<span>拡大</span>${svg(ICONS.highlight)}<span>マーカー</span></div>
   <div class="m-note">${note}</div></div>`;
-// 全ツールの確認表（アイコン・グループ名・ツール名・キー）。GROUPS は src/app.js から読む
+// 全ツールの確認表（アイコン・グループ名・ツール名・キー）。GROUPS は packages/core/app.js から読む
 const GROUPS = new Function(`return ${appSrc.match(/const GROUPS = (\[[\s\S]*?\n\]);/)[1]}`)();
 const NOTE = {
   select: '', direct: '選択とほぼ同じ絵で区別しにくいが、Adobe系の慣例どおり',
@@ -65,6 +65,6 @@ h2 { font-size: 15px; margin: 24px 0 10px; }
 <div class="m-wrap" style="gap:20px"><nav id="toolbox" class="m-tool">${toolbar}</nav>
 <table class="m-t"><tr><th>絵</th><th>ボタンの小さい文字</th><th>ツール名</th><th>キー</th><th></th><th>気づいた点</th></tr>${rows}</table></div>
 </body></html>`;
-fs.mkdirSync(path.join(root, 'mock-linetool'), { recursive: true });
-fs.writeFileSync(path.join(root, 'mock-linetool/index.html'), page);
-console.log('mock-linetool/index.html', Math.round(page.length / 1024) + 'KB');
+fs.mkdirSync(path.join(root, 'mock/linetool'), { recursive: true });
+fs.writeFileSync(path.join(root, 'mock/linetool/index.html'), page);
+console.log('mock/linetool/index.html', Math.round(page.length / 1024) + 'KB');

@@ -35,7 +35,7 @@ const shim = `<script>
 })();
 </script>`;
 const meta = '<meta name="claude:search" content="PDF校正ツールのユーザーテスト版です。架空の広報紙のダミー原稿が開いた状態で始まり、校正指示や注記を書き込んで操作を試せます。">';
-let html = readFileSync(join(root, 'dist/PDF校正ツール.html'), 'utf8');
+let html = readFileSync(join(root, 'dist/pc/PDF校正ツール.html'), 'utf8');
 html = html.replace('<title>PDF校正ツール</title>', () => `<title>PDF校正ツール ユーザーテスト版</title>\n${meta}`);
 const end = html.lastIndexOf('</body>');
 html = html.slice(0, end) + shim + '\n' + html.slice(end);

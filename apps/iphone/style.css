@@ -1,0 +1,78 @@
+/* iPhone 版の画面（共通の packages/core/style.css のあとに読み込む）。 */
+/* ================================================================ スマホ（body.phone：iPhone など）
+   縦：上のバー＋PDF＋下の操作バー。パネルは操作バーの上に下から出るシート。
+   横：左にレール。パネルは左右に開く（PDFを広く残す）。 */
+body.phone { --dock-h: 58px; position: fixed; inset: 0; width: 100%; height: var(--vvh, 100%); overflow: hidden; -webkit-text-size-adjust: 100%; overscroll-behavior: none; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+body.phone input, body.phone textarea, body.phone select { font-size: 16px; } /* 16px未満だとiOSが入力時に勝手に拡大する */
+body.phone button { min-height: 34px; }
+body.phone #viewer, body.phone .page svg.overlay { touch-action: none; }
+body.phone .page canvas, body.phone .page svg { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+body.phone #modeBar, body.phone #secAlt, body.phone #secPan, body.phone #altChip { display: none; }
+body.phone #dropHint .hint { padding: 0 20px; text-align: center; }
+/* 上のバー：ファイル名・ページ・元に戻す・やり直し・開く・書き出し */
+body.phone #topbar { height: 44px; padding: env(safe-area-inset-top) 6px 0 8px; gap: 0; box-sizing: content-box; }
+body.phone #topbar select, body.phone #btnZoomOut, body.phone #btnZoomIn, body.phone #btnZoom100, body.phone #topbar .div { display: none; }
+body.phone #docName { overflow: hidden; text-overflow: ellipsis; max-width: 34vw; font-weight: 700; }
+body.phone #docPages { margin-left: 6px; color: #777; }
+body.phone #topbar button.tb { width: 38px; height: 40px; color: #1d5fd1; }
+body.phone #topbar button.tb:disabled { color: #9aa; }
+body.phone #topbar button.tb .tl { display: none; }
+body.phone #topbar #btnFit { margin: 0 4px; }
+/* 操作バー（校正・注記・選択/描く・レイヤー） */
+body.phone #toolbox { z-index: 30; gap: 2px; }
+body.phone #toolGroups { display: contents; }
+body.phone .tb-sep, body.phone #toolbox .tb-sep { display: none; }
+body.phone #toolbox button.tb { width: 56px; height: 46px; }
+body.phone #toolbox button.tb .tl { font-size: 10px; }
+body.phone #btnAlt { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0; width: 70px; height: 48px; padding: 0; border: 2px solid #cfd4da; border-radius: 13px; background: #fff; color: #222; box-shadow: none; line-height: 1.15; }
+body.phone #btnAlt svg { display: none !important; }
+body.phone #btnAltText { font-size: 15px; font-weight: 700; }
+body.phone #btnAltSub { font-size: 9.5px; font-weight: 400; color: #666; max-width: 64px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+body.phone #btnAlt.on { background: #1d5fd1; border-color: #9ec0ff; color: #fff; }
+body.phone #btnAlt.on #btnAltSub { color: #dbe7fb; }
+body.phone #btnAltSub:empty { display: none; }
+/* 描くモード中は青い枠で知らせる */
+body.phone #center::after { content: ""; position: absolute; inset: 0; border: 3px solid transparent; pointer-events: none; z-index: 22; }
+body.phone:has(#btnAlt.on) #center::after { border-color: #1d5fd1; }
+/* シート／パネル */
+body.phone aside { z-index: 25; background: #fff; }
+body.phone aside .sheet-grab { display: flex; align-items: center; justify-content: space-between; position: sticky; top: 0; z-index: 2; background: inherit; padding: 4px 0 2px; margin: -4px 0 2px; }
+body.phone aside .sheet-grab i { position: absolute; left: 50%; top: 4px; width: 36px; height: 4px; margin-left: -18px; border-radius: 2px; background: #c4c9cf; }
+body.phone aside .sheet-grab button { margin-left: auto; margin-top: 8px; border: 0; background: none; color: #1d5fd1; font-weight: 700; }
+body.phone aside#right .sheet-grab { padding: 4px 8px 2px; border-bottom: 1px solid #e1e4e8; }
+/* 文字を選んだあとの指示バー */
+#selBar { position: fixed; z-index: 60; display: flex; background: #2f3338; border-radius: 9px; box-shadow: 0 3px 12px rgba(0,0,0,.4); }
+#selBar[hidden] { display: none; }
+#selBar button { background: none; border: 0; color: #fff; padding: 10px 12px; border-right: 1px solid rgba(255,255,255,.15); border-radius: 0; }
+#selBar button:last-child { border: 0; }
+body.phone #status { bottom: calc(var(--dock-h) + env(safe-area-inset-bottom) + 12px); max-width: 90vw; }
+
+@media (orientation: portrait) {
+  body.phone main { flex-direction: column; }
+  body.phone #center { order: 1; }
+  body.phone #toolbox { order: 3; flex-direction: row; width: 100%; height: calc(var(--dock-h) + env(safe-area-inset-bottom)); padding: 6px 6px env(safe-area-inset-bottom); justify-content: space-around; align-items: center; }
+  body.phone #btnAlt { order: 1; }
+  body.phone #btnLayers { order: 2; }
+  body.phone aside { position: absolute; left: 0; right: 0; bottom: calc(var(--dock-h) + env(safe-area-inset-bottom)); width: auto; max-height: 52%; border: 0; border-radius: 14px 14px 0 0; box-shadow: 0 -4px 16px rgba(0,0,0,.28); transform: translateY(115%); visibility: hidden; transition: transform .2s, visibility .2s; }
+  body.phone aside#left, body.phone aside#right { width: auto; }
+  body.phone aside#right { height: 52%; }
+  body.phone.sheet-left aside#left, body.phone.sheet-right aside#right { transform: none; visibility: visible; }
+  body.phone.sheet-left #pages, body.phone.sheet-right #pages { padding-bottom: 54vh; } /* シートの上までスクロールできるように */
+}
+@media (orientation: landscape) {
+  body.phone #toolbox { width: calc(54px + env(safe-area-inset-left)); padding: 4px 0 4px env(safe-area-inset-left); justify-content: flex-start; }
+  body.phone #toolbox button.tb { width: 50px; height: 42px; }
+  body.phone #btnLayers { order: 1; }
+  body.phone #btnAlt { order: 2; margin-top: auto; width: 50px; height: 56px; border-radius: 10px; }
+  body.phone #btnAltText { font-size: 13px; }
+  body.phone #btnAltSub { font-size: 8.5px; max-width: 46px; }
+  body.phone aside#left { display: none; width: 220px; }
+  body.phone.sheet-left aside#left { display: block; }
+  body.phone aside#right { display: none; width: 200px; }
+  body.phone.sheet-right aside#right { display: flex; }
+  body.phone #topbar { height: 36px; }
+  body.phone #status { bottom: 10px; }
+}
+body.phone #center { min-height: 0; }
+body.phone #pages { padding: 8px 6px 16px; gap: 10px; }
+body.phone #status { top: calc(env(safe-area-inset-top) + 52px); bottom: auto; }

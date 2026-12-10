@@ -1,11 +1,11 @@
-// スタイル行（文字サイズ・フォント・囲み・線幅・線種）の見た目案の個別モック： node tools/build-mock-style.mjs  →  mock-style/index.html（git管理外）
-// 全体モック（tools/build-mock.mjs）とは別のアーティファクトとして置く。見出しを左、枠なしのアイコンを右に並べ、行の高さをそろえる。
+// スタイル行（文字サイズ・フォント・囲み・線幅・線種）の見た目案の個別モック： node tools/mock/mock-style.mjs  →  mock/style/index.html（git管理外）
+// 全体モック（tools/mock/mock.mjs）とは別のアーティファクトとして置く。見出しを左、枠なしのアイコンを右に並べ、行の高さをそろえる。
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const css = fs.readFileSync(path.join(root, 'src/style.css'), 'utf8');
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+const css = fs.readFileSync(path.join(root, 'packages/core/style.css'), 'utf8');
 const T = (x, y, s, t) => `<text x="${x}" y="${y}" text-anchor="middle" font-size="${s}">${t}</text>`;
 const ICON = {
   size: [['10', `<svg viewBox="0 0 24 24">${T(12, 19, 18, '文')}</svg>`, '大 10pt'], ['7', `<svg viewBox="0 0 24 24">${T(12, 17, 13, '文')}</svg>`, '中 7pt'], ['5', `<svg viewBox="0 0 24 24">${T(12, 16, 9, '文')}</svg>`, '小 5pt']],
@@ -69,6 +69,6 @@ aside.m-aside { width: 236px !important; height: auto !important; box-sizing: bo
 <p class="m-s">文字サイズ・フォント・囲み・線幅・線種の行です。見出しを左、枠なしのアイコンを右に並べ、行の高さをそろえています。案ごとに「囲みオン」「囲みオフ（線幅・線種が無効）」「矩形など（文字・囲みが無効）」を並べています。更新: ${new Date().toISOString().slice(0, 16).replace('T', ' ')} UTC</p>
 <div class="m-row">${cards}</div>
 </body></html>`;
-fs.mkdirSync(path.join(root, 'mock-style'), { recursive: true });
-fs.writeFileSync(path.join(root, 'mock-style/index.html'), page);
-console.log('mock-style/index.html', Math.round(page.length / 1024) + 'KB');
+fs.mkdirSync(path.join(root, 'mock/style'), { recursive: true });
+fs.writeFileSync(path.join(root, 'mock/style/index.html'), page);
+console.log('mock/style/index.html', Math.round(page.length / 1024) + 'KB');
