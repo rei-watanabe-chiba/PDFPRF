@@ -1161,12 +1161,12 @@ function onDown(e, p) {
     S.lastDown = { id: a.id, t: now, x: e.clientX, y: e.clientY };
     if (!hEl && ld && ld.id === a.id && now - ld.t < 450 && Math.hypot(e.clientX - ld.x, e.clientY - ld.y) < 6 && canEditText(a)) {
       S.lastDown = null;
-      select(a.id, true, tool === 'direct' || inSelGroup(a));
+      clickSelect(a.id, true, tool === 'direct' || inSelGroup(a));
       openEditor(a, false);
       return;
     }
     const direct = (tool === 'direct' || inSelGroup(a)) && canSingle(a); // 選択したグループの中の指示箇所・文字をつかんだときは、その1つだけを選ぶ（部分選択）
-    select(a.id, true, direct);
+    clickSelect(a.id, true, direct);
     S.drag = { mode: hEl ? hEl.dataset.handle : 'move', p, start: pt, a, orig: JSON.parse(JSON.stringify(a)), box: shapeBox(p, a), moved: false, direct };
     if (direct && S.drag.mode === 'move') {
       // 引出し線の箱は箱だけ（先端は固定）。取消線・∧は文字にスナップし、結び付いた引出し線の先端と挿入文字は付いてくる
@@ -1452,7 +1452,7 @@ function moveAnnot(a, o, dx, dy, boxOnly = false) {
 }
 
 // 画面上で文字を編集できる注釈（ダブルクリック・Enter）
-const canEditText = (a) => TEXT_TYPES.includes(a.type) || ['note', 'caret', 'rect', 'ellipse', 'strike', 'highlight', 'underline'].includes(a.type);
+const canEditText = (a) => TEXT_TYPES.includes(a.type) || a.type === 'note' || a.type === 'caret'; // 図形・線・マーカーへのコメント入力はしない
 function onDbl(e, p) {
   const a = hitAnnot(p, localPt(e, p));
   if (!a || !canEditText(a) || S.editor?.id === a.id) return;
@@ -1462,6 +1462,7 @@ function onDbl(e, p) {
 // ---------------------------------------------------------------- テキスト編集
 function openEditor(a, isNew, opts = {}) {
   commitEditor();
+  if (!canEditText(a)) return;
   const p = S.pages[a.page];
   const sc = p.viewport.scale;
   const ta = document.createElement('textarea');
@@ -1472,7 +1473,7 @@ function openEditor(a, isNew, opts = {}) {
   } else {
     const anchor = a.pt ? toScreen(p, a.pt) : (() => { const r = scrRect(p, a.rect); return [r.x, r.y + r.h]; })();
     Object.assign(ta.style, { left: anchor[0] + 10 + 'px', top: anchor[1] + 4 + 'px', width: '220px', height: '80px', fontSize: '13px' });
-    ta.placeholder = a.type === 'caret' ? '挿入するテキスト' : 'コメント';
+    ta.placeholder = a.type === 'caret' ? '挿入するテキスト' : 'テキスト';
   }
   ta.value = a.text || '';
   p.el.append(ta);
@@ -1576,7 +1577,7 @@ function togglePick(id) {
   if (!S.picks.size && S.selected) S.picks.add(S.selected);
   S.picks.has(id) ? S.picks.delete(id) : S.picks.add(id);
   S.selected = null; S.single = false;
-  if (S.picks.size === 1) { const only = [...S.picks][0]; S.picks.clear(); S.selected = only; }
+  if (S.picks.size === 1) { const only = [...S.picks][0]; S.picks.clear(); S.selected = S.clicked = only; }
   refreshAll();
 }
 function groupPicks() {
@@ -1601,8 +1602,14 @@ function ungroupSelected() {
 // ---------------------------------------------------------------- 選択・削除
 // single：グループの一員だけを選ぶ（一覧から個別に選んだとき）
 function select(id, redraw = true, single = false) {
-  S.selected = id; S.single = single && canSingle(byId(id)); S.picks.clear();
+  S.selected = id; S.clicked = null; S.single = single && canSingle(byId(id)); S.picks.clear();
   if (redraw) { drawAll(); renderProps(); renderList(); }
+}
+// 注釈をクリックして選んだとき：左パネルに入力欄を出す（新規作成で選ばれただけでは出さない）
+function clickSelect(id, redraw = true, single = false) {
+  select(id, false, single);
+  S.clicked = id;
+  if (redraw) { drawAll(); renderPanel(); renderProps(); renderList(); }
 }
 function deleteSelected() {
   if (S.picks.size) {
@@ -1626,7 +1633,7 @@ function txLabel(a) {
   if (a.type === 'caret' || insertOf(a)) return '挿入するテキスト';
   if (a.link && byId(a.link)?.type === 'strike') return '指示の文字';
   if (a.type === 'symbol') return '指示';
-  return TEXT_TYPES.includes(a.type) ? 'テキスト' : 'コメント';
+  return 'テキスト';
 }
 // 挿入（∧とその文字・縦線）のグループ：個別には消さず、まとめて削除する
 const insertGroup = (a) => !!a.gid && byId(a.gid)?.type === 'caret';
@@ -1667,18 +1674,18 @@ function renderProps() {
     box.innerHTML = '<p class="hint">注釈をクリックで選択すると、ここで文字・レイヤー・線や塗りを変更できます。<br>PDFの文字はドラッグで選択できます。</p>';
     return;
   }
-  const isText = TEXT_TYPES.includes(a.type);
+  const showText = S.clicked === a.id && canEditText(a); // 入力欄は、注釈をクリックしたときだけ
   const gn = a.gid ? membersOf(a).length : 0;
   box.innerHTML = `
     ${gn ? `<div class="prow"><span class="hint">グループ（${gn}件）${S.single ? '：この注釈だけを選択中' : '：まとめて移動・削除'}</span><button id="btnUngroup">グループ解除</button></div>` : ''}
     ${a.type === 'strike' ? `<div class="lbl">修正位置の示し方</div><div class="seg tools" id="segMark">${[['line', '取消線'], ['diag', '斜線'], ['box', '囲い（四角囲み）']].map(([k, t]) => `<button data-v="${k}" title="${t}" class="${(a.mark || 'line') === k ? 'sel' : ''}"><svg viewBox="0 0 24 24">${PI[k]}</svg></button>`).join('')}</div>` : ''}
     <div class="hint">${SUBJ[a.type]}・p.${a.page + 1}${a.author ? '・' + esc(a.author) : ''}</div>
     <label>レイヤー <select data-k="layer">${S.layers.map((l) => `<option value="${l.id}" ${l.id === a.layer ? 'selected' : ''}>${esc(l.name)}</option>`).join('')}</select></label>
-    <div class="txbox">
-      <div class="txh"><span class="lbl" ${isText ? '' : 'title="Acrobatのポップアップに表示されます"'}>${txLabel(a)}</span><span class="txtag${S.editor?.id === a.id ? ' on' : ''}" id="txTag">${S.editor?.id === a.id ? '編集中・PDF上と同期' : '確定済み'}</span></div>
+    ${showText ? `<div class="txbox">
+      <div class="txh"><span class="lbl">${txLabel(a)}</span><span class="txtag${S.editor?.id === a.id ? ' on' : ''}" id="txTag">${S.editor?.id === a.id ? '編集中・PDF上と同期' : '確定済み'}</span></div>
       <textarea data-k="text">${esc(S.editor?.id === a.id ? S.editor.ta.value : a.text || '')}</textarea>
       <div class="prow end" id="txBtns" style="display:${S.editor?.id === a.id ? '' : 'none'}"><button class="primary" id="btnTxOk">確定 Ctrl+Enter</button><button id="btnTxCancel">取消 Esc</button></div>
-    </div>
+    </div>` : ''}
     ${insertOf(a) ? `<div class="prow"><span class="hint">挿入指示の文字</span><button id="btnInsConv">${a.type !== 'callout' ? '引出し線にする' : '∧の横に置く'}</button></div>` : ''}
     <div class="row"><button id="btnDel">${gn && (!S.single || insertGroup(a)) ? 'グループごと削除 (Del)' : '削除 (Del)'}</button></div>`;
   if ($('#btnUngroup')) $('#btnUngroup').onclick = ungroupSelected;
@@ -1692,21 +1699,23 @@ function renderProps() {
   };
   if ($('#btnInsConv')) $('#btnInsConv').onclick = () => convertInsert(a);
   // テキスト欄：打つたびにPDF上へ反映。確定は Ctrl+Enter／ボタン／欄の外をクリック、取消は Esc
-  const tbox = box.querySelector('[data-k="text"]');
-  tbox.addEventListener('input', (e) => { if (!e.isComposing) panelToSession(a, tbox); });
-  tbox.addEventListener('compositionend', () => panelToSession(a, tbox));
-  tbox.addEventListener('keydown', (e) => {
-    e.stopPropagation();
-    if (e.key === 'Escape') { e.preventDefault(); cancelEditor(); }
-    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); commitEditor(); }
-  });
-  tbox.addEventListener('blur', () => setTimeout(() => {
-    const act = document.activeElement;
-    if (S.editor && S.editor.id === a.id && act !== S.editor.ta && !act?.closest?.('#txBtns')) commitEditor();
-  }, 0));
-  for (const b of box.querySelectorAll('#txBtns button')) b.onmousedown = (e) => e.preventDefault(); // 押してもフォーカスを外さない
-  $('#btnTxOk').onclick = () => commitEditor();
-  $('#btnTxCancel').onclick = () => cancelEditor();
+  if (showText) {
+    const tbox = box.querySelector('[data-k="text"]');
+    tbox.addEventListener('input', (e) => { if (!e.isComposing) panelToSession(a, tbox); });
+    tbox.addEventListener('compositionend', () => panelToSession(a, tbox));
+    tbox.addEventListener('keydown', (e) => {
+      e.stopPropagation();
+      if (e.key === 'Escape') { e.preventDefault(); cancelEditor(); }
+      if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); commitEditor(); }
+    });
+    tbox.addEventListener('blur', () => setTimeout(() => {
+      const act = document.activeElement;
+      if (S.editor && S.editor.id === a.id && act !== S.editor.ta && !act?.closest?.('#txBtns')) commitEditor();
+    }, 0));
+    for (const b of box.querySelectorAll('#txBtns button')) b.onmousedown = (e) => e.preventDefault(); // 押してもフォーカスを外さない
+    $('#btnTxOk').onclick = () => commitEditor();
+    $('#btnTxCancel').onclick = () => cancelEditor();
+  }
   box.querySelectorAll('[data-k]:not([data-k="text"])').forEach((inp) => {
     inp.addEventListener('change', () => {
       const k = inp.dataset.k;
@@ -1880,7 +1889,7 @@ function renderList() {
         if (!ly.visible) { status('非表示のレイヤーです。表示すると選択できます'); return; }
         if (group && e.target.closest('.gtw')) { S.openGroups.has(a.gid) ? S.openGroups.delete(a.gid) : S.openGroups.add(a.gid); return renderList(); }
         if (e.ctrlKey || e.shiftKey || e.metaKey) return togglePick(a.id);
-        select(a.id);
+        clickSelect(a.id);
         const p = S.pages[a.page];
         const node = p.svg.querySelector(`[data-id="${a.id}"]`);
         (node || p.el).scrollIntoView({ block: 'center', behavior: 'smooth' });
@@ -1904,7 +1913,7 @@ function renderList() {
           mi.innerHTML = `<span class="ic" style="--c:${m.color}">${icon(TYPE_ICON[m.type])}</span>${label(m)}`;
           mi.onclick = () => {
             if (!ly.visible) return;
-            select(m.id, true, true);
+            clickSelect(m.id, true, true);
             const node = S.pages[m.page].svg.querySelector(`[data-id="${m.id}"]`);
             (node || S.pages[m.page].el).scrollIntoView({ block: 'center', behavior: 'smooth' });
           };
@@ -2308,9 +2317,8 @@ function renderPanel() {
   $('#nextLabel').textContent = inProof ? (S.pItem === 'ins' ? '挿入するテキスト' : '修正後のテキスト') : '次に置く文字';
   $('#proofText').hidden = !(inProof && nk);
   $('#lblPLast').hidden = !!(inProof && nk); // 文字入力のときは欄の見出しだけを出す
-  // 入力中は新規作成でもテキスト欄を出す。ただしコメント（テキスト以外の注釈）は、選択ツールで選んだときだけ入力する
-  const fixNew = !!S.editor?.isNew && ((g === 'proof' && symInput()) || (!!a && !TEXT_TYPES.includes(a.type)));
-  show('#propPanel', isSelTool(t) || (!!S.editor && !fixNew));
+  // 作図ツールでも、注釈をクリックしたら選択中のパネルを出す
+  show('#propPanel', isSelTool(t) || (!!a && S.clicked === a.id));
   const styled = isSelTool(t) ? !!(a && STYLE_DEFAULTS[a.type]) : t === 'proof' || !!(STYLE_DEFAULTS[t] || TRACE_TOOLS.includes(t));
   show('#secStyle', styled);
   if (nk) {
