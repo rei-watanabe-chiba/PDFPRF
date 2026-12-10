@@ -82,20 +82,20 @@ const TOOL_NAME = {
   symbol: '校正指示', highlight: 'マーカー', underline: '線引き', strike: '線引き', note: '付箋', caret: '挿入',
 };
 const TOOL_HINT = {
-  select: 'クリックで選択・ドラッグで移動、Enter/ダブルクリックで文字を編集。選択したグループの指示箇所（取消線・∧）や文字をつかむと、その1つだけを動かせます。PDFの文字はドラッグで選択（Ctrl+C でコピー）。Alt＋クリックで挿入、Alt＋ドラッグで削除の指示',
-  proof: '左パネルで、最後の項目まで選ぶとPDFに入れられます',
+  select: 'クリックで選択・ドラッグで移動、Enter/ダブルクリックで文字を編集。選択したグループの指示箇所（取消線・∧）や文字をつかむと、その1つだけを動かせます。PDFの文字はドラッグで選択（Ctrl+C でコピー）。Alt＋クリックで挿入、Alt＋ドラッグで削除の指示。Space＋ドラッグで画面を移動',
+  proof: 'Alt＋クリックで挿入、Alt＋ドラッグで削除。最後の項目まで選ぶと、その指示を Alt で入れられます',
   pan: 'ドラッグで表示を移動',
-  freetext: 'クリックで配置（ドラッグで幅を指定）',
-  callout: '指示する箇所から余白へドラッグして入力',
+  freetext: 'Alt＋クリックで配置（ドラッグで幅を指定）',
+  callout: 'Alt＋指示する箇所から余白へドラッグして入力',
   line: '<text x="12" y="16" text-anchor="middle" font-size="10">文字</text><line x1="1" y1="12.5" x2="23" y2="12.5" class="r"/>',
-  strike: '消す文字をなぞる → 取消線のみ。文字のない所は Alt＋ドラッグで範囲',
+  strike: 'Alt＋消す文字をなぞる → 取消線のみ（文字のない所は範囲）',
 };
 const INS_HINT = {
-  std: 'クリック：行の下に∧、その右に文字',
-  leader: 'クリック：∧＋引出し線の先に文字（ドラッグで文字の位置を指定）',
-  highlight: 'PDFの文字をドラッグで選択して塗る。文字のない所は Alt＋ドラッグで範囲',
-  underline: 'PDFの文字をドラッグで選択して下線を引く。文字のない所は Alt＋ドラッグで範囲',
-  note: 'クリックで付箋',
+  std: 'Alt＋クリック：行の下に∧、その右に文字',
+  leader: 'Alt＋クリック：∧＋引出し線の先に文字（ドラッグで文字の位置を指定）',
+  highlight: 'Alt＋文字をなぞって塗る（文字のない所は範囲）',
+  underline: 'Alt＋文字をなぞって下線（文字のない所は範囲）',
+  note: 'Alt＋クリックで付箋',
 };
 // アイコン（20×20 の線画）
 const ICONS = {
@@ -221,7 +221,7 @@ const S = {
   fileName: '', baseBytes: null, pdf: null, pages: [], annots: [], layers: [], activeLayer: null,
   tool: 'select', selected: null, single: false, picks: new Set(), openGroups: new Set(), zoom: 1, undo: [], redo: [], drag: null, editor: null, dirty: false,
   fields: new Map(), // 編集したフォームフィールドの値（フィールド名 → { kind, value }）
-  styles: loadStyles(), lastDrawTool: 'callout', space: false,
+  styles: loadStyles(), lastDrawTool: 'callout', space: false, altLatch: false, altDown: false,
   symbolText: 'トル', mySymbols: loadMySymbols(),
   textSel: null, // PDFの文字の選択 { page, i0, i1 }
   nextText: { freetext: '', callout: '', replace: '', insert: '' }, // 「次に置く文字」（先に入力してから置く）
@@ -702,9 +702,9 @@ function el(tag, attrs = {}, parent) {
 function drawPage(p) {
   const svg = p.svg;
   svg.textContent = '';
-  svg.classList.toggle('drawing', !isSelTool(S.tool));
-  svg.classList.toggle('marking', ['highlight', 'underline', 'strike'].includes(S.tool));
-  p.el.classList.toggle('drawing', !isSelTool(S.tool));
+  svg.classList.toggle('drawing', drawLook());
+  svg.classList.toggle('marking', drawLook() && ['highlight', 'underline', 'strike'].includes(S.tool));
+  p.el.classList.toggle('drawing', drawLook());
   const sc = p.viewport.scale;
   const selA = byId(S.selected), selG = selA && !S.single ? selA.gid : null; // 選択中のグループ
   for (const a of S.annots) {
@@ -1220,7 +1220,6 @@ function toProofTool(id) {
 // ---------------------------------------------------------------- 当たり判定
 // 画面上のpxで判定するので、拡大するほどPDF上の判定範囲は狭くなり、隣に描きやすくなる
 const HIT_TOL = 6;
-const MARK_TOOLS = ['highlight', 'underline', 'strike'];
 // 文字に沿って付くマーク注釈の種類（取消線系の赤字ツールは strike）
 const markType = (t) => (t === 'highlight' || t === 'underline' ? t : 'strike');
 function segDist(q, a, b) {
@@ -1270,23 +1269,45 @@ function hitAnnot(p, q) {
     const a = S.annots[i];
     if (a.page !== p.i || !layerOf(a)?.visible) continue;
     const d = Math.max(0, annotDist(p, a, q));
-    // マーカー系ツールでは、隣に続けて引けるよう既存のマーカー・取消線は真上のときだけ
-    if (d > 0 && MARK_TOOLS.includes(S.tool) && ['highlight', 'strike', 'underline'].includes(a.type)) continue;
     if (d < bd - 0.5) { bd = d; best = a; }
   }
   return best;
 }
 
+// Alt 操作：Alt を押している間（または「Alt固定」が入っているとき）だけ、選んだツールで描く。ふだんは選択（文字の選択・注釈の選択）。
+// 固定が入っているときに Alt を押すと、その間だけ選択に戻る。Ctrl／Shift だけを押しているときは複数選択を優先し、Alt との同時押しは何もしない
+const hasMod = (e) => e.ctrlKey || e.shiftKey || e.metaKey;
+const isDraw = (e) => (!!e.altKey !== S.altLatch) && !(!e.altKey && hasMod(e));
+// 選択ツール・校正の途中は、Alt で「PDFの文字に挿入・削除の指示」を入れる
+const isAltSel = (t) => isSelTool(t) || t === 'proof';
+// 画面の見た目（十字カーソルなど）。キーの状態だけで決める
+const drawLook = () => S.altDown !== S.altLatch && !isSelTool(S.tool) && S.tool !== 'pan';
+function syncMode() {
+  const on = drawLook(), mk = on && ['highlight', 'underline', 'strike'].includes(S.tool);
+  for (const p of S.pages) {
+    if (!p?.svg) continue;
+    p.svg.classList.toggle('drawing', on); p.el.classList.toggle('drawing', on); p.svg.classList.toggle('marking', mk);
+  }
+  const b = $('#btnAlt');
+  if (b) {
+    b.classList.toggle('on', S.altLatch); b.classList.toggle('held', S.altDown && !S.altLatch);
+    b.disabled = S.tool === 'pan';
+    b.setAttribute('aria-pressed', S.altLatch ? 'true' : 'false');
+  }
+}
+function setAltDown(on) { if (S.altDown !== on) { S.altDown = on; setHover(null); syncMode(); } }
+function setAltLatch(on) { S.altLatch = on; setHover(null); syncMode(); }
 // マウスを重ねた時点で、クリックすると選択される注釈を枠で示す（カーソルも移動用に変わる）
 function onHover(e, p) {
   if (S.drag || e.buttons) return;
-  const sel = isSelTool(S.tool);
-  if ((S.editor && !S.editor.standby) || S.tool === 'pan' || S.space || (e.altKey && !sel) || e.target.closest('[data-handle]')) { setHover(null); showGap(p, null); p.svg.classList.remove('ontext'); return; }
+  if (S.altDown !== e.altKey) setAltDown(e.altKey);
+  if ((S.editor && !S.editor.standby) || S.tool === 'pan' || S.space || e.target.closest('[data-handle]')) { setHover(null); showGap(p, null); p.svg.classList.remove('ontext'); return; }
+  const draw = isDraw(e), altSel = isAltSel(S.tool);
   const pt = localPt(e, p);
-  const a = sel && e.altKey ? null : hitAnnot(p, pt);
-  const onText = sel && !a && nearestChar(p, pt, 3) >= 0; // 選択ツール：文字の上では文字入力のカーソル
+  const a = draw ? null : hitAnnot(p, pt);
+  const onText = (!draw || altSel) && !a && nearestChar(p, pt, 3) >= 0; // 文字の上では文字入力のカーソル
   setHover(a ? { page: p.i, id: a.id } : null);
-  showGap(p, (!a && (S.tool === 'insert' || S.tool === 'symbol')) || (onText && e.altKey) ? gapAt(p, pt) : null);
+  showGap(p, draw && (S.tool === 'insert' || S.tool === 'symbol' || (altSel && onText)) ? gapAt(p, pt) : null);
   p.svg.classList.toggle('ontext', onText);
 }
 function setHover(h) {
@@ -1304,6 +1325,8 @@ function inSelGroup(a) {
 function onDown(e, p) {
   if (e.button !== 0) return;
   e.preventDefault(); // 既定のフォーカス移動で編集中のテキスト欄が閉じないように
+  if (e.altKey && hasMod(e)) return; // Alt と Ctrl／Shift の同時押しは何もしない（Windows の Alt＋Shift は入力言語の切り替え）
+  if (S.altDown !== e.altKey) setAltDown(e.altKey);
   // 入力中に外側をクリックしたら、入力を終えるだけ（未入力なら取り消し、入力済みなら確定）。新しくは作らない
   const waiting = S.editor?.standby ? S.editor.id : null;
   if (waiting) commitEditor();
@@ -1318,25 +1341,28 @@ function onDown(e, p) {
   if (act?.matches?.('input, textarea, select, button')) act.blur();
   const pt = localPt(e, p);
   const pdfPt = toPdf(p, pt);
-  const tool = S.tool;
+  // Alt なし（固定なし）：どのツールでも選択。Alt あり：選んだツールで描く
+  const draw = isDraw(e);
+  const tool = draw || isSelTool(S.tool) ? S.tool : 'select';
   const hEl = e.target.closest('[data-handle]');
   const hadSel = !!S.textSel;
   if (S.textSel) { S.textSel = null; drawAll(); }
-  // 選択ツール：Alt＋クリック／ドラッグで、PDFの文字に挿入・削除の指示を入れる
-  if (e.altKey && !hEl && isSelTool(tool)) {
+  // 選択ツール・校正の途中：Alt＋クリック／ドラッグで、PDFの文字に挿入・削除の指示を入れる
+  if (draw && !hEl && isAltSel(tool)) {
     const ci = nearestChar(p, pt, 3);
     if (ci >= 0) { startTextSel(e, p, pt, ci, null, null); S.drag.alt = true; return; }
   }
-  // 既存の注釈の近く（画面で6px以内）なら、どのツールでも選択に切り替わる。Alt を押していれば必ず新しく描く
-  const hitA = !hEl && !e.altKey ? hitAnnot(p, pt) : null;
+  // 既存の注釈の近く（画面で6px以内）なら選択。Alt を押していれば必ず新しく描く
+  const hitA = !hEl && !draw ? hitAnnot(p, pt) : null;
   const hit = hitA ? { dataset: { id: hitA.id } } : null;
-  // マーカー・取消線・赤字・トル：PDFの文字の近くならドラッグで文字を選ぶ（Alt で従来の範囲指定）
-  if (tool === 'proof' && !hEl && !hit) { status('校正：左パネルで最後の項目まで選んでください'); return; }
+  // 校正の途中：Alt＋クリック／ドラッグ（上の処理）だけが効く
+  if (tool === 'proof' && !hEl && !hit) { status('校正：Alt＋クリックで挿入、Alt＋ドラッグで削除。左パネルで最後の項目まで選ぶと、その指示を入れられます'); return; }
   const symM = tool === 'symbol' && !!S.symbolText && S.symMark !== 'none'; // 指示に示し方（線・斜線・四角・下線）があるとき
   const markTool = symM ? symKind().type : { highlight: 'highlight', underline: 'underline', strike: 'strike' }[tool];
-  if (markTool && !hEl && !hit && !e.altKey) {
+  // マーカー・取消線・赤字・トル：Alt＋ドラッグで、PDFの文字の近くなら文字をなぞって付ける（文字のない所は範囲指定）
+  if (markTool && !hEl && !hit) {
     const ci = nearestChar(p, pt, 16);
-    if (ci >= 0) return startTextSel(e, p, pt, ci, markTool, symM ? 'sym' : null);
+    if (ci >= 0) { startTextSel(e, p, pt, ci, markTool, symM ? 'sym' : null); S.drag.range = { tool, symM }; return; }
   }
   if (isSelTool(tool) || hEl || hit) {
     const aEl = hEl || hit;
@@ -1386,7 +1412,7 @@ function onDown(e, p) {
     try { p.svg.setPointerCapture(e.pointerId); } catch { /* 合成イベント */ }
     return;
   } else if (symM) {
-    // 示し方あり：文字のない所でも、ドラッグした範囲に下線・四角を付けて指示を入れる（Alt を押したときも同じ）
+    // 示し方あり：文字のない所でも、ドラッグした範囲に下線・四角を付けて指示を入れる
     const k = symKind();
     const a = newAnnot(k.type, p, { rect: pdfRect(p, pt, pt), ...(k.mark ? { mark: k.mark } : {}) });
     S.drag = { mode: 'create', p, start: pt, a, creating: true, trace: 'sym' };
@@ -1433,6 +1459,15 @@ function onMove(e) {
   if (!d) return;
   const pt = localPt(e, d.p), p = d.p;
   if (d.mode === 'textsel') {
+    // マーカー系：最初の1文字のまま、文字のない所へドラッグしたら、その範囲を指定する
+    if (d.range && S.textSel.i0 === S.textSel.i1 && Math.hypot(pt[0] - d.start[0], pt[1] - d.start[1]) > 6 && nearestChar(p, pt, 16) < 0) {
+      const { tool, symM } = d.range, k = symM ? symKind() : null;
+      S.textSel = null;
+      const a = newAnnot(k ? k.type : tool, p, { rect: pdfRect(p, d.start, d.start), ...(k?.mark ? { mark: k.mark } : {}) });
+      S.drag = { mode: 'create', p, start: d.start, a, creating: true, trace: symM ? 'sym' : null };
+      select(a.id, false);
+      return onMove(e);
+    }
     if (d.alt && Math.hypot(pt[0] - d.start[0], pt[1] - d.start[1]) > 4) d.moved = true;
     const ci = nearestChar(p, pt);
     if (ci >= 0 && ci !== S.textSel.i1) { S.textSel.i1 = ci; d.moved = true; drawPage(p); }
@@ -2513,7 +2548,7 @@ function renderPanel() {
   $('#panelTitle').textContent = S.editor && !S.editor.standby && a && !(S.editor.isNew && ((g === 'proof' && symInput()) || !TEXT_TYPES.includes(a.type))) ? `入力中：${SUBJ[a.type]}` : isSelTool(t) && a ? `選択中：${SUBJ[a.type]}` : title;
   const show = (id, on) => { $(id).hidden = !on; };
   show('#secPan', t === 'pan');
-  show('#secAlt', isSelTool(t) && !a && !S.picks.size);
+  show('#secAlt', isAltSel(t) && !a && !S.picks.size);
   show('#secAnno', g === 'anno');
   // 選択ツール：クリックして選んだ指示があるときは、校正の選び方を出す（切り替えるとその指示が変わる）
   const proofOn = g === 'proof' || (isSelTool(t) && !!a && S.clicked === a.id && !!instrOf(a));
@@ -2573,6 +2608,7 @@ function renderPanel() {
   setTxState(!!et && S.editor?.id === et.id && !S.editor.standby);
   $('#toolHint').textContent = t === 'insert' ? INS_HINT[S.insMode] : t === 'symbol' ? symHint() : TOOL_HINT[t] || '';
   renderSymbols();
+  syncMode();
 }
 
 // ---------------------------------------------------------------- 指示（校正記号）パレット・マイ記号
@@ -2580,8 +2616,8 @@ function renderPanel() {
 function symHint() {
   const how = S.symLeader ? '引出し線付き' : '真下に直書き';
   const mark = { line: '取消線', diag: '斜線', box: '四角囲み' }[S.symMark];
-  return !mark ? (S.symLeader ? 'クリックした位置を指す引出し線付きで置く' : 'クリックした位置の真下に直書き（ドラッグで引出し線付き）')
-    : `文字をなぞる → ${mark}＋指示（${how}）。クリックだけなら指示のみ`;
+  return !mark ? (S.symLeader ? 'Alt＋クリックした位置を指す引出し線付きで置く' : 'Alt＋クリックした位置の真下に直書き（ドラッグで引出し線付き）')
+    : `Alt＋文字をなぞる → ${mark}＋指示（${how}）。クリックだけなら指示のみ`;
 }
 const symLabel = (x) => (x === SYM_INPUT ? '修正' : x);
 // 校正の項目（削除・指示・修正）を選び、中身を入れる（キー操作・登録・自由入力からも使う）
@@ -2775,7 +2811,11 @@ function init() {
     setZoom(S.zoom * f, inViewer ? e : null);
   }, { passive: false });
 
-  window.addEventListener('pointermove', (e) => { document.body.classList.toggle('ctrl', e.ctrlKey || e.metaKey); onMove(e); });
+  window.addEventListener('pointermove', (e) => { document.body.classList.toggle('ctrl', e.ctrlKey || e.metaKey); if (S.altDown !== e.altKey) setAltDown(e.altKey); onMove(e); });
+  // 「Alt固定」ボタン（タッチ・ペン・連続作業用）。フォーカスを受けず、編集中の文字も確定しない
+  const btnAlt = $('#btnAlt');
+  btnAlt.addEventListener('pointerdown', (e) => e.preventDefault());
+  btnAlt.addEventListener('click', () => setAltLatch(!S.altLatch));
   window.addEventListener('pointerup', onUp);
 
   const viewer = $('#viewer');
@@ -2812,11 +2852,14 @@ function init() {
   });
 
   const setCtrl = (e) => document.body.classList.toggle('ctrl', e.ctrlKey || e.metaKey);
-  window.addEventListener('keyup', setCtrl);
-  window.addEventListener('blur', () => document.body.classList.remove('ctrl'));
+  window.addEventListener('keyup', (e) => { setCtrl(e); if (e.key === 'Alt') setAltDown(false); });
+  window.addEventListener('blur', () => { document.body.classList.remove('ctrl'); setAltDown(false); });
   document.addEventListener('keydown', (e) => {
     setCtrl(e);
-    if (e.key === 'Alt') { e.preventDefault(); setHover(null); } // Alt：必ず新しく描く（メニューバーへの移動も止める）
+    if (e.key === 'Alt') { // Alt：選んだツールで描く（Edge のメニューバーへの移動も止める。Shift・Ctrl との同時押しは OS に任せる）
+      if (!e.shiftKey && !e.ctrlKey) e.preventDefault();
+      setAltDown(true);
+    }
     // Ctrl + / Ctrl - / Ctrl 0 はブラウザではなくPDFの倍率を変える
     if ((e.ctrlKey || e.metaKey) && ['+', '=', ';', '-', '0'].includes(e.key)) {
       e.preventDefault();
