@@ -132,9 +132,10 @@ function loadUi() {
     textForm: u.textForm || 'callout',
     annoKind: ['text', 'shape', 'marker', 'line', 'note'].includes(u.annoKind) ? u.annoKind : 'text', // 注記ツールの種類
     shapeKind: ['line', 'rect', 'ellipse', 'arrow', 'ink'].includes(u.shapeKind) ? u.shapeKind : 'rect',
-    symTab: u.symTab || SYMBOL_GROUPS[0][0],
-    // 校正の選択（起動のたびに初期値から。保存しない）。pPlace: std／leader（初期値 std）、pItem: del／sym／edit／ins、pMark: 挿入は none／vline・それ以外は line／diag／box、pSym: 削除・指示の中身
-    pPlace: 'std', pMark: null, pItem: null, pSym: null,
+    symTab: 'text', // 指示の内容の分類：text／del／分類名／my
+    // 校正の選択（起動のたびに初期値から。保存しない）。pPlace: std／leader（初期値 std）、pMark: 指示箇所の表示 line／diag／box／none（挿入記号）／vline（挿入記号＋縦線）、
+    // pItem: 内容の種類 text（文字入力）／del／sym、pSym: 削除・指示の定型の文字
+    pPlace: 'std', pMark: null, pItem: 'text', pSym: null,
     insUp: false, // 挿入記号の位置：false＝下付き（横書きは∧・縦書きは列の左）、true＝上付き（∨・縦書きは列の右）
     symLeader: false, symMark: 'line', insLine: true, insLineH: u.insLineH >= 2 && u.insLineH <= 80 ? +u.insLineH : 12,
     insMode: ['std', 'leader'].includes(u.insMode) ? u.insMode : u.insLeader ? 'leader' : 'std',
@@ -145,7 +146,7 @@ function loadUi() {
     recentTexts: Array.isArray(u.recentTexts) ? u.recentTexts.filter((x) => typeof x === 'string').slice(0, 6) : [],
   };
 }
-const saveUi = () => localStorage.setItem('proof.ui', JSON.stringify({ textForm: S.textForm, annoKind: S.annoKind, shapeKind: S.shapeKind, symTab: S.symTab, insLineH: S.insLineH, lineKind: S.lineKind, fixH: S.fixH, toolOrder: S.toolOrder, rightTab: S.rightTab, recentTexts: S.recentTexts }));
+const saveUi = () => localStorage.setItem('proof.ui', JSON.stringify({ textForm: S.textForm, annoKind: S.annoKind, shapeKind: S.shapeKind, insLineH: S.insLineH, lineKind: S.lineKind, fixH: S.fixH, toolOrder: S.toolOrder, rightTab: S.rightTab, recentTexts: S.recentTexts }));
 const saveMySymbols = () => localStorage.setItem('proof.mySymbols', JSON.stringify(S.mySymbols));
 // ---- 線・塗りの既定値（ツールごと。変更すると localStorage に保存され、次回以降も使われる）
 const RED = '#e60012';
@@ -219,24 +220,24 @@ const layerOf = (a) => S.layers.find((l) => l.id === a.layer);
 // 「次に置く文字」：テキスト・引出し線・修正・挿入で、先に左パネルへ入れておいた文字（空ならPDF上で入力）
 const nextText = (tool) => (S.nextText[tool] || '').trim();
 // 「次に置く文字」の欄が受け持つ種類（なければ null）：指示ツールでは「修正（入力）」のとき（キーは 'replace'）
-const nextKey = () => (S.tool === 'symbol' ? (symInput() ? 'replace' : null) : S.tool in S.nextText ? S.tool : null);
-// 校正パネルの最下段（文字入力欄）を出す条件：挿入、または 修正
-const proofTyping = () => (S.pItem === 'ins' && !!S.pMark) || S.pItem === 'edit';
+const nextKey = () => (S.tool === 'symbol' ? (symInput() ? 'replace' : null) : S.tool === 'insert' && S.pItem !== 'text' ? null : S.tool in S.nextText ? S.tool : null);
+const isCaretMark = (m = S.pMark) => m === 'none' || m === 'vline'; // 指示箇所の表示が挿入記号か
+const insText = () => (S.pItem === 'text' ? nextText('insert') : S.pSym || ''); // 挿入記号に添える文字
 // 指示の示し方（S.symMark）→ 印の種類・形。「なし」は印なし
 const symKind = () => ({ line: { type: 'strike' }, diag: { type: 'strike', mark: 'diag' }, box: { type: 'strike', mark: 'box' } })[S.symMark] || null;
 // いま置く指示の文字（「修正（入力）」のときは入力欄の文字。空なら置いたあとにPDF上で入力）
-// 校正ツール：4つの階層（位置→項目→示し方→中身）を最後まで選ぶと、PDFに入れられる
+// 校正ツール：3つの階層（位置→指示箇所の表示→内容）を最後まで選ぶと、PDFに入れられる
 function proofReady() {
-  if (!S.pPlace || !S.pItem || !S.pMark) return false;
-  return S.pItem === 'edit' || S.pItem === 'ins' || !!S.pSym;
+  if (!S.pPlace || !S.pMark) return false;
+  return S.pItem === 'text' || !!S.pSym;
 }
-const proofTool = () => (!proofReady() ? 'proof' : S.pItem === 'ins' ? 'insert' : 'symbol');
+const proofTool = () => (!proofReady() ? 'proof' : isCaretMark() ? 'insert' : 'symbol');
 // 選んだ内容を、描画側が見ている値（S.symLeader など）へ写す
 function syncProof() {
   S.symLeader = S.pPlace === 'leader';
   S.insMode = S.pPlace === 'leader' ? 'leader' : 'std';
   S.insLine = S.pMark === 'vline';
-  if (S.pItem && S.pItem !== 'ins') { S.symMark = S.pMark || 'line'; S.symbolText = S.pItem === 'edit' ? SYM_INPUT : S.pSym || ''; }
+  if (S.pMark && !isCaretMark()) { S.symMark = S.pMark; S.symbolText = S.pItem === 'text' ? SYM_INPUT : S.pSym || ''; }
 }
 const symTextNow = () => (symInput() ? nextText('replace') : S.symbolText);
 function pushRecentText(t) {
@@ -1071,20 +1072,24 @@ function dropInstr({ t, n }) {
 const isSymText = (x) => SYMBOL_GROUPS.some(([, l]) => l.includes(x)) || S.mySymbols.includes(x);
 // いまの指示が、左パネルのどの選び方にあたるか
 function instrLevels({ t, n }) {
-  const item = t.type === 'caret' ? 'ins' : !n ? (S.pItem && S.pItem !== 'ins' ? S.pItem : 'del') : DEL_ITEMS.includes(n.text) ? 'del' : isSymText(n.text) ? 'sym' : 'edit';
+  const caret = t.type === 'caret';
+  const item = !n ? (caret ? 'text' : S.pItem === 'text' ? 'del' : S.pItem) : DEL_ITEMS.includes(n.text) ? 'del' : isSymText(n.text) ? 'sym' : 'text';
   return {
     pPlace: n ? (n.type === 'callout' ? 'leader' : 'std') : S.pPlace,
     pItem: item,
-    pMark: t.type === 'caret' ? (insertLineOf(t) ? 'vline' : 'none') : t.mark || 'line',
-    pSym: (item === 'del' || item === 'sym') && n ? n.text : null,
-    insUp: t.type === 'caret' ? !!t.down : S.insUp,
+    pMark: caret ? (insertLineOf(t) ? 'vline' : 'none') : t.mark || 'line',
+    pSym: item !== 'text' && n ? n.text : null,
+    insUp: caret ? !!t.down : S.insUp,
   };
 }
+// 定型の文字が載っている分類
+const tabOf = (item, sym) => (item !== 'sym' ? item : SYMBOL_GROUPS.find(([, l]) => l.includes(sym))?.[0] || (sym ? 'my' : S.symTab));
 // クリックして選んだ指示の内容を、左パネルの選び方に写す
 function adoptInstr(a) {
   const inst = instrOf(a);
   if (!inst) return;
   Object.assign(S, instrLevels(inst));
+  S.symTab = tabOf(S.pItem, S.pSym);
   syncProof();
   if (GROUP_OF[S.tool] === 'proof') { S.tool = proofTool(); renderToolbar(); }
 }
@@ -1093,12 +1098,10 @@ function applyProof() {
   const inst = instrOf(byId(S.selected));
   if (!inst) return setTool('proof');
   S.pPlace ||= 'std';
-  if (S.pItem) {
-    S.pMark ||= S.pItem === 'ins' ? 'none' : 'line';
-    if (S.pItem === 'del' && !DEL_ITEMS.includes(S.pSym)) S.pSym = 'トル';
-    syncProof();
-    convertInstr(inst);
-  }
+  S.pMark ||= 'line';
+  if (S.pItem === 'del' && !DEL_ITEMS.includes(S.pSym)) S.pSym = 'トル';
+  syncProof();
+  convertInstr(inst);
   if (GROUP_OF[S.tool] === 'proof') S.tool = proofTool();
   renderToolbar();
   refreshAll();
@@ -1125,22 +1128,22 @@ function headGap(q, vert) {
   return vert ? { v: true, x: S.insUp ? q[2] : q[0], y1: q[3], y2: q[3], x1: q[0], x2: q[2] } : { x: q[0], y1: q[1], y2: q[3] };
 }
 function convertInstr(inst) {
-  const { t, n } = inst, old = instrLevels(inst), item = S.pItem;
+  const { t, n } = inst, old = instrLevels(inst), item = S.pItem, ins = isCaretMark(), typing = item === 'text';
   const same = old.pItem === item && old.pPlace === S.pPlace && old.pMark === S.pMark
-    && (item === 'ins' ? old.insUp === S.insUp : item === 'edit' || old.pSym === S.pSym) && (n || item === 'sym' && !S.pSym);
+    && (!ins || old.insUp === S.insUp) && (typing || old.pSym === S.pSym) && (n || item === 'sym' && !S.pSym);
   if (same) return;
   let typed = null, cursor = null; // 入力中の文字とカーソル位置は引き継ぐ（確定はせずに閉じる）
   if (S.editor && (S.editor.id === n?.id || S.editor.id === t.id)) { typed = S.editor.ta.value.trim(); cursor = [S.editor.ta.selectionStart, S.editor.ta.selectionEnd]; S.editor.ta.remove(); S.editor = null; }
   else commitEditor();
   const p = S.pages[t.page];
-  const keeps = old.pItem === 'ins' || old.pItem === 'edit'; // 自分で入れた文字（指示の定型文は引き継がない）
+  const keeps = old.pItem === 'text'; // 自分で入れた文字（指示の定型文は引き継がない）
   const userText = keeps ? typed ?? n?.text ?? t.text ?? '' : t.userText || '';
   const quads = t.type === 'strike' ? t.quads || [t.rect] : null;
   // 挿入記号は、直前の範囲を覚えている（記号が範囲の先頭から動いていないときだけ使う）
   const atHead = (r) => r && Math.abs(r[0][t.vert ? 3 : 0] - t.pt[t.vert ? 1 : 0]) < 2;
   const range = quads || (atHead(t.range) ? t.range : null);
   let gap = null, target = null;
-  if (item === 'ins') {
+  if (ins) {
     // 挿入記号から作った取消線は、元の記号の位置を覚えている
     const at = quads && t.caretAt && t.caretAt[0] > t.rect[0] - 2 && t.caretAt[0] < t.rect[2] + 2 && t.caretAt[1] > t.rect[1] - 2 && t.caretAt[1] < t.rect[3] + 2 ? t.caretAt : null;
     gap = quads && !at ? headGap(quads[0], t.vert) : gapAt(p, toScreen(p, at || t.pt), at ? S.insUp : !!t.down);
@@ -1152,8 +1155,8 @@ function convertInstr(inst) {
   // 直前の状態（手で動かした位置・幅を含む）を、作り替えた先の印に覚えさせる（PDFを開いている間だけ・1つ前まで）
   const list = [t, n, t.type === 'caret' ? insertLineOf(t) : null].filter(Boolean);
   const snap = JSON.parse(JSON.stringify({ lv: old, list: list.map(({ prev, ...x }) => x) }));
-  const m = t.prev, want = item === 'edit' || item === 'ins' ? userText : S.pSym || '';
-  const back = m && m.lv.pItem === item && m.lv.pPlace === S.pPlace && m.lv.pMark === S.pMark && (item !== 'ins' || m.lv.insUp === S.insUp)
+  const m = t.prev, want = typing ? userText : S.pSym || '';
+  const back = m && m.lv.pItem === item && m.lv.pPlace === S.pPlace && m.lv.pMark === S.pMark && (!ins || m.lv.insUp === S.insUp)
     && (m.list.some((x) => x.id !== m.list[0].id && x.type !== 'line') || item === 'sym' && !want);
   dropInstr({ t, n });
   const before = new Set(S.annots);
@@ -1165,23 +1168,22 @@ function convertInstr(inst) {
     note = old2.find((x) => x !== mark && x.type !== 'line') || null;
     if (note) { note.text = want; fitText(note); }
     if (mark.type === 'caret') mark.text = want;
-  } else if (item === 'ins') {
+  } else if (ins) {
     const pt = gap ? gapPt(gap, S.insUp) : t.pt;
     mark = newAnnot('caret', p, { pt, ...(gap?.v || t.vert ? { vert: true } : {}), ...(S.insUp ? { down: true } : {}), ...(range ? { range } : {}) }, { noUndo: true });
     addInsertLine(p, mark, gap);
-    note = S.insMode === 'leader' ? addTraceCallout(p, mark, toScreen(p, pt), userText) : addInsertBeside(p, mark, userText);
-    mark.text = userText;
+    note = S.insMode === 'leader' ? addTraceCallout(p, mark, toScreen(p, pt), want) : addInsertBeside(p, mark, want);
+    mark.text = want;
   } else {
     const vert = t.type === 'strike' ? !!t.vert : !!t.vert;
     mark = newAnnot('strike', p, { rect: unionRect(target), ...(target.length > 1 ? { quads: target } : {}), ...(symKind()?.mark ? { mark: symKind().mark } : {}), ...(vert ? { vert: true } : {}) }, { noUndo: true });
-    const text = item === 'edit' ? userText : S.pSym || '';
-    if (item === 'edit' || text) {
+    if (typing || want) {
       const r = scrRect(p, target[0]);
-      note = addFixNote(p, mark, vert ? [r.x + r.w, r.y + r.h / 2] : [r.x + r.w / 2, r.y], text);
+      note = addFixNote(p, mark, vert ? [r.x + r.w, r.y + r.h / 2] : [r.x + r.w / 2, r.y], want);
     }
   }
   // 同じ形の指示どうしなら、手で調整した文字の位置・幅・大きさを引き継ぐ
-  if (!back && n && note && n.type === note.type && t.type === mark.type && (item !== 'ins' || old.insUp === S.insUp)) {
+  if (!back && n && note && n.type === note.type && t.type === mark.type && (!ins || old.insUp === S.insUp)) {
     for (const k of ['rect', 'anchor', 'fontSize', 'autoW', 'anchorL', 'anchorR', 'align']) if (n[k] !== undefined) note[k] = Array.isArray(n[k]) ? n[k].slice() : n[k];
     fitText(note);
   }
@@ -1194,31 +1196,33 @@ function convertInstr(inst) {
   select(sel.id, false);
   S.clicked = sel.id;
   refreshAll();
-  if (note && (item === 'ins' || item === 'edit')) {
+  if (note && typing) {
     openEditor(note, false);
     S.editor.ta.setSelectionRange(...(cursor || [userText.length, userText.length]));
   }
 }
-// 選択ツールの Alt＋クリック：文字の境目に挿入記号を置いて、校正ツール（挿入）へ
+// Alt＋クリック：文字の境目に挿入記号を置いて、校正ツールへ。体裁の指示（アキ・改行など）を選んでいればその文字、ほかは文字入力
 function altInsert(p, pt) {
   S.pPlace ||= 'std';
-  setItem('ins');
-  S.pMark ||= 'none';
+  if (!isCaretMark()) S.pMark = 'none';
+  if (!(S.pItem === 'sym' && SYMBOL_GROUPS[0][1].includes(S.pSym))) { S.pItem = 'text'; S.pSym = null; S.symTab = 'text'; }
   syncProof();
   const gap = gapAt(p, pt);
   if (!gap) return;
   const d = { start: toScreen(p, gapPt(gap, S.insUp)), gap };
   const caret = newCaret(p, d);
   addInsertLine(p, caret, gap);
-  const t = S.insMode === 'leader' ? addTraceCallout(p, caret, d.start, '') : addInsertBeside(p, caret, '');
+  const pre = S.pSym || '';
+  const t = S.insMode === 'leader' ? addTraceCallout(p, caret, d.start, pre) : addInsertBeside(p, caret, pre);
+  caret.text = pre;
   toProofTool(t.id);
-  openEditor(t, true);
+  if (!pre) openEditor(t, true);
 }
-// 選択ツールの Alt＋ドラッグ：なぞった文字に取消線と「トル」を入れて、校正ツール（削除）へ
+// Alt＋ドラッグ：なぞった文字に取消線と「トル」を入れて、校正ツールへ
 function altDelete(p, sel) {
   S.pPlace ||= 'std';
-  setItem('del');
-  S.pMark ||= 'line';
+  if (!S.pMark || isCaretMark()) S.pMark = 'line';
+  S.pItem = 'del'; S.symTab = 'del';
   if (!DEL_ITEMS.includes(S.pSym)) S.pSym = 'トル';
   syncProof();
   if (markSelection('strike', p, sel, 'del')) toProofTool(S.selected);
@@ -1381,7 +1385,7 @@ function onDown(e, p) {
   const hitA = !hEl && !draw ? hitAnnot(p, pt) : null;
   const hit = hitA ? { dataset: { id: hitA.id } } : null;
   // 校正の途中：Alt＋クリック／ドラッグ（上の処理）だけが効く
-  if (tool === 'proof' && !hEl && !hit) { status('校正：Alt＋クリックで挿入、Alt＋ドラッグで削除。左パネルで最後の項目まで選ぶと、その指示を入れられます'); return; }
+  if (tool === 'proof' && !hEl && !hit) { status('校正：Alt＋クリックで挿入記号、Alt＋ドラッグで校正指示。左パネルで指示箇所の表示と内容を選ぶと、その指示を入れられます'); return; }
   const symM = tool === 'symbol' && !!S.symbolText && S.symMark !== 'none'; // 指示に示し方（線・斜線・四角・下線）があるとき
   const markTool = symM ? symKind().type : { highlight: 'highlight', underline: 'underline', strike: 'strike' }[tool];
   // マーカー・取消線・赤字・トル：Alt＋ドラッグで、PDFの文字の近くなら文字をなぞって付ける（文字のない所は範囲指定）
@@ -1516,9 +1520,9 @@ function onMove(e) {
     if (dist <= 6 || S.insMode !== 'leader') return; // 標準はドラッグしても引出し線にしない
     const caret = newCaret(p, d);
     addInsertLine(p, caret, d.gap);
-    const pre = nextText('insert');
+    const pre = insText();
     d.a = addTraceCallout(p, caret, d.start, pre);
-    if (pre) { caret.text = pre; caret.modified = Date.now(); pushRecentText(pre); }
+    if (pre) { caret.text = pre; caret.modified = Date.now(); if (S.pItem === 'text') pushRecentText(pre); }
     Object.assign(d, { mode: 'calloutbox', creating: true });
     select(d.a.id, false);
   }
@@ -1598,9 +1602,9 @@ function onUp() {
   if (d.mode === 'insdown') {
     const caret = newCaret(p, d);
     addInsertLine(p, caret, d.gap);
-    const pre = nextText('insert');
+    const pre = insText();
     const t = S.insMode === 'leader' ? addTraceCallout(p, caret, d.start, pre) : addInsertBeside(p, caret, pre);
-    if (pre) { caret.text = pre; caret.modified = Date.now(); pushRecentText(pre); }
+    if (pre) { caret.text = pre; caret.modified = Date.now(); if (S.pItem === 'text') pushRecentText(pre); }
     select(t.id, false); refreshAll(); if (!pre) openEditor(t, true);
     return;
   }
@@ -2247,7 +2251,7 @@ function refitEditor(a) {
 function styleTarget() {
   const a = byId(S.selected);
   if (a && STYLE_DEFAULTS[a.type]) return { a, type: a.type };
-  const t = STYLE_DEFAULTS[S.tool] ? S.tool : S.tool === 'proof' ? (S.pItem === 'ins' ? 'callout' : 'symbol') : TRACE_TOOLS.includes(S.tool) ? 'callout' : S.lastDrawTool;
+  const t = STYLE_DEFAULTS[S.tool] ? S.tool : S.tool === 'proof' ? (isCaretMark() ? 'callout' : 'symbol') : TRACE_TOOLS.includes(S.tool) ? 'callout' : S.lastDrawTool;
   return { a: null, type: t };
 }
 // パレット：15色＋「＋」（標準の色ダイアログ）、その下に最近使った色
@@ -2619,35 +2623,32 @@ function renderPanel() {
   }
   // ---- 校正：階層ごとに、前の階層を選ぶまで無効（グレー）で表示
   if (proofOn) {
-    const item = S.pItem, ins = item === 'ins';
-    const onItem = !!S.pPlace, onMark = onItem && !!item, onLast = onMark && !!S.pMark;
+    const ins = isCaretMark();
+    const onMark = !!S.pPlace, onLast = onMark && !!S.pMark;
     const dim = (id, on) => $(id).classList.toggle('off', !on);
     $('#segPPlace').innerHTML = pTextBtns('place', S.pPlace, [['std', '標準：指示箇所のすぐ下に、指示テキストを直接書く', '標準', PI.posStd], ['leader', '引出し線：引出し線の先（余白）に、指示テキストを書く', '引出し線', PI.posLeader]]);
     $('#insLineH').value = S.insLineH; $('#fixSymH').value = S.fixH;
-    dim('#pLvItem', onItem);
-    $('#segPItem').innerHTML = pTextBtns('item', item, [['del', '削除：なぞった文字に印を付けて「トル」などを指示', '削除', PI.del], ['sym', '指示：なぞった文字に印を付けて、体裁・文字種・書体などを指示', '指示', PI.sym], ['edit', '修正：なぞった文字に印を付けて、修正後のテキストを入れる', '修正', PI.edit], ['ins', '挿入：文字の間に∧を置いて、入れる文字を指示', '挿入', PI.ins]], !onItem);
     dim('#pLvMark', onMark);
-    $('#segPMark').innerHTML = pBtns('mark', S.pMark, ins ? insMarkIcons()
-      : [['line', '取消線', PI.line], ['diag', '斜線', PI.diag], ['box', '囲い（四角囲み）', PI.box]], !onMark);
-    // 文字認識なしPDF用の設定：挿入は縦線の高さ、それ以外は標準のときの距離
+    const [[, noneTip, noneSvg], [, vTip, vSvg]] = insMarkIcons();
+    $('#segPMark').innerHTML = pTextBtns('mark', S.pMark, [['line', '取り消し（横線）', '横線', PI.line], ['diag', '取り消し（斜線）', '斜線', PI.diag], ['box', '囲い（四角囲み）', '囲い', PI.box], ['none', `挿入記号：${noneTip}`, '挿入', noneSvg], ['vline', `挿入記号：${vTip}`, '縦線', vSvg]], !onMark);
+    // 挿入記号の位置と、文字認識なしPDF用の設定
     show('#rowInsSide', ins);
     $('#segInsSide').querySelectorAll('button').forEach((b) => b.classList.toggle('sel', (b.dataset.v === 'up') === S.insUp));
-    show('#rowInsLineH', ins && S.pMark === 'vline');
-    show('#rowFixSymH', !!item && !ins && S.pPlace === 'std');
-    $('#lblPLast').textContent = item === 'del' ? '削除の指示' : item === 'sym' ? '指示' : ins ? '挿入するテキスト' : item === 'edit' ? '修正後のテキスト' : '指示の内容';
+    show('#rowInsLineH', S.pMark === 'vline');
+    show('#rowFixSymH', !!S.pMark && !ins && S.pPlace === 'std');
     dim('#pLvLast', onLast);
   }
   // 文字の入力欄：注釈をクリックしたときはその文字、ほかは「次に置く文字」。校正の挿入・修正では最下段、それ以外は独立した欄
   const et = editTarget(), nk = nextKey();
-  const inProof = g === 'proof' && !!nk;
-  show('#secNext', !inProof && !!(nk || et));
+  const textTab = proofOn && S.symTab === 'text';
+  const inProof = g === 'proof' && textTab && !!nk;
+  show('#secNext', !inProof && !!(nk || et) && !(g === 'proof' && nk && !et));
   const nb = $('#nextBox');
   const host = inProof ? $('#proofText') : $('#secNext');
   if (nb.parentElement !== host) host.append(nb);
   nb.hidden = !(nk || et);
-  $('#nextLabel').textContent = et ? txLabel(et) : inProof ? (S.pItem === 'ins' ? '挿入するテキスト' : '修正後のテキスト') : '次に置く文字';
+  $('#nextLabel').textContent = et ? txLabel(et) : inProof ? (isCaretMark() ? '挿入するテキスト' : S.pMark === 'box' ? '指示のテキスト' : '修正後のテキスト') : '次に置く文字';
   $('#proofText').hidden = !inProof;
-  $('#lblPLast').hidden = inProof; // 文字入力のときは欄の見出しだけを出す
   // 作図ツールでも、注釈をクリックしたら選択中のパネルを出す
   show('#propPanel', S.picks.size >= 2 || (!!a && (isSelTool(t) || S.clicked === a.id))); // 何も選んでいなければ出さない
   const styled = isSelTool(t) ? !!(a && STYLE_DEFAULTS[a.type]) : t === 'proof' || !!(STYLE_DEFAULTS[t] || TRACE_TOOLS.includes(t));
@@ -2675,53 +2676,50 @@ function symHint() {
     : `Alt＋文字をなぞる → ${mark}＋指示（${how}）。クリックは挿入記号`;
 }
 const symLabel = (x) => (x === SYM_INPUT ? '修正' : x);
-// 校正の項目（削除・指示・修正）を選び、中身を入れる（キー操作・登録・自由入力からも使う）
-// 項目を変えると中身をリセットし、示し方は 挿入／それ以外 で種類が違うので、またぐときだけリセット
-function setItem(v) {
-  if (S.pItem === v) return;
-  if ((S.pItem === 'ins') !== (v === 'ins')) S.pMark = null;
-  S.pItem = v; S.pSym = null;
-}
+// 定型の指示を選び、中身を入れる（登録・自由入力からも使う）
 function armSymbol(txt) {
-  setItem(txt === SYM_INPUT ? 'edit' : DEL_ITEMS.includes(txt) ? 'del' : 'sym');
-  if (txt !== SYM_INPUT) S.pSym = txt;
+  S.pItem = DEL_ITEMS.includes(txt) ? 'del' : 'sym';
+  S.pSym = txt;
   applyProof();
-  if (proofReady()) status(`指示「${symLabel(txt)}」：${symHint()}`);
-  else status('校正：左パネルで、残りの項目（位置・示し方）を選んでください');
+  if (proofReady()) status(`指示「${txt}」：${isCaretMark() ? 'Alt＋クリックで挿入記号と指示を置く' : symHint()}`);
+  else status('校正：左パネルで、指示箇所の表示を選んでください');
 }
-// 分類の一覧 [キー, 名前, 項目]。左に分類の縦タブ、右にその分類の指示を並べる
-const SYM_CATS = () => [...SYMBOL_GROUPS.map(([g, l]) => [g, g, l]), ['my', '登録', S.mySymbols]];
+// 内容の分類。左に縦タブ、右にその分類の中身（テキストは入力欄、ほかは定型の指示のボタン）
+const PROOF_TABS = () => [['text', 'テキスト', []], ['del', '削除', DEL_ITEMS], ...SYMBOL_GROUPS.map(([g, l]) => [g, g, l]), ['my', '登録', S.mySymbols]];
+// 分類を選ぶ：テキストはそれだけで内容が決まる。ほかは、指示を選んでいなければ中身を未選択にする（選択中の指示は、中身を押すまで変えない）
+function pickTab(k) {
+  S.symTab = k;
+  if (k === 'text') { S.pItem = 'text'; S.pSym = null; return applyProof(); }
+  if (!instrOf(byId(S.selected))) {
+    const item = k === 'del' ? 'del' : 'sym';
+    if (S.pItem !== item || tabOf(item, S.pSym) !== k) { S.pItem = item; S.pSym = null; }
+    return applyProof();
+  }
+  renderPanel();
+}
 function renderSymbols() {
-  const live = (S.pItem === 'del' || S.pItem === 'sym') && !!S.pMark;
-  $('#pLvSym').hidden = !live;
-  if (!live) return;
-  const del = S.pItem === 'del';
-  const cats = del ? [['del', '削除', DEL_ITEMS]] : SYM_CATS();
-  if (!cats.some(([k]) => k === S.symTab)) S.symTab = cats[0][0];
-  const tabKey = del ? 'del' : S.symTab;
-  const on = (x) => S.pSym === x;
+  const cats = PROOF_TABS();
+  if (!cats.some(([k]) => k === S.symTab)) S.symTab = 'text';
+  const [k, , list] = cats.find(([c]) => c === S.symTab);
+  $('#symCats').innerHTML = cats.map(([c, label]) => `<button data-k="${esc(c)}" class="${c === S.symTab ? 'sel' : ''}">${esc(label)}</button>`).join('');
+  for (const b of $('#symCats').querySelectorAll('button')) b.onclick = () => pickTab(b.dataset.k);
+  const grid = $('#symGrid');
+  grid.hidden = k === 'text';
+  if (grid.hidden) { grid.innerHTML = ''; return; }
   const known = cats.some(([, , l]) => l.includes(S.pSym));
-  const [k, , list] = cats.find(([c]) => c === tabKey);
-  const btn = (x, i, my) => `<button class="sym${on(x) ? ' active' : ''}" data-sym="${encodeURIComponent(x)}"></button>`;
-  const body = k !== 'my'
-    ? `<div class="symgrid">${list.map((x, i) => btn(x, i)).join('')}</div>`
-    : `<div class="symgrid">${list.map((x, i) => `<span class="mysym">${btn(x, i, true)}<button class="del" data-i="${i}" title="削除">×</button></span>`).join('')}</div>`
+  const btn = (x) => `<button class="sym${S.pSym === x ? ' active' : ''}" data-sym="${encodeURIComponent(x)}"></button>`;
+  grid.innerHTML = k !== 'my'
+    ? `<div class="symgrid">${list.map(btn).join('')}</div>`
+    : `<div class="symgrid">${list.map((x, i) => `<span class="mysym">${btn(x)}<button class="del" data-i="${i}" title="削除">×</button></span>`).join('')}</div>`
       + (list.length ? '' : '<p class="hint">よく使う指示・定型文を追加できます</p>')
       + `<div class="prow"><button id="btnAddMySym" class="small" title="選択中の注釈の文字、または任意の文字を追加">＋ 追加</button>
          <button id="btnFreeSym" class="small sym free${S.pSym && !known ? ' active' : ''}" title="任意の文字を指示として置く">自由入力…</button></div>`;
-  const tabs = cats.map(([c, label]) => `<button data-k="${esc(c)}" class="${c === S.symTab ? 'sel' : ''}">${esc(label)}</button>`).join('');
-  const html = `<div class="symside">${del ? '' : `<div class="symcats">${tabs}</div>`}<div class="symbody">${body}</div></div>`;
-  const grid = $('#symGrid');
-  grid.innerHTML = html;
   for (const b of grid.querySelectorAll('button[data-sym]')) {
-    b.textContent = symLabel(decodeURIComponent(b.dataset.sym));
+    b.textContent = decodeURIComponent(b.dataset.sym);
     b.onclick = () => armSymbol(decodeURIComponent(b.dataset.sym));
   }
   for (const b of grid.querySelectorAll('button.del')) {
     b.onclick = () => { S.mySymbols.splice(+b.dataset.i, 1); saveMySymbols(); renderSymbols(); };
-  }
-  for (const b of grid.querySelectorAll('button[data-k]')) {
-    b.onclick = () => { S.symTab = b.dataset.k; saveUi(); renderSymbols(); };
   }
   if ($('#btnAddMySym')) $('#btnAddMySym').onclick = addMySymbol;
   if ($('#btnFreeSym')) $('#btnFreeSym').onclick = () => {
@@ -2755,7 +2753,6 @@ function init() {
       case 'place': S.pPlace = v; break;
       case 'side': S.insUp = v === 'up'; break;
       case 'mark': S.pMark = v; break;
-      case 'item': setItem(v); break;
     }
     applyProof();
   };

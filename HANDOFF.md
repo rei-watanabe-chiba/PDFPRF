@@ -15,6 +15,10 @@
 - **上の修正のあと、全件は通していない**。そのあとの画面の変更（モード表示・上部バー・`#pages` の上の余白）も全件テスト未実行
 - 実行済みなのは `node tools/cdp-test.mjs`（簡単な確認）だけ
 
+## その後の変更（全件テスト未実行）
+- 校正パネルを「位置 → 指示箇所の表示（横線・斜線・囲い・挿入・縦線）→ 内容（テキスト・削除・体裁・文字種・書体・登録）」に組み直した（`S.pMark` が表示、`S.pItem` は text／del／sym）
+- tools/test/lib.js の `level('item', …)` は新しいパネルの操作に置き換えて合わせている。この変更後、テストは一度も最後まで流していない。古い構造を前提にした失敗が出る可能性がある
+
 ## クラウド（Linux）での注意
 - Edge の代わりに Chromium 系を使う：`EDGE=/usr/bin/chromium npm test`（パスは環境に合わせる。無ければ `npx @puppeteer/browsers install chrome-headless-shell@stable` などで入れる）
 - Node は 22 以上（tools/cdp.mjs が組み込みの WebSocket を使う）

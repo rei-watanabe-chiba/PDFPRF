@@ -33,7 +33,17 @@ function type(text) {
 }
 const press = async (el) => { if (!el || el.disabled) return false; const e = new MouseEvent('mousedown', { bubbles: true, cancelable: true }); el.dispatchEvent(e);
   if (!e.defaultPrevented) { if (el.matches('button,input,select,textarea')) el.focus(); else document.activeElement?.blur?.(); await nap(20); } if (!el.isConnected) return false; el.click(); return true; };
-const level = (lv, v) => press($(`#secProof button[data-lv="${lv}"][data-v="${v}"]`));
+const btnLv = (lv, v) => press($(`#secProof button[data-lv="${lv}"][data-v="${v}"]`));
+// 'item' は指示の内容の指定：ins＝挿入記号＋テキスト、edit＝取り消し＋テキスト、del＝削除の分類、sym＝体裁の分類
+const level = async (lv, v) => {
+  if (lv !== 'item') return btnLv(lv, v);
+  const caret = S.pMark === 'none' || S.pMark === 'vline';
+  if (v === 'ins' && !caret) await btnLv('mark', 'none');
+  else if (v !== 'ins' && (!S.pMark || caret)) await btnLv('mark', 'line');
+  await press($(`#symCats button[data-k="${v === 'del' ? 'del' : v === 'sym' ? '体裁' : 'text'}"]`));
+  const a = S.annots.find((x) => x.id === S.selected);
+  if ((v === 'del' || v === 'sym') && a && (a.link || a.type === 'strike' || a.type === 'caret')) await press($('#symGrid button[data-sym]'));
+};
 // 画面座標：n 番目の文字の中心
 function charPt(i, n) { const p = pg(i), c = p.chars[n]; const r = p.viewport.convertToViewportRectangle([c.x1, c.y1, c.x2, c.y2]); return [(r[0] + r[2]) / 2, (r[1] + r[3]) / 2]; }
 function annPt(a) {

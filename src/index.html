@@ -87,21 +87,19 @@
         <div class="lbl" title="指示テキストを置く位置">指示テキストの位置</div>
         <div class="seg tools" id="segPPlace"></div>
       </div>
-      <div id="pLvItem">
-        <div class="lbl">指示する項目</div>
-        <div class="seg tools" id="segPItem"></div>
-      </div>
       <div id="pLvMark">
-        <div class="lbl">指示箇所の示し方</div>
+        <div class="lbl">指示箇所の表示</div>
         <div class="seg tools" id="segPMark"></div>
         <div class="prow" id="rowInsSide" title="挿入記号を付ける側。横書きは行の下（∧）か上（∨）、縦書きは列の左（＞）か右（＜）"><span>記号の位置</span><div class="seg" id="segInsSide"><button data-lv="side" data-v="down">下付き</button><button data-lv="side" data-v="up">上付き</button></div></div>
         <div class="prow" id="rowInsLineH" title="*文字認識なしのPDF（スキャンなど）で、縦線を引く高さ。文字が読み取れる所では文字の高さに合わせます"><span>*文字認識なしの線設定</span><span><input type="number" id="insLineH" min="2" max="80" step="1"> pt</span></div>
         <div class="prow" id="rowFixSymH" title="*文字認識なしのPDF（スキャンなど）で、印（クリック位置）から指示の文字の上端までの距離。文字が読み取れる所では行の下端のすぐ下に書きます"><span>*文字認識なしの距離</span><span><input type="number" id="fixSymH" min="0" max="40" step="1"> pt</span></div>
       </div>
       <div id="pLvLast">
-        <div class="lbl" id="lblPLast"></div>
-        <div id="pLvSym" hidden><div id="symGrid"></div></div>
-        <div id="proofText" hidden></div>
+        <div class="lbl">指示の内容</div>
+        <div class="symside">
+          <div class="symcats" id="symCats"></div>
+          <div class="symbody"><div id="symGrid"></div><div id="proofText" hidden></div></div>
+        </div>
       </div>
     </section>
 

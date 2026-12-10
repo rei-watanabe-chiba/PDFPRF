@@ -55,49 +55,31 @@ const propStrike = (cur, withGroup) => `<h2>選択中：取消線</h2><section c
   <textarea></textarea>
   <div class="row"><button>${withGroup ? 'グループごと削除 (Del)' : '削除 (Del)'}</button></div></div></section>`;
 
-// 校正パネル：app.js の renderPanel と同じ作りの静的な写し。st = { place, mark, item, sym, tab }（階層：位置→項目→示し方→中身）
+// 校正パネル：app.js の renderPanel と同じ作りの静的な写し。st = { place, mark, tab, sym, up }（階層：位置→指示箇所の表示→内容）
 const proofCard = (st) => {
-  const { place, mark, item, sym } = st;
-  const ins = item === 'ins';
-  const onItem = !!place, onMark = onItem && !!item, onLast = onMark && !!mark;
-  const txt = (cur, list, on = true) => `<div class="seg tools">${list.map(([v, l, svg]) => `<button${cur === v ? ' class="sel"' : ''}${on ? '' : ' disabled'}><svg viewBox="0 0 24 24">${svg}</svg><span>${l}</span></button>`).join('')}</div>`;
-  const ic = (cur, list, on) => `<div class="seg tools">${list.map(([v, svg]) => `<button class="${cur === v ? 'sel' : ''}"${on ? '' : ' disabled'}><svg viewBox="0 0 24 24">${svg}</svg></button>`).join('')}</div>`;
-  const markList = ins ? insMarkIcons({ pPlace: place, insUp: !!st.up }).map(([v, , svg]) => [v, svg]) : [['line', PI.line], ['diag', PI.diag], ['box', PI.box]];
-  const lbl = item === 'del' ? '削除の指示' : item === 'sym' ? '指示' : ins ? '挿入するテキスト' : item === 'edit' ? '修正後のテキスト' : '指示の内容';
-  const typing = (ins && mark) || item === 'edit';
-  let last = '';
-  if (onLast && item === 'del') last = `<div class="symside"><div class="symbody"><div class="symgrid">${DEL_ITEMS.map((x) => `<button class="sym${sym === x ? ' active' : ''}">${x}</button>`).join('')}</div></div></div>`;
-  else if (onLast && item === 'sym') {
-    const cats = [...SYMBOL_GROUPS, ['登録', ['以下同', '要確認', 'ママ']]];
-    const items = cats.find(([c]) => c === (st.tab || cats[0][0]))[1];
-    const tabs = cats.map(([c]) => `<button class="${c === (st.tab || cats[0][0]) ? 'sel' : ''}">${c}</button>`).join('');
-    const extra = (st.tab === '登録') ? '<div class="prow"><button class="small">＋ 追加</button><button class="small sym free">自由入力…</button></div>' : '';
-    last = `<div class="symside"><div class="symcats">${tabs}</div><div class="symbody"><div class="symgrid">${items.map((x) => `<button class="sym${sym === x ? ' active' : ''}">${x}</button>`).join('')}</div>${extra}</div></div>`;
-  } else if (typing) last = `<div class="lbl">${ins ? '挿入するテキスト' : '修正後のテキスト'}</div><textarea rows="2" placeholder="文字を入れて、PDFをクリック"></textarea>`;
-  const rowSide = ins ? `<div class="prow"><span>記号の位置</span><div class="seg"><button${st.up ? '' : ' class="sel"'}>下付き</button><button${st.up ? ' class="sel"' : ''}>上付き</button></div></div>` : '';
-  const rowIns = ins && mark === 'vline' ? '<div class="prow"><span>*文字認識なしの線設定</span><span><input type="number" value="12"> pt</span></div>' : '';
-  const rowFix = item && !ins && place === 'std' ? '<div class="prow"><span>*文字認識なしの距離</span><span><input type="number" value="2"> pt</span></div>' : '';
-  const itemList = [['del', '削除', PI.del], ['sym', '指示', PI.sym], ['edit', '修正', PI.edit], ['ins', '挿入', PI.ins]];
+  const { place, mark, sym } = st, tab = st.tab || 'text';
+  const caret = mark === 'none' || mark === 'vline';
+  const btns = (cur, list, on = true) => `<div class="seg tools">${list.map(([v, l, svg]) => `<button${cur === v ? ' class="sel"' : ''}${on ? '' : ' disabled'}><svg viewBox="0 0 24 24">${svg}</svg><span>${l}</span></button>`).join('')}</div>`;
+  const [none, vline] = insMarkIcons({ pPlace: place, insUp: !!st.up }).map(([, , svg]) => svg);
+  const tabs = [['text', 'テキスト', []], ['del', '削除', DEL_ITEMS], ...SYMBOL_GROUPS.map(([g, l]) => [g, g, l]), ['my', '登録', ['以下同', '要確認', 'ママ']]];
+  const list = tabs.find(([k]) => k === tab)[2];
+  const body = tab === 'text' ? '<textarea rows="2" placeholder="テキストを入れて、PDFをクリック"></textarea>'
+    : `<div class="symgrid">${list.map((x) => `<button class="sym${sym === x ? ' active' : ''}">${x}</button>`).join('')}</div>${tab === 'my' ? '<div class="prow"><button class="small">＋ 追加</button><button class="small sym free">自由入力…</button></div>' : ''}`;
+  const side = caret ? `<div class="prow"><span>記号の位置</span><div class="seg"><button${st.up ? '' : ' class="sel"'}>下付き</button><button${st.up ? ' class="sel"' : ''}>上付き</button></div></div>` : '';
+  const line = mark === 'vline' ? '<div class="prow"><span>*文字認識なしの線設定</span><span><input type="number" value="12"> pt</span></div>' : '';
+  const fix = mark && !caret && place === 'std' ? '<div class="prow"><span>*文字認識なしの距離</span><span><input type="number" value="2"> pt</span></div>' : '';
   return `<h2>校正</h2><section class="ctx">
-    <div><div class="lbl">指示テキストの位置</div>${txt(place, [['std', '標準', PI.posStd], ['leader', '引出し線', PI.posLeader]])}</div>
-    <div class="${onItem ? '' : 'off'}"><div class="lbl">指示する項目</div>${txt(item, itemList, onItem)}</div>
-    <div class="${onMark ? '' : 'off'}"><div class="lbl">指示箇所の示し方</div>${ic(mark, markList, onMark)}${rowSide}${rowIns}${rowFix}</div>
-    <div class="${onLast ? '' : 'off'}">${typing ? '' : `<div class="lbl">${lbl}</div>`}${last}</div></section>`;
+    <div><div class="lbl">指示テキストの位置</div>${btns(place, [['std', '標準', PI.posStd], ['leader', '引出し線', PI.posLeader]])}</div>
+    <div><div class="lbl">指示箇所の表示</div>${btns(mark, [['line', '横線', PI.line], ['diag', '斜線', PI.diag], ['box', '囲い', PI.box], ['none', '挿入', none], ['vline', '縦線', vline]])}${side}${line}${fix}</div>
+    <div class="${mark ? '' : 'off'}"><div class="lbl">指示の内容</div><div class="symside"><div class="symcats">${tabs.map(([k, n]) => `<button class="${k === tab ? 'sel' : ''}">${n}</button>`).join('')}</div><div class="symbody">${body}</div></div></div></section>`;
 };
-const PN = { std: '標準', leader: '引出し線' }, MN = { line: '取消線', diag: '斜線', box: '囲い', none: '記号のみ', vline: '縦線あり' };
 const proofCards = [
-  ['起動直後（位置＝標準）', proofCard({ place: 'std' }), '位置は標準が選択済み。項目を選ぶまで次の階層はグレー'],
-  ['位置＝引出し線', proofCard({ place: 'leader' })],
-  ...[['del', '削除'], ['sym', '指示'], ['edit', '修正'], ['ins', '挿入']].map(([i, n]) => [`項目＝${n}（示し方は未選択）`, proofCard({ place: 'std', item: i }), '次の階層：指示箇所の示し方']),
-  ...['std', 'leader'].flatMap((p) => ['none', 'vline'].map((m) => [`挿入：${PN[p]}＋${MN[m]}`, proofCard({ place: p, item: 'ins', mark: m }), m === 'vline' ? '縦線の高さ（文字認識なし用）の欄も出る。最後の階層（文字入力）まで有効' : '']))
-  ,
-  ['挿入：上付き＋縦線あり', proofCard({ place: 'std', item: 'ins', mark: 'vline', up: true }), '記号の位置＝上付き（横書きは∨、縦書きは列の右に＜）。下付きは縦書きなら列の左に＞'],
-  ...['line', 'diag', 'box'].map((m) => [`削除：示し方＝${MN[m]}（中身は未選択）`, proofCard({ place: 'std', item: 'del', mark: m }), m === 'line' ? '削除の中身を選ぶまでPDFには入らない' : '']),
-  ['削除：トル選択済み', proofCard({ place: 'leader', item: 'del', mark: 'box', sym: 'トル' }), '最後まで選んだので、PDFに入れられる'],
-  ...SYMBOL_GROUPS.map(([c]) => [`指示：${c}`, proofCard({ place: 'std', item: 'sym', mark: 'box', tab: c, sym: c === SYMBOL_GROUPS[0][0] ? SYMBOL_GROUPS[0][1][0] : undefined })]),
-  ['指示：登録', proofCard({ place: 'std', item: 'sym', mark: 'box', tab: '登録' })],
-  ['修正：示し方＝取消線', proofCard({ place: 'std', item: 'edit', mark: 'line' }), '修正後のテキストの入力欄が最後の階層'],
+  ['起動直後（位置＝標準）', proofCard({ place: 'std' }), '指示箇所の表示を選ぶまで、内容はグレー'],
+  ...[['line', '取り消し（横線）'], ['diag', '取り消し（斜線）'], ['box', '囲い'], ['none', '挿入記号'], ['vline', '挿入記号＋縦線']].map(([m, n]) => [`表示＝${n}`, proofCard({ place: 'std', mark: m })]),
+  ['引出し線＋挿入記号（上付き）', proofCard({ place: 'leader', mark: 'vline', up: true })],
+  ...[['del', '削除', 'トル'], ...SYMBOL_GROUPS.map(([g, l]) => [g, g, l[0]]), ['my', '登録', '要確認']].map(([t, n, x]) => [`内容＝${n}`, proofCard({ place: 'std', mark: 'line', tab: t, sym: x })]),
 ];
+
 // 注記パネル：テキスト・図形・マーカー・線引き・付箋
 const annoCard = (kind, sub) => {
   const hide = ['rowTextForm', 'rowShape', 'rowLineKind'].filter((r) => r !== { text: 'rowTextForm', shape: 'rowShape', line: 'rowLineKind' }[kind]);
@@ -147,44 +129,6 @@ const TOOLS = [
 ];
 const row = (items) => `<div class="m-row">${items.map(([t, b, n]) => panel(t, b, n)).join('')}</div>`;
 
-// ---- 検討中：指示の体裁を「挿入記号」で扱う校正ルールに合わせた、校正パネルの組み直し案
-const NEW_PROOF = (() => {
-  const ins = insMarkIcons({ pPlace: 'std', insUp: false }).map(([, , svg]) => svg); // [記号のみ, 縦線あり]
-  const btn = (list, cur) => `<div class="seg tools">${list.map(([v, l, svg]) => `<button${v === cur ? ' class="sel"' : ''}><svg viewBox="0 0 24 24">${svg}</svg>${l ? `<span>${l}</span>` : ''}</button>`).join('')}</div>`;
-  const lv = (n, title, body) => `<div><div class="lbl">${n} ${title}</div>${body}</div>`;
-  const pos = lv('①', '指示テキストの位置', btn([['std', '標準', PI.posStd], ['leader', '引出し線', PI.posLeader]], 'std'));
-  const side = '<div class="prow"><span>記号の位置</span><div class="seg"><button class="sel">下付き</button><button>上付き</button></div></div>';
-  const grid = (list, on) => `<div class="symgrid">${list.map((x) => `<button class="sym${x === on ? ' active' : ''}">${x}</button>`).join('')}</div>`;
-  const area = (ph, v = '') => `<textarea rows="2" placeholder="${ph}">${v}</textarea>`;
-  const [LAYOUT, KIND, FACE] = SYMBOL_GROUPS.map(([, l]) => l);
-  // 示し方ごとに選べる中身
-  const CONTENT = {
-    cut: { text: ['修正後の文字', '修正'], groups: [['削除', DEL_ITEMS]] },
-    box: { text: ['指示を自由に入力', ''], groups: [['文字種', KIND], ['書体', FACE]] },
-    ins: { text: ['挿入する文字', '挿入'], groups: [['体裁', LAYOUT]] },
-  };
-  const mark2 = (m) => lv('②', '指示箇所の表示', btn([['cut', '取り消し', PI.line], ['box', '囲い', PI.box], ['ins', '挿入記号', ins[0]]], m));
-  const detail = (m) => (m === 'cut' ? lv('③', '線の形', btn([['line', '横線', PI.line], ['diag', '斜線', PI.diag]], 'line'))
-    : m === 'ins' ? lv('③', '挿入記号の形', btn([['none', '記号のみ', ins[0]], ['v', '縦線あり', ins[1]]], 'none') + side)
-      : '<div class="off"><div class="lbl">③ 形（囲いは選ぶものなし）</div></div>');
-  const tabs = (n, m) => {
-    const c = CONTENT[m], names = [...(c.text[1] ? [c.text[1]] : []), ...c.groups.map(([g]) => g), '登録'], first = names[0];
-    const body = c.text[1] ? area(c.text[0]) : grid(c.groups[0][1], c.groups[0][1][0]);
-    return lv(n, '指示の内容', `<div class="symside"><div class="symcats">${names.map((x) => `<button${x === first ? ' class="sel"' : ''}>${x}</button>`).join('')}</div><div class="symbody">${body}</div></div>`);
-  };
-  const box = (n, m) => {
-    const c = CONTENT[m];
-    return lv(n, '指示の内容', area(c.text[0]) + c.groups.map(([g, l]) => `<div class="m-gl">${g}</div>${grid(l)}`).join('') + '<div class="m-gl">登録</div>' + grid(['以下同', '要確認', 'ママ', '＋']));
-  };
-  const one = (m) => lv('②', '指示箇所の表示', btn([['line', '横線', PI.line], ['diag', '斜線', PI.diag], ['box', '囲い', PI.box], ['ins', '挿入', ins[0]], ['v', '縦線', ins[1]]], m === 'cut' ? 'line' : m) + (m === 'ins' ? side : ''));
-  const card = (body) => `<h2>校正</h2><section class="ctx">${pos}${body}</section>`;
-  const states = [['cut', '取り消し'], ['box', '囲い'], ['ins', '挿入記号']];
-  return [
-    ['案1　段階式（分類タブ）', 'いまの操作に近い。示し方で選べる分類だけが出る。中身までのクリックはやや多い', (m) => card(mark2(m) + detail(m) + tabs('④', m))],
-    ['案2　入力欄＋定型ボタン', '分類タブをなくし、入力欄と定型を一度に見せる。定型を押すと欄に入る', (m) => card(mark2(m) + detail(m) + box('④', m))],
-    ['案3　記号を一列（おすすめ）', '②と③を1段にまとめ、記号を直接選ぶ。中身は案2と同じ。段数がいちばん少ない', (m) => card(one(m) + box('③', m))],
-  ].map(([title, note, make]) => `<h3>${title}</h3><p class="m-s">${note}</p>${row(states.map(([m, n]) => [`②＝${n}`, make(m)]))}`).join('');
-})();
 const page = `<!DOCTYPE html>
 <html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>PDF校正ツール デザインモック</title>
@@ -219,8 +163,6 @@ aside.m-aside { width: 236px !important; height: auto !important; box-sizing: bo
 <h1>PDF校正ツール デザインモック</h1>
 <p class="m-s">左パネルの部品・文言は実際の画面（src/index.html・src/style.css・src/app.js）から作っています。選択肢ごとの全パターンを並べています。更新: ${new Date().toISOString().slice(0, 16).replace('T', ' ')} UTC</p>
 ${PROPOSALS.length ? `<h2>検討中の案</h2>${row(PROPOSALS)}` : ''}
-<h2>検討中：校正パネルの組み直し（挿入記号のルール）</h2>
-${NEW_PROOF}
 ${TOOLS.map(([name, items]) => `<h2>${name}（${items.length}パターン）</h2>${row(items)}`).join('\n')}
 </body></html>`;
 
