@@ -9,7 +9,7 @@
 - src/index.html / src/style.css
 - build.mjs → dist/PDF校正ツール.html（約4.8MB。pdf.js・ワーカー・CMap・フォントを埋め込み）
 - samples/sample.pdf（「入力と署名」の文字 "test" 入り）、samples/sample_form.pdf（フォーム）
-- tools/cdp-test.mjs（配布版の自動確認）、tools/smoke.js（その既定テスト）
+- tools/test.mjs・tools/test/（配布版の自動テスト）、tools/cdp-test.mjs と tools/smoke.js（単発の確認）、tools/cdp.mjs（両方の共通処理）
 
 ## 読み方（トークン節約）
 - node_modules/、dist/、package-lock.json は読まない
@@ -21,6 +21,7 @@
   `(echo "var PDFLib={};"; cat src/app.js) | sed 's#\.\./node_modules#./node_modules#' > "$TEMP/c.mjs"; node --check "$TEMP/c.mjs"`
 - ビルド: `node build.mjs`（機能を変えたら最後に必ず実行して dist を更新）
 - 配布版の確認: `node tools/cdp-test.mjs [テストJS]`（headless Edge で file:// を開き `RESULT ...` を表示）
+- 自動テスト: `npm test`（ビルド＋全件）。機能を直したら実行し、不具合を直したら tools/test/regress.test.js に再現を足す
 
 ## 動作確認
 - 開発サーバー: preview_start name "pdfediter"（.claude/launch.json、ポート8766）

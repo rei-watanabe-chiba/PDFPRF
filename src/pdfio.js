@@ -224,6 +224,17 @@ export async function importPdf(bytes, opts = {}) {
   const off0 = D0 instanceof PDFDict && D0.lookup(N('OFF'));
   if (off0 instanceof PDFArray) off0.asArray().forEach((r) => offOcgs.add(String(r)));
 
+  // このツールが保存したレイヤーの一覧：順番・名前・色・表示状態（注釈のない空のレイヤーも）を復元する
+  const saved = doc.catalog.lookup(N('ProofLayers'));
+  if (saved instanceof PDFArray) {
+    for (const item of saved.asArray()) {
+      const d = L(item);
+      if (!(d instanceof PDFDict)) continue;
+      const lname = text(d, 'Name');
+      if (lname) getLayer(lname, text(d, 'Color') || DEFAULT_COLOR, text(d, 'Visible') !== 'off');
+    }
+  }
+
   // 返信 (IRT) 関係にある注釈は対象外
   const irtTargets = new Set();
   for (const page of doc.getPages()) {
@@ -278,7 +289,9 @@ export async function importPdf(bytes, opts = {}) {
         lname = text(oc, 'Name') || lname;
         if (ocRef instanceof PDFRef) { removedOcgs.add(String(ocRef)); visible = !offOcgs.has(String(ocRef)); }
       }
-      a.layer = getLayer(lname || DEFAULT_LAYER, lname ? a.color : DEFAULT_COLOR, visible).id;
+      const layer = getLayer(lname || DEFAULT_LAYER, lname ? a.color : DEFAULT_COLOR, visible);
+      if (oc instanceof PDFDict && ocRef instanceof PDFRef) layer.visible = visible; // PDFレイヤーの表示状態を優先する
+      a.layer = layer.id;
       // グループ：このツールの /ProofGroup、なければ標準の /IRT（RT=Group）の親
       const pg = text(d, 'ProofGroup');
       if (o instanceof PDFRef) refToId.set(String(o), a.id);
@@ -431,11 +444,14 @@ export async function importPdf(bytes, opts = {}) {
           fill: c && c.length === 3 ? rgbToHex(c) : null, width: bs instanceof PDFDict || border ? width : 1,
         };
         const cl = nums(d.get(N('CL')));
+        const own = text(d, 'ProofType'); // このツールが記録した種類
+        if (text(d, 'ProofAutoW')) m.autoW = true;
         if (name(d, 'IT') === 'FreeTextCallout' && cl && cl.length >= 4) {
           const rd = nums(d.get(N('RD'))) || [0, 0, 0, 0];
           return { ...m, type: 'callout', anchor: [cl[0], cl[1]], rect: [r[0] + rd[0], r[1] + rd[1], r[2] - rd[2], r[3] - rd[3]] };
         }
-        return { ...m, type: nm.startsWith('proof-sym') || m.align === 1 ? 'symbol' : 'freetext', rect: r };
+        const type = own === 'freetext' || own === 'symbol' ? own : nm.startsWith('proof-sym') || m.align === 1 ? 'symbol' : 'freetext';
+        return { ...m, type, rect: r };
       }
       default: return null;
     }
@@ -630,6 +646,7 @@ export async function exportPdf(baseBytes, annots0, layers, opts = {}) {
           break;
         }
         d.QuadPoints = qs.flatMap((q) => { const c = corners(q, pageRot); return [...c.tl, ...c.tr, ...c.bl, ...c.br]; }).map(f);
+        if (a.type !== 'highlight') d.BS = bs; // 取消線・下線の線幅
         rect = [x1, y1, x2, y2];
         if (a.type === 'highlight') {
           // 乗算＋半透明：乗算に対応しないビューアでも下の文字が透けるように
@@ -677,6 +694,8 @@ export async function exportPdf(baseBytes, annots0, layers, opts = {}) {
       }
       case 'freetext': case 'symbol': case 'callout': {
         d.Subtype = 'FreeText';
+        d.ProofType = PDFString.of(a.type);
+        if (a.autoW) d.ProofAutoW = PDFString.of('on');
         const fo = fontOf(a);
         d.DA = PDFString.of(`/${fo.key} ${f(a.fontSize)} Tf ${col} rg`);
         d.DS = PDFString.of(`font: ${f(a.fontSize)}pt ${fo.pdf}; text-align:${a.align === 1 ? 'center' : 'left'}; color:${a.color.toUpperCase()}`);
@@ -719,6 +738,10 @@ export async function exportPdf(baseBytes, annots0, layers, opts = {}) {
     const pr = groupRef.get(gid);
     if (pr) { od.set(N('IRT'), pr); od.set(N('RT'), N('Group')); }
   }
+  // レイヤーの一覧を保存する（開き直したときに順番・色・空のレイヤーも戻せるように）
+  doc.catalog.set(N('ProofLayers'), ctx.obj(layers.map((l) => ctx.obj({
+    Name: PDFHexString.fromText(l.name), Color: PDFString.of(l.color), Visible: PDFString.of(l.visible ? 'on' : 'off'),
+  }))));
   if (opts.fields?.size) applyFields(doc, opts.fields, fontRefFor(FONTS.gothic), hex16);
   return { bytes: await doc.save({ updateFieldAppearances: false }), count: annots.length, skipped };
 }

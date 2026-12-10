@@ -219,7 +219,7 @@ const SVGNS = 'http://www.w3.org/2000/svg';
 
 const S = {
   fileName: '', baseBytes: null, pdf: null, pages: [], annots: [], layers: [], activeLayer: null,
-  tool: 'select', selected: null, single: false, picks: new Set(), openGroups: new Set(), zoom: 1, undo: [], redo: [], drag: null, editor: null, dirty: false,
+  tool: 'select', selected: null, single: false, picks: new Set(), openGroups: new Set(), zoom: 1, undo: [], redo: [], drag: null, editor: null, saved: '',
   fields: new Map(), // 編集したフォームフィールドの値（フィールド名 → { kind, value }）
   styles: loadStyles(), lastDrawTool: 'callout', space: false, altLatch: false, altDown: false,
   symbolText: 'トル', mySymbols: loadMySymbols(),
@@ -268,11 +268,17 @@ function status(msg, ms = 2500) {
   clearTimeout(status.t); status.t = setTimeout(() => el.classList.remove('show'), ms);
 }
 
+// ---------------------------------------------------------------- 未書き出しの確認
+// 開いた時点・書き出した時点の内容と比べる。画面内だけで使う項目（選び直し用の記憶など）は比べない
+const MEMO_KEYS = ['prev', 'pending', 'userText', 'range', 'caretAt', 'modified'];
+const snapshot = () => JSON.stringify([S.annots, S.layers, [...S.fields]], (k, v) => (MEMO_KEYS.includes(k) ? undefined : v));
+const hasUnsaved = () => !!S.baseBytes && S.saved !== snapshot();
+
 // ---------------------------------------------------------------- 履歴
 function pushUndo() {
   S.undo.push(JSON.stringify({ a: S.annots, l: S.layers }));
   if (S.undo.length > 200) S.undo.shift();
-  S.redo = []; S.dirty = true;
+  S.redo = [];
 }
 function restore(from, to) {
   if (!from.length) return;
@@ -282,7 +288,7 @@ function restore(from, to) {
   if (!S.layers.some((l) => l.id === S.activeLayer)) S.activeLayer = S.layers[0]?.id;
   if (S.selected && !byId(S.selected)) S.selected = null;
   S.picks.clear();
-  S.dirty = true; refreshAll();
+  refreshAll();
 }
 
 // ---------------------------------------------------------------- 座標変換
@@ -300,7 +306,8 @@ function localPt(e, p) { const r = p.svg.getBoundingClientRect(); return [e.clie
 
 // ---------------------------------------------------------------- 開く
 async function openBytes(bytes, name) {
-  if (S.dirty && S.annots.length && !confirm('未書き出しの注釈があります。破棄して開きますか？')) return;
+  commitEditor();
+  if (hasUnsaved() && !confirm('未書き出しの変更があります。破棄して開きますか？')) return;
   status('読み込み中…', 60000);
   await workerReady;
   let res;
@@ -317,7 +324,11 @@ async function openBytes(bytes, name) {
   // 基本は1レイヤー（必要ならレイヤー一覧の＋で追加）
   if (!S.layers.length) S.layers.push({ id: 'Lp1', name: DEFAULT_LAYER, color: DEFAULT_COLOR, visible: true });
   S.activeLayer = S.layers[0].id;
-  S.undo = []; S.redo = []; S.selected = null; S.dirty = false; S.fields = new Map();
+  S.undo = []; S.redo = []; S.selected = null; S.fields = new Map();
+  // 前のPDFの選択や操作中の状態は持ち越さない
+  S.textSel = null; S.clicked = null; S.hover = null; S.drag = null; S.single = false;
+  S.picks.clear(); S.openGroups.clear(); S.collapsed?.clear(); S.collapsedPages?.clear();
+  S.saved = snapshot();
   cancelThumbs();
   await S.pdf?.destroy();
   S.pdf = await pdfjsLib.getDocument(docParams(S.baseBytes)).promise;
@@ -328,6 +339,7 @@ async function openBytes(bytes, name) {
   await buildPages();
   buildThumbs();
   refreshAll();
+  S.saved = snapshot(); // 開いた直後の内容を「変更なし」の基準にする
   const nfs = res.fillSign?.boxes.length || 0;
   const msg = [];
   if (res.annots.length - nfs) msg.push(`既存の注釈 ${res.annots.length - nfs}件`);
@@ -463,7 +475,6 @@ function onFieldEdit(kind, name, src) {
   const value = fieldValueOf(kind, src);
   if (kind === 'radio' && value === null) return;
   S.fields.set(name, { kind, value });
-  S.dirty = true;
   // 同じ名前のフィールド（別ページ・別ウィジェット）にも反映
   for (const p of S.pages) for (const { el } of p.fieldEls || []) {
     if (el === src || el.dataset.field !== name) continue;
@@ -562,6 +573,11 @@ function nearestChar(p, pt, tol = Infinity) {
     if (dd < bd) { bd = dd; best = i; }
   });
   return bd * sc <= tol ? best : -1;
+}
+// 画面上で tol px 以内に文字があるか（行の選び分けのような縦方向の重み付けはしない。行と行のすき間は「文字の近く」）
+function charNear(p, pt, tol) {
+  const [x, y] = toPdf(p, pt), t = tol / p.viewport.scale;
+  return !!p.chars?.some((c) => Math.hypot(Math.max(c.x1 - x, 0, x - c.x2), Math.max(c.y1 - y, 0, y - c.y2)) <= t);
 }
 // 選択範囲を行ごとの枠（PDF座標 [x1,y1,x2,y2]）にまとめる
 function selLines(p, sel) {
@@ -1282,6 +1298,11 @@ const isDraw = (e) => (!!e.altKey !== S.altLatch) && !(!e.altKey && hasMod(e));
 const isAltSel = (t) => isSelTool(t) || t === 'proof';
 // 画面の見た目（十字カーソルなど）。キーの状態だけで決める
 const drawLook = () => S.altDown !== S.altLatch && !isSelTool(S.tool) && S.tool !== 'pan';
+const MODES = {
+  sel: { name: '選択モード', tip: '' },
+  proof: { name: '校正モード', tip: '<kbd>Alt</kbd>＋クリックで挿入／<kbd>Alt</kbd>＋ドラッグで指示' },
+  anno: { name: '注記モード', tip: '<kbd>Alt</kbd>を押しながらクリック・ドラッグで書き込む' },
+};
 function syncMode() {
   const on = drawLook(), mk = on && ['highlight', 'underline', 'strike'].includes(S.tool);
   for (const p of S.pages) {
@@ -1293,6 +1314,11 @@ function syncMode() {
     b.classList.toggle('on', S.altLatch); b.classList.toggle('held', S.altDown && !S.altLatch);
     b.disabled = S.tool === 'pan';
     b.setAttribute('aria-pressed', S.altLatch ? 'true' : 'false');
+    // ボタンはいまのモード（選んでいるツール）を示し、校正・注記では右に Alt の使い方を出す
+    const m = MODES[S.tool === 'pan' || isSelTool(S.tool) ? 'sel' : S.tool === 'proof' || ['symbol', 'insert'].includes(S.tool) ? 'proof' : 'anno'];
+    $('#btnAltText').textContent = m.name;
+    const chip = $('#altChip');
+    if (chip.dataset.mode !== m.name) { chip.dataset.mode = m.name; chip.innerHTML = m.tip; chip.hidden = !m.tip; }
   }
 }
 function setAltDown(on) { if (S.altDown !== on) { S.altDown = on; setHover(null); syncMode(); } }
@@ -1460,7 +1486,7 @@ function onMove(e) {
   const pt = localPt(e, d.p), p = d.p;
   if (d.mode === 'textsel') {
     // マーカー系：最初の1文字のまま、文字のない所へドラッグしたら、その範囲を指定する
-    if (d.range && S.textSel.i0 === S.textSel.i1 && Math.hypot(pt[0] - d.start[0], pt[1] - d.start[1]) > 6 && nearestChar(p, pt, 16) < 0) {
+    if (d.range && S.textSel.i0 === S.textSel.i1 && Math.hypot(pt[0] - d.start[0], pt[1] - d.start[1]) > 6 && !charNear(p, pt, 16)) {
       const { tool, symM } = d.range, k = symM ? symKind() : null;
       S.textSel = null;
       const a = newAnnot(k ? k.type : tool, p, { rect: pdfRect(p, d.start, d.start), ...(k?.mark ? { mark: k.mark } : {}) });
@@ -1503,6 +1529,9 @@ function onMove(e) {
     case 'move': {
       if (!d.moved) return;
       const s0 = toPdf(p, d.start);
+      // 前の位置でそろえた結果を持ち越さないよう、毎回ドラッグ前の状態から動かす
+      replaceProps(a, d.orig);
+      for (const [m, o] of d.group || []) replaceProps(m, o);
       moveAnnot(a, d.orig, cur[0] - s0[0], cur[1] - s0[1], d.boxOnly);
       if (d.direct) {
         snapToText(p, a, d.orig);
@@ -1531,6 +1560,7 @@ function onMove(e) {
     }
     default:
       if (BOX_HANDLES.includes(d.mode) && d.box) {
+        if (!d.creating && d.orig) replaceProps(a, d.orig);
         resizeBox(d, pt);
         if (MARK_TYPES.includes(a.type) && !d.creating) snapMarkRect(p, a); // 大きさを変えたときも文字にそろえる
       }
@@ -1577,9 +1607,9 @@ function onUp() {
     // 移動・変形の確定：変更前の状態を履歴へ
     const all = [[a, d.orig], ...(d.group || [])];
     const curs = all.map(([m]) => JSON.parse(JSON.stringify(m)));
-    all.forEach(([m, o]) => Object.assign(m, o));
+    all.forEach(([m, o]) => replaceProps(m, o));
     pushUndo();
-    all.forEach(([m], i) => Object.assign(m, curs[i]));
+    all.forEach(([m], i) => replaceProps(m, curs[i]));
   }
   a.modified = Date.now();
   if (d.creating) {
@@ -1675,6 +1705,11 @@ function snapAnchor(p, a, pt, cur) {
     if (Math.hypot(q[0] - pt[0], q[1] - pt[1]) < 10) return t;
   }
   return cur;
+}
+// 注釈の中身を src の内容に丸ごと置き換える（src にない項目は消す）
+function replaceProps(a, src) {
+  for (const k of Object.keys(a)) if (!(k in src)) delete a[k];
+  Object.assign(a, JSON.parse(JSON.stringify(src)));
 }
 function moveAnnot(a, o, dx, dy, boxOnly = false) {
   const mv = (q) => [q[0] + dx, q[1] + dy];
@@ -1983,6 +2018,12 @@ function renderProps() {
 }
 
 // ---- レイヤー名をパネル上で変更
+// ほかのレイヤーと重ならない名前（同じ名前は、開き直したときに1つにまとまるため）
+function layerName(base, self) {
+  let nm = base;
+  for (let i = 2; S.layers.some((l) => l !== self && l.name === nm); i++) nm = `${base} (${i})`;
+  return nm;
+}
 function renameLayerInline(ly, span) {
   const inp = document.createElement('input');
   inp.type = 'text'; inp.className = 'rename'; inp.value = ly.name;
@@ -1993,7 +2034,11 @@ function renameLayerInline(ly, span) {
     if (done) return;
     done = true;
     const nm = inp.value.trim();
-    if (ok && nm && nm !== ly.name) { pushUndo(); ly.name = nm; }
+    if (ok && nm && nm !== ly.name) {
+      const uniq = layerName(nm, ly);
+      if (uniq !== nm) status(`同じ名前のレイヤーがあるため「${uniq}」にしました`);
+      pushUndo(); ly.name = uniq;
+    }
     renderList();
   };
   inp.addEventListener('keydown', (e) => {
@@ -2085,8 +2130,12 @@ function renderList() {
       const n = items.length;
       if (S.layers.length <= 1) return status('最後のレイヤーは削除できません');
       if (n && !confirm(`レイヤー「${ly.name}」と注釈${n}件を削除しますか？`)) return;
+      commitEditor();
       pushUndo();
       S.annots = S.annots.filter((a) => a.layer !== ly.id);
+      // 削除した注釈の選択は残さない
+      if (!byId(S.selected)) S.selected = null;
+      for (const id of [...S.picks]) if (!byId(id)) S.picks.delete(id);
       S.layers = S.layers.filter((l) => l !== ly);
       if (S.activeLayer === ly.id) S.activeLayer = S.layers[0].id;
       refreshAll();
@@ -2317,13 +2366,13 @@ async function doExport() {
       try {
         const h = await window.showSaveFilePicker({ suggestedName: name, types: [{ description: 'PDF', accept: { 'application/pdf': ['.pdf'] } }] });
         const w = await h.createWritable(); await w.write(bytes); await w.close();
-        S.dirty = false; status(`保存しました：${h.name}・注釈${count}件${note}`, 5000); return;
+        S.saved = snapshot(); status(`保存しました：${h.name}・注釈${count}件${note}`, 5000); return;
       } catch (err) { if (err.name === 'AbortError') { status('キャンセルしました'); return; } }
     }
     const url = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
     Object.assign(document.createElement('a'), { href: url, download: name }).click();
     setTimeout(() => URL.revokeObjectURL(url), 5000);
-    S.dirty = false; status(`書き出しました：${name}・注釈${count}件${note}`, 5000);
+    S.saved = snapshot(); status(`書き出しました：${name}・注釈${count}件${note}`, 5000);
   } catch (err) {
     console.error(err); status('書き出しに失敗しました: ' + err.message, 6000);
   }
@@ -2548,7 +2597,7 @@ function renderPanel() {
   $('#panelTitle').textContent = S.editor && !S.editor.standby && a && !(S.editor.isNew && ((g === 'proof' && symInput()) || !TEXT_TYPES.includes(a.type))) ? `入力中：${SUBJ[a.type]}` : isSelTool(t) && a ? `選択中：${SUBJ[a.type]}` : title;
   const show = (id, on) => { $(id).hidden = !on; };
   show('#secPan', t === 'pan');
-  show('#secAlt', isAltSel(t) && !a && !S.picks.size);
+  show('#secAlt', isSelTool(t) && !a && !S.picks.size);
   show('#secAnno', g === 'anno');
   // 選択ツール：クリックして選んだ指示があるときは、校正の選び方を出す（切り替えるとその指示が変わる）
   const proofOn = g === 'proof' || (isSelTool(t) && !!a && S.clicked === a.id && !!instrOf(a));
@@ -2784,7 +2833,7 @@ function init() {
   initThumbs();
   $('#btnAddLayer').onclick = () => {
     pushUndo();
-    const nm = `レイヤー${S.layers.length + 1}`;
+    const nm = layerName(`レイヤー${S.layers.length + 1}`);
     const id = 'L' + Date.now().toString(36);
     const palette = ['#e60012', '#0068b7', '#009944', '#e85298', '#f39800', '#601986'];
     S.layers.push({ id, name: nm, color: palette[S.layers.length % palette.length], visible: true });
@@ -2897,13 +2946,13 @@ function init() {
     }
     if (e.key === 'Enter' && S.selected) { e.preventDefault(); openEditor(noteBehind(byId(S.selected)) || byId(S.selected), false); return; }
   });
-  window.addEventListener('beforeunload', (e) => { if (S.dirty && S.annots.length) { e.preventDefault(); e.returnValue = ''; } });
+  window.addEventListener('beforeunload', (e) => { if (hasUnsaved()) { e.preventDefault(); e.returnValue = ''; } });
 
   // ?src=xxx.pdf で直接開く（同一フォルダのPDFなど）
   const src = new URLSearchParams(location.search).get('src');
   if (src) fetch(src).then((r) => r.arrayBuffer()).then((b) => openBytes(new Uint8Array(b), src.split('/').pop()));
 
-  window.__proof = { S, exportPdf, importPdf, openBytes, setTool };
+  window.__proof = { S, exportPdf, importPdf, openBytes, setTool, hasUnsaved };
 }
 
 init();

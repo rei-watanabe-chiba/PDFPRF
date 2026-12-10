@@ -178,7 +178,10 @@
   </aside>
 
   <section id="center">
-    <button type="button" id="btnAlt" tabindex="-1" title="押すと Alt を押し続けた状態になります（もう一度押すと解除）。Alt を押している間は、選んだツールで描きます。タッチ・ペン・連続作業用">Alt固定</button>
+    <div id="modeBar">
+      <button type="button" id="btnAlt" tabindex="-1" title="押すと Alt を押し続けた状態になります（もう一度押すと解除）。Alt を押している間は、選んだツールで描きます。タッチ・ペン・連続作業用"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="1"/><path d="M5 7V5a3 3 0 0 1 6 0v2"/></svg><span id="btnAltText">選択モード</span></button>
+      <span id="altChip" hidden></span>
+    </div>
     <section id="viewer">
       <div id="dropHint">
         <button type="button" id="dropZone">
