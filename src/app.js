@@ -58,7 +58,7 @@ const docParams = (bytes) => (EMB
   : { data: bytes.slice(), cMapUrl: PDFJS + 'cmaps/', cMapPacked: true, standardFontDataUrl: PDFJS + 'standard_fonts/' });
 
 // ---------------------------------------------------------------- 定義
-// 縦型ツールバーのグループ（右下に▸のあるボタンは長押しで候補を切り替え）。[ツール, 名前, キー]
+// 縦型ツールバーのグループ（右下に▸のあるボタンは長押しで候補を切り替え）。[ツール, 名前]
 // 「テキスト」は左パネルの切り替えで実際のツールが変わる（S.textForm）
 // 「指示」は左パネルで 示し方（線・斜線・四角・下線・なし）・入れ方・項目（トル・修正・校正記号）を選ぶ。「線引き」ツールは左パネルで 線引き を選ぶ（S.lineKind）。「挿入」は標準・引出し線（S.insMode）
 // ツールバーの並びはドラッグで変えられる（S.toolOrder）
@@ -76,8 +76,6 @@ const GROUP_OF = {
 // 注記ツールの種類（左パネルで切り替え）：テキスト・図形・マーカー・線引き・付箋
 const ANNO_OF = { freetext: 'text', callout: 'text', line: 'shape', rect: 'shape', ellipse: 'shape', arrow: 'shape', ink: 'shape', highlight: 'marker', underline: 'line', strike: 'line', note: 'note', caret: 'note' };
 const annoTool = () => ({ text: S.textForm, shape: S.shapeKind, marker: 'highlight', line: S.lineKind, note: 'note' })[S.annoKind] || S.textForm;
-// ショートカットキー → ツール（d：校正「削除→トル」、k：校正「修正」は別に処理）
-const KEYS = { v: 'select', h: 'pan', s: 'proof', i: 'proof', t: 'text', c: 'callout', l: 'line', r: 'rect', e: 'ellipse', a: 'arrow', p: 'ink', m: 'highlight', u: 'underline', x: 'strike', n: 'note' };
 const TOOL_NAME = {
   select: '選択', direct: '選択', pan: '手のひら', proof: '校正', freetext: 'テキスト', callout: 'テキスト（引出し線）', line: '直線', rect: '矩形', ellipse: '楕円', arrow: '矢印', ink: '手書き',
   insert: '挿入',
@@ -775,7 +773,7 @@ function drawPage(p) {
           el('circle', { cx: ax, cy: ay, r: calloutDotR(lw) * sc, fill: a.color, stroke: 'none' }, g); // 先端は丸（矢印は校正記号と紛れる）
         }
         const r = scrRect(p, a.rect), bw = strokeW(a) * sc;
-        const editing = S.editor?.id === a.id;
+        const editing = S.editor?.id === a.id && !S.editor.standby;
         el('rect', { visibility: editing ? 'hidden' : 'visible', x: r.x + bw / 2, y: r.y + bw / 2, width: Math.max(0, r.w - bw), height: Math.max(0, r.h - bw), fill: fc || 'rgba(0,0,0,0)', stroke: bw > 0 ? a.color : 'none', 'stroke-width': bw, ...(da && bw > 0 ? { 'stroke-dasharray': da.map((v) => v * sc).join(' ') } : {}), 'pointer-events': 'all' }, g);
         if (!editing) {
           const t = el('text', { 'font-size': a.fontSize * sc, fill: a.color, 'font-family': screenFont(a), 'pointer-events': 'none' }, g);
@@ -791,7 +789,7 @@ function drawPage(p) {
       const q = toScreen(p, a.anchor);
       el('rect', { class: 'handle h-anchor', x: q[0] - 4.5, y: q[1] - 4.5, width: 9, height: 9, 'data-handle': 'anchor', 'data-id': a.id }, svg);
     }
-    if (S.selected === a.id) { if (!(S.editor?.id === a.id && TEXT_TYPES.includes(a.type))) drawSelection(p, a, svg); }
+    if (S.selected === a.id) { if (!(S.editor?.id === a.id && !S.editor.standby && TEXT_TYPES.includes(a.type))) drawSelection(p, a, svg); }
     else if ((selG && a.gid === selG) || S.picks.has(a.id)) {
       const bb = svg.querySelector(`[data-id="${a.id}"]`)?.getBBox();
       if (bb) el('rect', { class: S.picks.has(a.id) ? 'pickbox' : 'grpbox', x: bb.x - 3, y: bb.y - 3, width: bb.width + 6, height: bb.height + 6 }, svg);
@@ -1283,7 +1281,7 @@ function hitAnnot(p, q) {
 function onHover(e, p) {
   if (S.drag || e.buttons) return;
   const sel = isSelTool(S.tool);
-  if (S.editor || S.tool === 'pan' || S.space || (e.altKey && !sel) || e.target.closest('[data-handle]')) { setHover(null); showGap(p, null); p.svg.classList.remove('ontext'); return; }
+  if ((S.editor && !S.editor.standby) || S.tool === 'pan' || S.space || (e.altKey && !sel) || e.target.closest('[data-handle]')) { setHover(null); showGap(p, null); p.svg.classList.remove('ontext'); return; }
   const pt = localPt(e, p);
   const a = sel && e.altKey ? null : hitAnnot(p, pt);
   const onText = sel && !a && nearestChar(p, pt, 3) >= 0; // 選択ツール：文字の上では文字入力のカーソル
@@ -1307,6 +1305,8 @@ function onDown(e, p) {
   if (e.button !== 0) return;
   e.preventDefault(); // 既定のフォーカス移動で編集中のテキスト欄が閉じないように
   // 入力中に外側をクリックしたら、入力を終えるだけ（未入力なら取り消し、入力済みなら確定）。新しくは作らない
+  const waiting = S.editor?.standby ? S.editor.id : null;
+  if (waiting) commitEditor();
   if (S.editor) {
     const next = instrOf(hitAnnot(p, localPt(e, p))), cur = instrOf(byId(S.editor.id));
     const other = next && next.t !== cur?.t ? hitAnnot(p, localPt(e, p)) : null;
@@ -1361,7 +1361,7 @@ function onDown(e, p) {
     }
     const direct = (tool === 'direct' || inSelGroup(a)) && canSingle(a); // 選択したグループの中の指示箇所・文字をつかんだときは、その1つだけを選ぶ（部分選択）
     clickSelect(a.id, true, direct);
-    S.drag = { mode: hEl ? hEl.dataset.handle : 'move', p, start: pt, a, orig: JSON.parse(JSON.stringify(a)), box: shapeBox(p, a), moved: false, direct };
+    S.drag = { mode: hEl ? hEl.dataset.handle : 'move', p, start: pt, a, orig: JSON.parse(JSON.stringify(a)), box: shapeBox(p, a), moved: false, direct, again: waiting === a.id };
     if (direct && S.drag.mode === 'move') {
       // 引出し線の箱は箱だけ（先端は固定）。取消線・∧は文字にスナップし、結び付いた引出し線の先端と挿入文字は付いてくる
       if (a.type === 'callout') S.drag.boxOnly = true;
@@ -1533,7 +1533,11 @@ function onUp() {
     return;
   }
   if (d.mode === 'symdown') { finishPlaced(placeSymbol(p, d.start, symTextNow(), d.gap)); return; }
-  if (!d.creating && d.mode !== 'ink' && !d.moved) return;
+  if (!d.creating && d.mode !== 'ink' && !d.moved) {
+    // クリックだけ：すぐ打てる待機状態に。待機中の注釈をもう一度クリックしたら入力状態
+    if (d.mode === 'move') { if (d.again) openEditor(a, false); else standby(a); }
+    return;
+  }
   if (!d.creating && d.mode !== 'ink') {
     // 移動・変形の確定：変更前の状態を履歴へ
     const all = [[a, d.orig], ...(d.group || [])];
@@ -1576,6 +1580,7 @@ function onUp() {
   }
   if (d.mode === 'ink' && a.strokes[0].length < 2) a.strokes[0].push(a.strokes[0][0].slice());
   refreshAll();
+  if (!d.creating && d.mode !== 'ink') standby(a); // 移動・変形のあとも続けて打てる
 }
 
 function shiftScreen(p, a, dx, dy) {
@@ -1651,11 +1656,39 @@ function moveAnnot(a, o, dx, dy, boxOnly = false) {
 const canEditText = (a) => TEXT_TYPES.includes(a.type) || a.type === 'note' || a.type === 'caret'; // 図形・線・マーカーへのコメント入力はしない
 function onDbl(e, p) {
   const a = hitAnnot(p, localPt(e, p));
-  if (!a || !canEditText(a) || S.editor?.id === a.id) return;
+  if (!a || !canEditText(a) || (S.editor?.id === a.id && !S.editor.standby)) return;
   openEditor(a, false);
 }
 
 // ---------------------------------------------------------------- テキスト編集
+// クリックで選んだらすぐ打てる注釈（トル・校正記号などの定型の指示と、付箋は除く）
+const canStandby = (a) => !!a && TEXT_TYPES.includes(a.type) && !DEL_ITEMS.includes(a.text) && !isSymText(a.text);
+// 待機状態：見えない入力欄にキー入力だけを受ける（マウスは注釈が受けるので、移動・ハンドルはそのまま）
+function standby(a) {
+  if (canStandby(a)) openEditor(a, false, { standby: true });
+}
+// 待機中に打ち始めた：入力欄を見せて、ふつうの編集にする
+function wake() {
+  const ed = S.editor;
+  if (!ed?.standby) return;
+  ed.standby = false;
+  ed.ta.classList.remove('standby');
+  drawPage(S.pages[ed.a.page]);
+  renderPanel();
+  setTxState(true);
+}
+// 待機中の移動・削除・ページ送り・Ctrl の操作は、入力欄を閉じて画面全体の操作へ渡す
+function standbyKey(e) {
+  const k = e.key.toLowerCase(), mod = e.ctrlKey || e.metaKey;
+  if (e.key === 'Escape') { e.preventDefault(); commitEditor(); return true; }
+  const pass = mod ? !['control', 'meta', 'v', 'x', 'a', 'enter'].includes(k) : /^(Delete|Backspace| |Arrow\w+|Page\w+|Home|End|Enter)$/.test(e.key);
+  if (!pass) return false;
+  e.preventDefault();
+  commitEditor();
+  const c = new KeyboardEvent('keydown', { key: e.key, code: e.code, ctrlKey: e.ctrlKey, metaKey: e.metaKey, shiftKey: e.shiftKey, bubbles: true, cancelable: true });
+  document.body.dispatchEvent(c);
+  return true;
+}
 // 文字の注釈の入力欄：置いたあとと同じ位置・大きさ・線・塗り・文字で入力する
 function placeEditor(p, a, ta, text) {
   const sc = p.viewport.scale, fs = a.fontSize * sc;
@@ -1687,21 +1720,24 @@ function openEditor(a, isNew, opts = {}) {
     ta.placeholder = a.type === 'caret' ? '挿入するテキスト' : 'テキスト';
   }
   ta.value = a.text || '';
+  if (opts.standby) ta.classList.add('standby');
   p.el.append(ta);
-  S.editor = { id: a.id, ta, isNew, a };
+  S.editor = { id: a.id, ta, isNew, a, standby: !!opts.standby };
   drawPage(p);
   if (!opts.noFocus) {
     // PDF上に入力欄を出すとき、左パネルにも同じ文字の入力欄を出す（新規作成でも）
     if (S.selected !== a.id) S.selected = a.id;
     renderPanel(); renderProps();
-    ta.focus();
+    ta.focus({ preventScroll: true });
   }
   ta.addEventListener('keydown', (e) => {
     e.stopPropagation();
+    if (S.editor?.ta === ta && S.editor.standby && standbyKey(e)) return;
     if (e.key === 'Escape') { e.preventDefault(); cancelEditor(); }
     if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); commitEditor(); }
   });
   ta.addEventListener('input', (e) => {
+    wake();
     // 左パネルの入力欄へ同じ文字を写す（日本語の変換中は待つ）
     const pt = $('#nextText');
     if (pt.dataset.id === a.id && !e.isComposing && pt.value !== ta.value) pt.value = ta.value;
@@ -1725,6 +1761,7 @@ function commitEditor() {
   if (!ed) return;
   S.editor = null;
   ed.ta.remove();
+  if (ed.standby) return renderPanel(); // 打たずに閉じた：何も変えない
   const a = byId(ed.id);
   if (!a) return refreshAll();
   const t = ed.ta.value.replace(/\s+$/, '');
@@ -2057,7 +2094,7 @@ function renderList() {
         if (!ly.visible) { status('非表示のレイヤーです。表示すると選択できます'); return; }
         if (group && e.target.closest('.gtw')) { S.openGroups.has(a.gid) ? S.openGroups.delete(a.gid) : S.openGroups.add(a.gid); return renderList(); }
         if (e.ctrlKey || e.shiftKey || e.metaKey) return togglePick(a.id);
-        clickSelect(a.id);
+        { clickSelect(a.id); standby(a); }
         const p = S.pages[a.page];
         const node = p.svg.querySelector(`[data-id="${a.id}"]`);
         (node || p.el).scrollIntoView({ block: 'center', behavior: 'smooth' });
@@ -2081,7 +2118,7 @@ function renderList() {
           mi.innerHTML = `<span class="ic" style="--c:${m.color}">${icon(TYPE_ICON[m.type])}</span>${label(m)}`;
           mi.onclick = () => {
             if (!ly.visible) return;
-            clickSelect(m.id, true, true);
+            { clickSelect(m.id, true, true); standby(m); }
             const node = S.pages[m.page].svg.querySelector(`[data-id="${m.id}"]`);
             (node || S.pages[m.page].el).scrollIntoView({ block: 'center', behavior: 'smooth' });
           };
@@ -2446,7 +2483,7 @@ function renderPanel() {
   const t = S.tool, g = GROUP_OF[t];
   const a = byId(S.selected);
   const title = g === 'proof' ? '校正' : g === 'anno' ? '注記' : TOOL_NAME[t] || '';
-  $('#panelTitle').textContent = S.editor && a && !(S.editor.isNew && ((g === 'proof' && symInput()) || !TEXT_TYPES.includes(a.type))) ? `入力中：${SUBJ[a.type]}` : isSelTool(t) && a ? `選択中：${SUBJ[a.type]}` : title;
+  $('#panelTitle').textContent = S.editor && !S.editor.standby && a && !(S.editor.isNew && ((g === 'proof' && symInput()) || !TEXT_TYPES.includes(a.type))) ? `入力中：${SUBJ[a.type]}` : isSelTool(t) && a ? `選択中：${SUBJ[a.type]}` : title;
   const show = (id, on) => { $(id).hidden = !on; };
   show('#secPan', t === 'pan');
   show('#secAlt', isSelTool(t) && !a && !S.picks.size);
@@ -2506,7 +2543,7 @@ function renderPanel() {
   nt.placeholder = et ? '' : 'テキストを入れて、PDFをクリック';
   $('#nextCount').textContent = nt.value ? nt.value.length + '文字' : '';
   $('#nextChips').innerHTML = et || !nk ? '' : S.recentTexts.map((x) => `<button data-t="${esc(x)}" title="この文字を入れる">${esc(x)}</button>`).join('');
-  setTxState(!!et && S.editor?.id === et.id);
+  setTxState(!!et && S.editor?.id === et.id && !S.editor.standby);
   $('#toolHint').textContent = t === 'insert' ? INS_HINT[S.insMode] : t === 'symbol' ? symHint() : TOOL_HINT[t] || '';
   renderSymbols();
 }
@@ -2547,11 +2584,11 @@ function renderSymbols() {
   const on = (x) => S.pSym === x;
   const known = cats.some(([, , l]) => l.includes(S.pSym));
   const [k, , list] = cats.find(([c]) => c === tabKey);
-  const btn = (x, i, my) => `<button class="sym${on(x) ? ' active' : ''}" data-sym="${encodeURIComponent(x)}"${my && i < 9 ? ` data-no="${i + 1}" title="${i + 1} キー"` : ''}></button>`;
+  const btn = (x, i, my) => `<button class="sym${on(x) ? ' active' : ''}" data-sym="${encodeURIComponent(x)}"></button>`;
   const body = k !== 'my'
     ? `<div class="symgrid">${list.map((x, i) => btn(x, i)).join('')}</div>`
     : `<div class="symgrid">${list.map((x, i) => `<span class="mysym">${btn(x, i, true)}<button class="del" data-i="${i}" title="削除">×</button></span>`).join('')}</div>`
-      + (list.length ? '' : '<p class="hint">よく使う指示・定型文を追加できます（1〜9キーで呼び出し）</p>')
+      + (list.length ? '' : '<p class="hint">よく使う指示・定型文を追加できます</p>')
       + `<div class="prow"><button id="btnAddMySym" class="small" title="選択中の注釈の文字、または任意の文字を追加">＋ 追加</button>
          <button id="btnFreeSym" class="small sym free${S.pSym && !known ? ' active' : ''}" title="任意の文字を指示として置く">自由入力…</button></div>`;
   const tabs = cats.map(([c, label]) => `<button data-k="${esc(c)}" class="${c === S.symTab ? 'sel' : ''}">${esc(label)}</button>`).join('');
@@ -2782,16 +2819,10 @@ function init() {
     if (e.key === 'Escape') {
       $('#exportPop').hidden = true;
       if (S.textSel) { S.textSel = null; drawAll(); renderProps(); return; }
+      if (S.selected || S.picks.size) { select(null); return; } // まず選択を解除し、もう一度で選択ツールへ
       setTool('select'); return;
     }
     if (e.key === 'Enter' && S.selected) { e.preventDefault(); openEditor(byId(S.selected), false); return; }
-    if (/^[1-9]$/.test(e.key) && !e.altKey) { // マイ記号
-      const s = S.mySymbols[+e.key - 1];
-      if (s) armSymbol(s);
-      return;
-    }
-    if (k === 'd' || k === 'k') { armSymbol(k === 'd' ? 'トル' : SYM_INPUT); return; } // d：校正「削除→トル」、k：校正「修正」
-    if (KEYS[k]) setTool(KEYS[k]);
   });
   window.addEventListener('beforeunload', (e) => { if (S.dirty && S.annots.length) { e.preventDefault(); e.returnValue = ''; } });
 

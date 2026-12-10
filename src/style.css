@@ -54,6 +54,7 @@ svg.overlay .hl { mix-blend-mode: multiply; }
 
 .editor { position: absolute; z-index: 10; font-family: "Yu Gothic", "Meiryo", sans-serif; border: 2px solid #1d5fd1; padding: 2px 3px; resize: both; background: #fff; line-height: 1.25; outline: none; }
 .editor.inline { box-sizing: border-box; margin: 0; overflow: hidden; resize: none; word-break: break-all; border-radius: 0; outline: 1px dashed #1d5fd1; outline-offset: 3px; }
+.editor.inline.standby { opacity: 0 !important; pointer-events: none; }
 
 
 #status { position: fixed; bottom: 12px; left: 50%; transform: translateX(-50%); background: rgba(30,30,30,.88); color: #fff; padding: 7px 14px; border-radius: 6px; opacity: 0; transition: opacity .25s; pointer-events: none; z-index: 99; }
@@ -85,8 +86,6 @@ button.sym.active { background: #e60012; color: #fff; border-color: #e60012; }
 button.sym.free { color: #333; }
 #mySymbols { display: flex; flex-wrap: wrap; gap: 3px; margin-bottom: 4px; }
 .mysym { display: inline-flex; align-items: center; position: relative; }
-.mysym button.sym[data-no]::before { content: attr(data-no); font-size: 9px; color: #999; margin-right: 3px; }
-.mysym button.sym.active[data-no]::before { color: #fdd; }
 .mysym button.del { border: 0; background: none; color: #aaa; cursor: pointer; padding: 0 2px; font-size: 11px; }
 .mysym button.del:hover { color: #e60012; }
 
