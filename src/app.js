@@ -2629,7 +2629,7 @@ function init() {
     inp.onchange = () => { localStorage.setItem('proof.author', inp.value.trim()); authors.forEach((x) => { x.value = inp.value.trim(); }); };
   });
 
-  $('#btnOpen').onclick = () => $('#fileInput').click();
+  $('#btnOpen').onclick = $('#dropZone').onclick = () => $('#fileInput').click();
   $('#fileInput').onchange = async (e) => {
     const f = e.target.files[0];
     if (f) await openBytes(new Uint8Array(await f.arrayBuffer()), f.name);

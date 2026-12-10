@@ -29,6 +29,10 @@ aside section + section { margin-top: 18px; border-top: 1px solid #e5e7ea; paddi
 #viewer { flex: 1; overflow: auto; overscroll-behavior: contain; background: #8a9099; position: relative; }
 #dropHint { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; color: #fff; font-size: 16px; pointer-events: none; }
 #dropHint .hint { color: #e5e8ec; }
+#dropHint[hidden] { display: none; }
+#dropZone { pointer-events: auto; width: 360px; max-width: calc(100% - 32px); height: 170px; margin-bottom: 8px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; border: 2px dashed rgba(255,255,255,.75); border-radius: 12px; background: none; color: #fff; font-size: 16px; cursor: pointer; }
+#dropZone:hover, #dropZone:focus-visible { background: rgba(255,255,255,.12); border-color: #fff; }
+#dropZone .sub { font-size: 12px; color: #e5e8ec; }
 #viewer.dragover { outline: 4px dashed #fff; outline-offset: -12px; }
 #pages { display: flex; flex-direction: column; align-items: safe center; gap: 16px; padding: 16px; }
 .page { position: relative; background: #fff; box-shadow: 0 1px 6px rgba(0,0,0,.35); }

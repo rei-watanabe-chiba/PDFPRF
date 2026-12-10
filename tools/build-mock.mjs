@@ -148,19 +148,6 @@ const TOOLS = [
 ];
 const row = (items) => `<div class="m-row">${items.map(([t, b, n]) => panel(t, b, n)).join('')}</div>`;
 
-// ---- 冒頭画面（PDFを開く前）の案：点線の枠をクリックするとファイル選択が開く
-const pdfIco = (s) => `<svg viewBox="0 0 48 48" style="width:${s}px;height:${s}px;flex:none;fill:none;stroke:#fff;stroke-width:2;stroke-linejoin:round"><path d="M11 4h18l9 9v31H11z"/><path d="M29 4v9h9"/><path d="M24 36V22M18 28l6-6 6 6"/></svg>`;
-const sub = (t) => `<div style="font-size:12px;color:#e5e8ec">${t}</div>`;
-const keep = '元のPDFは変更せず、校正指示を注釈（Acrobatで編集可能）として重ねて書き出します';
-const zone = (inner, st = '') => `<div style="border:2px dashed rgba(255,255,255,.75);border-radius:12px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;text-align:center;cursor:pointer;${st}">${inner}</div>`;
-const DROPS = [
-  ['案E：点線の枠と2行の文言', zone(`<div style="font-size:16px">ここをクリックしてPDFを開く</div>${sub('ドラッグ＆ドロップでも開けます')}`, 'width:360px;height:170px') + sub(keep), '最も素直。今の画面に枠を足しただけの見た目'],
-  ['案F：アイコン付きの大きな枠', zone(`${pdfIco(52)}<div style="font-size:17px;font-weight:600">ここをクリックでPDFを選択</div>${sub('または、ここにドラッグ＆ドロップ')}`, 'width:360px;height:230px') + sub(keep), '押せる場所だと一番伝わりやすい'],
-  ['案G：枠の中にボタン', zone(`<div style="font-size:15px">ここをクリックでPDFを開く</div><span style="background:#fff;color:#1d5fd1;font-size:13px;font-weight:600;border-radius:5px;padding:7px 18px">ファイルを選ぶ</span>${sub('ドラッグ＆ドロップもできます')}`, 'width:360px;height:200px') + sub(keep), 'ボタンがあるので操作に迷わない'],
-  ['案H：画面いっぱいの枠', zone(`${pdfIco(40)}<div style="font-size:17px">ここをクリック、またはPDFをドロップ</div>${sub(keep)}`, 'position:absolute;inset:16px'), 'どこを押しても開く。説明文も枠の中に入れる'],
-];
-const dropCards = `<h2>検討中の案：冒頭画面</h2><div class="m-row">${DROPS.map(([t, b, n]) => `<div style="width:440px;max-width:100%"><div class="m-cap">${t}</div><div style="position:relative;height:340px;background:#8a9099;color:#fff;border-radius:4px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:0 16px;box-sizing:border-box;text-align:center">${b}</div><div class="m-note">${n}</div></div>`).join('')}</div>`;
-
 const page = `<!DOCTYPE html>
 <html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>PDF校正ツール デザインモック</title>
@@ -194,7 +181,6 @@ aside.m-aside { width: 236px !important; height: auto !important; box-sizing: bo
 <h1>PDF校正ツール デザインモック</h1>
 <p class="m-s">左パネルの部品・ヒント文は実際の画面（src/index.html・src/style.css・src/app.js）から作っています。選択肢ごとの全パターンを並べています。更新: ${new Date().toISOString().slice(0, 16).replace('T', ' ')} UTC</p>
 ${PROPOSALS.length ? `<h2>検討中の案</h2>${row(PROPOSALS)}` : ''}
-${dropCards}
 ${TOOLS.map(([name, items]) => `<h2>${name}（${items.length}パターン）</h2>${row(items)}`).join('\n')}
 </body></html>`;
 
