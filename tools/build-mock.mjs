@@ -45,6 +45,17 @@ const tx = ({ label, tag, val = '', ph = '', rows = 3, focus = false, btns = tru
   ${note ? `<p class="hint">${note}</p>` : ''}</div>`;
 const sec = (title, body) => `<h2>${title}</h2><section class="ctx">${body}</section>`;
 const PROPOSALS = [];
+// 選択ツールの左パネルに、Alt 操作を明記する案
+const kbd = (t) => `<kbd style="display:inline-block;padding:1px 6px;border:1px solid #c4c9d0;border-bottom-width:2px;border-radius:4px;background:#fff;font:600 11px/16px sans-serif">${t}</kbd>`;
+const ico = (k) => `<svg viewBox="0 0 24 24" style="width:30px;height:30px;flex:none;fill:none;stroke:#333;stroke-width:1.5">${k}</svg>`;
+const altCard = (inner) => `<h2>選択</h2><section class="ctx">${inner}</section>`;
+const line = 'display:flex;align-items:center;gap:8px;padding:7px 0;border-bottom:1px solid #e5e7ea;font-size:12px';
+PROPOSALS.push(
+  ['案A：短い文章', altCard(`<p class="hint" style="line-height:2">Alt＋クリックで挿入<br>Alt＋ドラッグで削除（トル）</p>`), '最も控えめ。今の注意書きと同じ灰色の小さい文字'],
+  ['案B：キーと結果の一覧', altCard(`<div class="lbl">PDFの文字に指示を入れる</div><div style="${line}"><span>${kbd('Alt')} ＋ クリック</span><b style="margin-left:auto">挿入</b></div><div style="${line}"><span>${kbd('Alt')} ＋ ドラッグ</span><b style="margin-left:auto">削除</b></div>`), 'キーの形で目に留まりやすく、対応が一目でわかる'],
+  ['案C：アイコン付きカード', altCard([['insert', '文字の間を ' + kbd('Alt') + '＋クリック', '挿入記号を置く', PI.ins], ['del', '文字を ' + kbd('Alt') + '＋ドラッグ', '取消線と「トル」', PI.del]].map(([, how, what, svg]) => `<div style="display:flex;gap:10px;align-items:center;padding:9px 10px;margin-bottom:8px;border:1px solid #e1e4e8;border-radius:6px;background:#fff">${ico(svg)}<div style="font-size:12px;line-height:1.7"><div>${how}</div><div style="color:#666">${what}</div></div></div>`).join('')), '校正パネルと同じ絵を使う。初めての人向け'],
+  ['案D：通常の操作も含めた早見表', altCard(`<div class="lbl">マウス操作</div>${[['クリック', '注釈を選ぶ'], ['ドラッグ', '本文を選択（コピー）'], [kbd('Alt') + '＋クリック', '挿入の指示'], [kbd('Alt') + '＋ドラッグ', '削除の指示']].map(([k, v]) => `<div style="${line}"><span style="width:104px;flex:none">${k}</span><span>${v}</span></div>`).join('')}`), 'ドラッグと Alt＋ドラッグの違いまで伝わる。行は増える'],
+);
 
 // 注釈を選んだときの左パネル下部（propPanel）。app.js の renderProps の見た目をそろえた静的な写し
 const markBtns = (cur) => [['line', '取消線'], ['diag', '斜線'], ['box', '囲い（四角囲み）']].map(([k, t]) => `<button data-v="${k}" title="${t}"${k === cur ? ' class="sel"' : ''}><svg viewBox="0 0 24 24">${PI[k]}</svg></button>`).join('');
