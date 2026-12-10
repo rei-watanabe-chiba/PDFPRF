@@ -1587,12 +1587,8 @@ function onUp() {
   if (d.mode === 'textsel') {
     const sel = S.textSel;
     if (d.alt) { S.textSel = null; return d.moved ? altDelete(p, sel) : altInsert(p, d.start); }
-    if (d.trace === 'sym' && !d.moved) { // 示し方ありでもクリックだけなら、示し方なしと同じく指示だけを置く
-      S.textSel = null;
-      const gap = gapAt(p, d.start);
-      finishPlaced(placeSymbol(p, gap ? toScreen(p, [gap.x, (gap.y1 + gap.y2) / 2]) : d.start, symTextNow(), gap));
-      return;
-    }
+    // 示し方ありの指示でも、文字のクリックは挿入記号（校正ツールの Alt＋クリックはいつも挿入記号）
+    if (d.trace === 'sym' && !d.moved) { S.textSel = null; return altInsert(p, d.start); }
     if (!sel || !d.moved) { S.textSel = null; drawPage(p); renderProps(); return; }
     if (d.apply) { S.textSel = null; markSelection(d.apply, p, sel, d.trace); return; }
     renderProps(); // 選択中の文字の操作をパネルに出す
@@ -2676,7 +2672,7 @@ function symHint() {
   const how = S.symLeader ? '引出し線付き' : '真下に直書き';
   const mark = { line: '取消線', diag: '斜線', box: '四角囲み' }[S.symMark];
   return !mark ? (S.symLeader ? 'Alt＋クリックした位置を指す引出し線付きで置く' : 'Alt＋クリックした位置の真下に直書き（ドラッグで引出し線付き）')
-    : `Alt＋文字をなぞる → ${mark}＋指示（${how}）。クリックだけなら指示のみ`;
+    : `Alt＋文字をなぞる → ${mark}＋指示（${how}）。クリックは挿入記号`;
 }
 const symLabel = (x) => (x === SYM_INPUT ? '修正' : x);
 // 校正の項目（削除・指示・修正）を選び、中身を入れる（キー操作・登録・自由入力からも使う）

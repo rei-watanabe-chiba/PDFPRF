@@ -104,3 +104,11 @@ for (const [name, mode] of [['標準', 'std'], ['引出し線', 'leader']]) {
     if (!added.some((a) => a.type === 'strike') || added.some((a) => a.type === 'caret')) bad.push('追加されたもの ' + added.map((a) => a.type));
   });
 }
+await scenario('指示の状態でも、文字の Alt+クリックは挿入記号', async (bad) => {
+  await open(sample); P.setTool('proof'); await level('place', 'std'); await level('item', 'del'); await level('mark', 'line'); await press($('#symGrid button[data-sym]'));
+  draw(0, charPt(0, 4), charPt(0, 10)); await nap(); if (S.editor) { key('Escape'); await nap(); }
+  if (S.tool !== 'symbol') bad.push('指示の状態にならない ' + S.tool);
+  const n = S.annots.length; draw(0, charPt(0, 60)); await nap(); if (S.editor) { type('ins'); key('Enter', { ctrlKey: true }); await nap(); }
+  const added = S.annots.slice(n);
+  if (!added.some((a) => a.type === 'caret')) bad.push('追加されたもの ' + added.map((a) => a.type));
+});
