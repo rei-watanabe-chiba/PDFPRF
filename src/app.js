@@ -2852,14 +2852,17 @@ function init() {
   });
 
   const setCtrl = (e) => document.body.classList.toggle('ctrl', e.ctrlKey || e.metaKey);
+  // Alt：選んだツールで描く（Edge のメニューバーへの移動も止める。Shift・Ctrl との同時押しは OS に任せる）。
+  // 入力欄はキー操作をほかへ伝えないので、入力中にも効くよう先に受ける（キャプチャ）
+  window.addEventListener('keydown', (e) => {
+    if (e.key !== 'Alt') return;
+    if (!e.shiftKey && !e.ctrlKey) e.preventDefault();
+    setAltDown(true);
+  }, true);
   window.addEventListener('keyup', (e) => { setCtrl(e); if (e.key === 'Alt') setAltDown(false); });
   window.addEventListener('blur', () => { document.body.classList.remove('ctrl'); setAltDown(false); });
   document.addEventListener('keydown', (e) => {
     setCtrl(e);
-    if (e.key === 'Alt') { // Alt：選んだツールで描く（Edge のメニューバーへの移動も止める。Shift・Ctrl との同時押しは OS に任せる）
-      if (!e.shiftKey && !e.ctrlKey) e.preventDefault();
-      setAltDown(true);
-    }
     // Ctrl + / Ctrl - / Ctrl 0 はブラウザではなくPDFの倍率を変える
     if ((e.ctrlKey || e.metaKey) && ['+', '=', ';', '-', '0'].includes(e.key)) {
       e.preventDefault();
