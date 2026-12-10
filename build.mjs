@@ -28,7 +28,8 @@ const app = await bundle('src/app.js', { define: { 'import.meta.url': '""' } });
 const worker = await bundle(`${PDFJS}/legacy/build/pdf.worker.mjs`);
 const pdfLib = readFileSync('node_modules/pdf-lib/dist/pdf-lib.min.js', 'utf8');
 
-const dirB64 = (dir, filter) => Object.fromEntries(readdirSync(dir).filter(filter).map((f) => [f, readFileSync(join(dir, f)).toString('base64')]));
+// 並びは OS で変わるので、名前（大文字小文字を区別しない）で固定する（Windows とクラウドで同じ dist にするため）
+const dirB64 = (dir, filter) => Object.fromEntries(readdirSync(dir).filter(filter).sort((x, y) => (x.toUpperCase() < y.toUpperCase() ? -1 : x.toUpperCase() > y.toUpperCase() ? 1 : 0)).map((f) => [f, readFileSync(join(dir, f)).toString('base64')]));
 const cmaps = Object.fromEntries(Object.entries(dirB64(`${PDFJS}/cmaps`, (f) => f.endsWith('.bcmap'))).map(([k, v]) => [k.replace(/\.bcmap$/, ''), v]));
 const fonts = dirB64(`${PDFJS}/standard_fonts`, (f) => /\.(pfb|ttf)$/.test(f));
 
