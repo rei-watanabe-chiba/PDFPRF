@@ -14,7 +14,7 @@ for (const [fi, from] of ['del', 'sym', 'edit', 'ins'].entries()) for (const [pi
   await scenario(`作り替え ${from}/${place}/${which}`, async (bad) => {
     await make(from, place);
     if (!(await pick(which))) return bad.push('対象がない');
-    const seq = [['item', 'del'], ['item', 'sym'], ['item', 'edit'], ['item', 'ins'], ['mark', 'none'], ['mark', 'vline'], ['side', 'up'], ['item', 'del'], ['mark', 'diag'], ['mark', 'box'], ['mark', 'line'], ['place', place === 'std' ? 'leader' : 'std'], ['item', 'ins'], ['place', place], ['item', from], ['side', 'down']];
+    const seq = [['item', 'del'], ['item', 'sym'], ['item', 'edit'], ['item', 'ins'], ['mark', 'none'], ['mark', 'vline'], ['item', 'del'], ['mark', 'diag'], ['mark', 'box'], ['mark', 'line'], ['place', place === 'std' ? 'leader' : 'std'], ['item', 'ins'], ['place', place], ['item', from]];
     for (const [lv, v] of seq) {
       await level(lv, v); await nap(10);
       if ((lv === 'item' && v === 'ins') || lv === 'item') { if (v === 'del' || v === 'sym') await press(symBtn(v)); if (!S.pMark) await level('mark', v === 'ins' ? 'vline' : 'line'); if (v === 'del' || v === 'sym') await press(symBtn(v)); }

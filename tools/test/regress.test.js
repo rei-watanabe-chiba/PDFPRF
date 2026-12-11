@@ -211,3 +211,43 @@ await scenario('IMEの変換中（compositionstart〜end）の Space は横取�
   if (!S.space) bad.push('変換が終わったのに Space を拾わない');
   imeKey('keyup', ta); key('Escape'); await nap();
 });
+
+// 指示の文字の距離：挿入以外は印の枠の中央から、挿入は記号の先端から。空欄＝自動（読めれば行間に合わせる、読めなければ既定 7pt／2pt）
+{
+  const setv = (id, v) => { const o = $(id); o.value = v; o.dispatchEvent(new Event('change', { bubbles: true })); };
+  const where = (doc) => { const p = pg(0); if (p.chars?.length > 12) return [charPt(0, 4), charPt(0, 9)]; const w = p.viewport.width, h = p.viewport.height; return [[w * 0.3, h * 0.4], [w * 0.55, h * 0.4 + 2]]; };
+  async function fixTop(doc, item, mark, v) {
+    await open(doc); P.setTool('proof'); await level('place', 'std'); await level('item', item); await level('mark', mark);
+    setv('#fixSymH', v);
+    const [a, b] = where(doc);
+    draw(0, a, item === 'ins' ? a : b); await nap();
+    type('追加abc'); key('Enter', { ctrlKey: true }); await nap();
+    const t = S.annots.find((x) => x.text === '追加abc' && x.rect), m = S.annots.find((x) => x.type === 'strike' || x.type === 'caret');
+    if (!t) throw new Error('指示の文字がない ' + JSON.stringify(S.annots.map((a) => [a.type, a.text])));
+    return { top: t.rect[3], ref: m?.type === 'caret' ? m.pt[1] : m ? (m.rect[1] + m.rect[3]) / 2 : NaN };
+  }
+  const near = (x, y) => Math.abs(x - y) < 0.05;
+  for (const [name, doc] of [['文字認識なし', blank], ['文字認識あり', plain]]) {
+    await scenario(`距離（挿入以外）：${name}で、入れた距離だけ中央から下に置く`, async (bad) => {
+      const r10 = await fixTop(doc, 'edit', 'line', '10'), r15 = await fixTop(doc, 'edit', 'line', '15');
+      if (!near(r10.top - r15.top, 5)) bad.push(`距離を5増やしても動きが5でない ${r10.top - r15.top}`);
+      if (!near(r10.ref - r10.top, r15.ref - r15.top - 5)) bad.push('基準（印の中央）からの差が距離と合わない');
+      if (name === '文字認識なし') { const r7 = await fixTop(doc, 'edit', 'line', ''), r7b = await fixTop(doc, 'edit', 'line', '7'); if (!near(r7.ref - r7.top, r7b.ref - r7b.top)) bad.push('空欄（自動）の既定が7ptでない'); }
+      setv('#fixSymH', '');
+    });
+    await scenario(`距離（挿入）：${name}で、入れた距離だけ記号の先端から下に置く`, async (bad) => {
+      const r3 = await fixTop(doc, 'ins', 'none', '3'), r8 = await fixTop(doc, 'ins', 'none', '8');
+      if (!near(r3.top - r8.top, 5)) bad.push(`距離を5増やしても動きが5でない ${r3.top - r8.top}`);
+      if (name === '文字認識なし') { const r2 = await fixTop(doc, 'ins', 'none', ''), r2b = await fixTop(doc, 'ins', 'none', '2'); if (!near(r2.ref - r2.top, r2b.ref - r2b.top)) bad.push('空欄（自動）の既定が2ptでない'); }
+      setv('#fixSymH', '');
+    });
+  }
+  await scenario('縦線の長さ：空欄は自動（文字認識あり＝文字の高さ、なし＝12pt）、入れた長さは優先', async (bad) => {
+    const len = async (doc, v) => { await open(doc); P.setTool('proof'); await level('place', 'std'); await level('item', 'ins'); await level('mark', 'vline'); setv('#insLineH', v); const [a] = where(doc); draw(0, a, a); await nap(); type('追加abc'); key('Enter', { ctrlKey: true }); await nap(); const l = S.annots.find((x) => x.type === 'line'); return l ? Math.abs(l.points[1][1] - l.points[0][1]) : NaN; };
+    const b0 = await len(blank, ''), b20 = await len(blank, '20'), p0 = await len(plain, ''), p20 = await len(plain, '20');
+    if (!near(b0, 12)) bad.push(`認識なし・自動が12でない ${b0}`);
+    if (!near(b20, 20) || !near(p20, 20)) bad.push(`入れた長さにならない ${b20} ${p20}`);
+    if (!(p0 > 0) || near(p0, 20)) bad.push(`認識あり・自動が文字の高さでない ${p0}`);
+    setv('#insLineH', '');
+  });
+}
