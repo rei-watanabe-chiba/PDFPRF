@@ -251,3 +251,33 @@ await scenario('IMEの変換中（compositionstart〜end）の Space は横取�
     setv('#insLineH', '');
   });
 }
+
+await scenario('距離：選んだ指示で自動の値（整数）が入り、前後に調整できる。戻すで元に戻る', async (bad) => {
+  const near = (x, y) => Math.abs(x - y) < 0.05;
+  const p = () => pg(0);
+  for (const [item, mark] of [['edit', 'line'], ['ins', 'none']]) {
+    await open(plain); P.setTool('proof'); await level('place', 'std'); await level('item', item); await level('mark', mark);
+    const o = $('#fixSymH'); o.value = ''; o.dispatchEvent(new Event('change', { bubbles: true }));
+    const a = charPt(0, 4), b = charPt(0, 9);
+    draw(0, a, item === 'ins' ? a : b); await nap(); type('追加abc'); key('Enter', { ctrlKey: true }); await nap();
+    const m = S.annots.find((x) => x.type === 'strike' || x.type === 'caret'), t = S.annots.find((x) => x.text === '追加abc' && x.rect);
+    if (!m || !t) { bad.push(`${item}: 指示ができない`); continue; }
+    P.setTool('select'); ptr(0, annPt(m)); await nap();
+    const inp = $('#selDist');
+    if (!inp) { bad.push(`${item}: 距離の欄が出ない`); continue; }
+    const d0 = +inp.value, top0 = t.rect[3];
+    if (!Number.isInteger(d0)) bad.push(`${item}: 自動の値が整数でない ${d0}`);
+    let prev = d0;
+    for (const dd of [1, -1]) {
+      const cur = S.annots.find((x) => x.id === t.id).rect[3];
+      const i2 = $('#selDist'); i2.value = String(d0 + dd); i2.dispatchEvent(new Event('change', { bubbles: true })); await nap();
+      const now = S.annots.find((x) => x.id === t.id).rect[3];
+      if (!near(cur - now, d0 + dd - prev)) bad.push(`${item}: 距離を${d0 + dd - prev}変えても文字がそれだけ動かない（${cur - now}）`);
+      prev = d0 + dd;
+      if (+$('#selDist').value !== d0 + dd) bad.push(`${item}: 欄の値が反映されない ${$('#selDist').value}`);
+    }
+    key('z', { ctrlKey: true }); key('z', { ctrlKey: true }); await nap();
+    if (!near(S.annots.find((x) => x.id === t.id).rect[3], top0)) bad.push(`${item}: 戻すで元に戻らない`);
+    key('Escape'); key('Escape');
+  }
+});

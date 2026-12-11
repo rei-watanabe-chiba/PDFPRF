@@ -1058,7 +1058,8 @@ function addInlineFix(p, mark, text) {
   const fs = proofFs(p, [cx, cy]);
   const w = Math.max(30, textWidth(text || '', fs) + 8), h = fs * 1.4;
   // 基準は印の枠の中央ライン。距離が空（自動）で文字が読めるときだけ行間に合わせ、それ以外は 中央 − 距離 に文字の上端を置く
-  const gt = read && S.fixC == null ? inlineGlyphTop(p, q[1], cx - w / 2, cx + w / 2, fs) : cy - (S.fixC ?? FIX_C);
+  let gt = read && S.fixC == null ? inlineGlyphTop(p, q[1], cx - w / 2, cx + w / 2, fs) : cy - (S.fixC ?? FIX_C);
+  if (read && S.fixC == null) gt = cy - Math.round(cy - gt); // 自動の距離も整数ptに丸める（選んだあとの欄で 5・6・7 と前後に調整できるように）
   const pad = padOf({ stroke: false });
   let r = [cx - w / 2, gt + pad - h, cx + w / 2, gt + pad];
   r = avoidOverlap(p, r, new Set([mark.id]));
@@ -2034,6 +2035,28 @@ const insertGroup = (a) => !!a.gid && byId(a.gid)?.type === 'caret';
 // 個別に選べる（動かせる）のは、挿入では引出し線つきのときの∧と文字だけ。標準（横置き）や縦線は、グループ全体を動かす
 const canSingle = (a) => !a || !insertGroup(a) || (a.type !== 'line' && membersOf(a).some((x) => x.type === 'callout'));
 const insertOf = (a) => (a.link && byId(a.link)?.type === 'caret' ? byId(a.link) : null);
+// ---- 指示の文字までの距離（選んだ指示箇所と、直書き・∧の右隣で結び付いた文字の組）
+// 距離＝基準（取消線・囲いなどは印の枠の中央、∧は先端）から文字の上端までの下向きの長さ(pt)。自動で置いたときの値も測れる
+function distPair(a) {
+  if (!a) return null;
+  const o = a.link ? byId(a.link) : null;
+  const [mark, text] = a.type === 'freetext' ? [o, a] : [a, o];
+  if (!mark || !text || text.type !== 'freetext' || !['strike', 'caret'].includes(mark.type) || mark.vert || mark.down) return null;
+  const p = S.pages[mark.page];
+  if (!p || p.viewport.rotation % 360) return null; // 回転したページでは測らない
+  return { mark, text };
+}
+const distRef = (m) => { if (m.type === 'caret') return m.pt[1]; const q = m.quads?.[0] || m.rect; return (q[1] + q[3]) / 2; };
+const distGt = (t) => t.rect[3] - padOf({ stroke: false });
+const distValue = (pr) => Math.round((distRef(pr.mark) - distGt(pr.text)) * 10) / 10;
+function setDistance(pr, d) {
+  const dy = distRef(pr.mark) - d - distGt(pr.text);
+  if (Math.abs(dy) < 0.01) return;
+  pushUndo();
+  moveAnnot(pr.text, JSON.parse(JSON.stringify(pr.text)), 0, dy);
+  pr.text.modified = Date.now();
+  refreshAll();
+}
 function renderProps() {
   const box = $('#propBody');
   const a = byId(S.selected);
@@ -2047,12 +2070,13 @@ function renderProps() {
     return;
   }
   if (!a) { box.innerHTML = ''; return; }
-  const gn = a.gid ? membersOf(a).length : 0;
+  const gn = a.gid ? membersOf(a).length : 0, dp = distPair(a);
   box.innerHTML = `
     ${gn ? (instrUnit(a) ? `<div class="prow"><span class="hint">校正の指示（${gn}件で1組）：移動・削除・レイヤー変更はまとめて</span></div>` : `<div class="prow"><span class="hint">グループ（${gn}件）${S.single ? '：この注釈だけを選択中' : '：まとめて移動・削除'}</span><button id="btnUngroup">グループ解除</button></div>`) : ''}
     ${a.type === 'strike' ? `<div class="lbl">修正位置の示し方</div><div class="seg tools" id="segMark">${[['line', '取消線'], ['diag', '斜線'], ['box', '囲い（四角囲み）']].map(([k, t]) => `<button data-v="${k}" title="${t}" class="${(a.mark || 'line') === k ? 'sel' : ''}"><svg viewBox="0 0 24 24">${PI[k]}</svg></button>`).join('')}</div>` : ''}
     <div class="hint">${SUBJ[a.type]}・p.${a.page + 1}${a.author ? '・' + esc(a.author) : ''}</div>
     <label>レイヤー <select data-k="layer">${S.layers.map((l) => `<option value="${l.id}" ${l.id === a.layer ? 'selected' : ''}>${esc(l.name)}</option>`).join('')}</select></label>
+    ${dp ? `<div class="prow" id="rowSelDist" title="${dp.mark.type === 'caret' ? '記号の先端' : '印の枠の中央ライン'}から指示の文字の上端までの距離。自動で置いた値が入っています。数字を変えると、文字が上下に動きます"><span>${dp.mark.type === 'caret' ? '距離（記号の先端から）' : '距離（印の中央から）'}</span><span><input type="number" id="selDist" min="-10" max="40" step="1" value="${distValue(dp)}"> pt</span></div>` : ''}
     ${insertOf(a) ? `<div class="prow"><span class="hint">挿入指示の文字</span><button id="btnInsConv">${a.type !== 'callout' ? '引出し線にする' : '∧の横に置く'}</button></div>` : ''}
     <div class="row"><button id="btnDel">${gn && (!S.single || instrUnit(a)) ? (instrUnit(a) ? '指示を削除 (Del)' : 'グループごと削除 (Del)') : '削除 (Del)'}</button></div>`;
   if ($('#btnUngroup')) $('#btnUngroup').onclick = ungroupSelected;
@@ -2065,6 +2089,7 @@ function renderProps() {
     refreshAll();
   };
   if ($('#btnInsConv')) $('#btnInsConv').onclick = () => convertInsert(a);
+  if ($('#selDist')) $('#selDist').onchange = (e) => { if (e.target.value !== '' && isFinite(+e.target.value)) setDistance(dp, Math.max(-10, Math.min(40, +e.target.value))); else renderProps(); };
   box.querySelectorAll('[data-k]').forEach((inp) => {
     inp.addEventListener('change', () => {
       const k = inp.dataset.k;
