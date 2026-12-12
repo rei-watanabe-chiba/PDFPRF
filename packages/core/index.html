@@ -88,8 +88,8 @@
       <div id="pLvMark">
         <div class="lbl">指示箇所の表示</div>
         <div class="seg tools" id="segPMark"></div>
-        <div class="prow" id="rowInsLineH" title="挿入記号の先端から文字へ引く縦線の長さ。空欄（自動）は、文字が読み取れる所では文字の高さに合わせ、読み取れない所（スキャンなど）では12ptです"><span>縦線の長さ</span><span><input type="number" id="insLineH" min="2" max="80" step="1" placeholder="自動"> pt</span></div>
-        <div class="prow" id="rowFixSymH" title="指示の文字の上端までの距離。挿入以外は印の枠の中央ラインから（認識なしの枠は1文字分の高さで囲む想定）、挿入は記号の先端（文字の行の下端。読み取れない所はクリック位置）から。空欄（自動）は、文字が読み取れる所では行間に合わせ、読み取れない所では挿入以外 7pt・挿入 2pt です"><span id="lblFixSym">距離</span><span><input type="number" id="fixSymH" min="0" max="40" step="1" placeholder="自動"> pt</span></div>
+        <div class="prow" id="rowInsLineH" title="挿入記号の先端から文字へ引く縦線の長さ。文字が読み取れる所では文字の高さに自動で合わせます。読み取れない所（スキャンなど）だけ、この長さ（空欄は12pt）になります"><span>縦線の長さ</span><span><input type="number" id="insLineH" min="2" max="80" step="1" placeholder="自動"> pt</span></div>
+        <div class="prow" id="rowFixSymH" title="指示の文字の上端までの距離（印の枠の中央ラインから。認識なしの枠は1文字分の高さで囲む想定）。空欄（自動）は、文字が読み取れる所では行間に合わせ、読み取れない所では 7pt です"><span>距離（印の中央から）</span><span><input type="number" id="fixSymH" min="0" max="40" step="1" placeholder="自動"> pt</span></div>
       </div>
       <div id="pLvLast">
         <div class="lbl">指示の内容</div>

@@ -137,19 +137,18 @@ function loadUi() {
     // pItem: 内容の種類 text（文字入力）／del／sym、pSym: 削除・指示の定型の文字
     pPlace: 'std', pMark: null, pItem: 'text', pSym: null,
     insUp: false, // 挿入記号の位置：false＝下付き（横書きは∧・縦書きは列の左）、true＝上付き（∨・縦書きは列の右）
-    symLeader: false, symMark: 'line', insLine: true, insLineH: u.insLen >= 2 && u.insLen <= 80 ? +u.insLen : null, // 縦線の長さ(pt)。null＝自動（文字認識ありは文字の高さ、なしは INS_LEN）
+    symLeader: false, symMark: 'line', insLine: true, insLineH: u.insLen >= 2 && u.insLen <= 80 ? +u.insLen : null, // 縦線の長さ(pt)。null＝自動（文字認識ありは文字の高さ、なしは手動で既定 INS_LEN）
    
     insMode: ['std', 'leader'].includes(u.insMode) ? u.insMode : u.insLeader ? 'leader' : 'std',
     lineKind: u.lineKind === 'strike' ? 'strike' : 'underline', // 下線ツールで引く線：下線／取消線
-    // 指示の文字の上端までの距離(pt)。null＝自動（文字認識ありは行間に合わせて自動、なしは既定値 FIX_C／FIX_I）
+    // 指示の文字の上端までの距離(pt)。null＝自動（文字認識ありは行間に合わせて自動、なしは既定値 FIX_C）
     fixC: u.fixC >= 0 && u.fixC <= 40 ? +u.fixC : null, // 挿入以外の直書き：印の枠の中央ラインから（認識なしの枠は1文字分の高さで囲む想定）
-    fixI: u.fixI >= 0 && u.fixI <= 40 ? +u.fixI : null, // 挿入：記号の先端（文字の行の下端、認識なしならクリック位置）から
     toolOrder: Array.isArray(u.toolOrder) ? u.toolOrder : [],
     rightTab: u.rightTab === 'pages' ? 'pages' : 'layer',
     recentTexts: Array.isArray(u.recentTexts) ? u.recentTexts.filter((x) => typeof x === 'string').slice(0, 6) : [],
   };
 }
-const saveUi = () => localStorage.setItem('proof.ui', JSON.stringify({ textForm: S.textForm, annoKind: S.annoKind, shapeKind: S.shapeKind, insLen: S.insLineH, lineKind: S.lineKind, fixC: S.fixC, fixI: S.fixI, toolOrder: S.toolOrder, rightTab: S.rightTab, recentTexts: S.recentTexts }));
+const saveUi = () => localStorage.setItem('proof.ui', JSON.stringify({ textForm: S.textForm, annoKind: S.annoKind, shapeKind: S.shapeKind, insLen: S.insLineH, lineKind: S.lineKind, fixC: S.fixC, toolOrder: S.toolOrder, rightTab: S.rightTab, recentTexts: S.recentTexts }));
 const saveMySymbols = () => localStorage.setItem('proof.mySymbols', JSON.stringify(S.mySymbols));
 // ---- 線・塗りの既定値（ツールごと。変更すると localStorage に保存され、次回以降も使われる）
 const STYLE_DEFAULTS = Object.fromEntries(Object.entries(TYPE_INFO).map(([t, i]) => [t, i.style]));
@@ -212,7 +211,7 @@ const nextText = (tool) => (S.nextText[tool] || '').trim();
 // 「次に置く文字」の欄が受け持つ種類（なければ null）：指示ツールでは「修正（入力）」のとき（キーは 'replace'）
 // 校正ツールでは、内容が「文字入力」のときだけ（先に打った文字は、示し方が変わっても残るよう 'replace' と 'insert' に同じ文字を入れる）
 const nextKey = () => (GROUP_OF[S.tool] === 'proof' ? (S.pItem === 'text' ? (isCaretMark() ? 'insert' : 'replace') : null) : S.tool in S.nextText ? S.tool : null);
-const FIX_C = 7, FIX_I = 2, INS_LEN = 12; // 認識なしの既定：中央ラインから7pt（1文字分の枠の下端から約2pt）／クリック位置から2pt／縦線12pt
+const FIX_C = 7, FIX_I = 2, INS_LEN = 12; // 認識なしの既定：印の中央ラインから7pt／記号を置いた位置のそばの文字は2pt下／縦線12pt
 const isCaretMark = (m = S.pMark) => m === 'none' || m === 'vline'; // 指示箇所の表示が挿入記号か
 const insText = () => (S.pItem === 'text' ? nextText('insert') : S.pSym || ''); // 挿入記号に添える文字
 // 指示の示し方（S.symMark）→ 印の種類・形。「なし」は印なし
@@ -951,11 +950,11 @@ function placeSymbol(p, pt, txt, gap = null) {
   fitText(a);
   const r = scrRect(p, a.rect);
   const sc = p.viewport.scale;
-  // 枠ではなく文字の上端で合わせる（行間の中央、読めなければクリック位置から S.fixI 下）
+  // 枠ではなく文字の上端で合わせる（行間の中央、読めなければクリック位置から FIX_I 下）
   const x = gap ? toScreen(p, [gap.x, gap.y1])[0] : pt[0];
   // 基準は記号の先端（文字の境目なら行の下端、読めなければクリック位置）。距離が空（自動）で文字が読めるときだけ行間に合わせる
   const refY = gap ? toScreen(p, [gap.x, gap.y1])[1] : pt[1];
-  const top = (!gap || S.fixI != null ? refY + (S.fixI ?? FIX_I) * sc : toScreen(p, [gap.x, inlineGlyphTop(p, gap.y1, gap.x - r.w / sc / 2, gap.x + r.w / sc / 2, fs)])[1]) - padOf(a) * sc;
+  const top = (!gap ? refY + FIX_I * sc : toScreen(p, [gap.x, inlineGlyphTop(p, gap.y1, gap.x - r.w / sc / 2, gap.x + r.w / sc / 2, fs)])[1]) - padOf(a) * sc;
   shiftScreen(p, a, x - (r.x + r.w / 2), top - r.y);
   const nr = avoidOverlap(p, a.rect, new Set([a.id])); // 重なるときは右へずらす
   if (nr[0] !== a.rect[0]) moveAnnot(a, JSON.parse(JSON.stringify(a)), nr[0] - a.rect[0], 0);
@@ -970,7 +969,7 @@ function addInsertLine(p, caret, gap) {
   if (!S.insLine) return null;
   const [x, y] = caret.pt;
   // 縦線：記号の先端から文字の反対側まで。縦書きは横線、上付きは下へ
-  const end = caret.vert ? [caret.down ? gap.x1 : gap.x2, y] : [x, gap && S.insLineH == null ? (caret.down ? gap.y1 : gap.y2) : y + (caret.down ? -1 : 1) * (S.insLineH ?? INS_LEN)];
+  const end = caret.vert ? [caret.down ? gap.x1 : gap.x2, y] : [x, gap ? (caret.down ? gap.y1 : gap.y2) : y + (caret.down ? -1 : 1) * (S.insLineH ?? INS_LEN)];
   const l = newAnnot('line', p, { points: [[x, y], end], color: caret.color, width: 1, dash: 'solid', opacity: 1 }, { noUndo: true });
   l.gid = caret.id;
   caret.gid = caret.id;
@@ -995,7 +994,7 @@ function addTraceCallout(p, target, anchor, text) {
   return c;
 }
 
-// 挿入指示（横置き）：∧の右隣に、線・塗りのない文字枠を左そろえで置く（文字の上端は、∧の先端から距離 S.fixI だけ下）
+// 挿入指示（横置き）：∧の右隣に、線・塗りのない文字枠を左そろえで置く（文字の上端は∧の先端にそろえる）
 function addInsertBeside(p, caret, text) {
   const sc = p.viewport.scale, at = toScreen(p, caret.pt);
   const fs = proofFs(p, caret.pt);
@@ -1005,10 +1004,8 @@ function addInsertBeside(p, caret, text) {
   // 横書き：記号の右隣。縦書き：記号の外側の隣（下付き＝列の左側なら記号の左、上付き＝右側なら記号の右）で、高さの中央を記号にそろえる
   const right = !caret.vert || caret.down;
   const x0 = caret.vert ? (right ? at[0] + (9 - pad) * sc : at[0] - (9 - pad - 4) * sc - w) : at[0] + (5 + 2 - pad) * sc;
-  // 距離：記号の先端から文字の上端まで。空欄（自動）は、文字が読める所では先端にそろえ（0）、読めない所（クリック位置）では FIX_I
-  const read = !!p.chars?.length && nearestChar(p, at, 24) >= 0;
-  const dist = S.fixI ?? (read ? 0 : FIX_I);
-  const y0 = caret.vert ? at[1] - h / 2 : at[1] + (caret.down ? -(fs + pad) : dist - pad) * sc;
+  // 文字の上端は記号の先端にそろえる（距離の設定はない）
+  const y0 = caret.vert ? at[1] - h / 2 : at[1] + (caret.down ? -(fs + pad) : -pad) * sc;
   const t = newAnnot('freetext', p, {
     rect: pdfRect(p, [x0, y0], [x0 + w, y0 + h]),
     text, link: caret.id, autoW: true, ...(right ? { anchorL: true } : { anchorR: true }), align: 0, stroke: false, width: 0, fill: null, fontSize: fs,
@@ -2041,12 +2038,12 @@ function distPair(a) {
   if (!a) return null;
   const o = a.link ? byId(a.link) : null;
   const [mark, text] = a.type === 'freetext' ? [o, a] : [a, o];
-  if (!mark || !text || text.type !== 'freetext' || !['strike', 'caret'].includes(mark.type) || mark.vert || mark.down) return null;
+  if (!mark || !text || text.type !== 'freetext' || mark.type !== 'strike' || mark.vert || mark.down) return null;
   const p = S.pages[mark.page];
   if (!p || p.viewport.rotation % 360) return null; // 回転したページでは測らない
   return { mark, text };
 }
-const distRef = (m) => { if (m.type === 'caret') return m.pt[1]; const q = m.quads?.[0] || m.rect; return (q[1] + q[3]) / 2; };
+const distRef = (m) => { const q = m.quads?.[0] || m.rect; return (q[1] + q[3]) / 2; };
 const distGt = (t) => t.rect[3] - padOf({ stroke: false });
 const distValue = (pr) => Math.round((distRef(pr.mark) - distGt(pr.text)) * 10) / 10;
 function setDistance(pr, d) {
@@ -2076,7 +2073,7 @@ function renderProps() {
     ${a.type === 'strike' ? `<div class="lbl">修正位置の示し方</div><div class="seg tools" id="segMark">${[['line', '取消線'], ['diag', '斜線'], ['box', '囲い（四角囲み）']].map(([k, t]) => `<button data-v="${k}" title="${t}" class="${(a.mark || 'line') === k ? 'sel' : ''}"><svg viewBox="0 0 24 24">${PI[k]}</svg></button>`).join('')}</div>` : ''}
     <div class="hint">${SUBJ[a.type]}・p.${a.page + 1}${a.author ? '・' + esc(a.author) : ''}</div>
     <label>レイヤー <select data-k="layer">${S.layers.map((l) => `<option value="${l.id}" ${l.id === a.layer ? 'selected' : ''}>${esc(l.name)}</option>`).join('')}</select></label>
-    ${dp ? `<div class="prow" id="rowSelDist" title="${dp.mark.type === 'caret' ? '記号の先端' : '印の枠の中央ライン'}から指示の文字の上端までの距離。自動で置いた値が入っています。数字を変えると、文字が上下に動きます"><span>${dp.mark.type === 'caret' ? '距離（記号の先端から）' : '距離（印の中央から）'}</span><span><input type="number" id="selDist" min="-10" max="40" step="1" value="${distValue(dp)}"> pt</span></div>` : ''}
+    ${dp ? `<div class="prow" id="rowSelDist" title="印の枠の中央ラインから指示の文字の上端までの距離。自動で置いた値が入っています。数字を変えると、文字が上下に動きます"><span>距離（印の中央から）</span><span><input type="number" id="selDist" min="-10" max="40" step="1" value="${distValue(dp)}"> pt</span></div>` : ''}
     ${insertOf(a) ? `<div class="prow"><span class="hint">挿入指示の文字</span><button id="btnInsConv">${a.type !== 'callout' ? '引出し線にする' : '∧の横に置く'}</button></div>` : ''}
     <div class="row"><button id="btnDel">${gn && (!S.single || instrUnit(a)) ? (instrUnit(a) ? '指示を削除 (Del)' : 'グループごと削除 (Del)') : '削除 (Del)'}</button></div>`;
   if ($('#btnUngroup')) $('#btnUngroup').onclick = ungroupSelected;
@@ -2705,14 +2702,13 @@ function renderPanel() {
     const onMark = !!S.pPlace, onLast = onMark && !!S.pMark;
     const dim = (id, on) => $(id).classList.toggle('off', !on);
     $('#segPPlace').innerHTML = pTextBtns('place', S.pPlace, [['std', '標準：指示箇所のすぐ下に、指示テキストを直接書く', '標準', PI.posStd], ['leader', '引出し線：引出し線の先（余白）に、指示テキストを書く', '引出し線', PI.posLeader]]);
-    $('#insLineH').value = S.insLineH ?? ''; $('#fixSymH').value = (isCaretMark() ? S.fixI : S.fixC) ?? '';
-    $('#lblFixSym').textContent = isCaretMark() ? '距離（記号の先端から）' : '距離（印の中央から）';
+    $('#insLineH').value = S.insLineH ?? ''; $('#fixSymH').value = S.fixC ?? '';
     dim('#pLvMark', onMark);
     const [[, noneTip, noneSvg], [, vTip, vSvg]] = insMarkIcons();
     $('#segPMark').innerHTML = pTextBtns('mark', S.pMark, [['line', '取り消し（横線）', '横線', PI.line], ['diag', '取り消し（斜線）', '斜線', PI.diag], ['box', '囲い（四角囲み）', '囲い', PI.box], ['none', `挿入記号：${noneTip}`, '挿入', noneSvg], ['vline', `挿入記号：${vTip}`, '縦線', vSvg]], !onMark);
     // 縦線の長さと、指示の文字までの距離（空欄＝自動）
     show('#rowInsLineH', S.pMark === 'vline');
-    show('#rowFixSymH', !!S.pMark && S.pPlace === 'std');
+    show('#rowFixSymH', !!S.pMark && !ins && S.pPlace === 'std');
     dim('#pLvLast', onLast);
   }
   // 文字の入力欄：注釈をクリックしたときはその文字、ほかは「次に置く文字」。校正の挿入・修正では最下段、それ以外は独立した欄
@@ -2859,7 +2855,7 @@ function init() {
   document.addEventListener('pointerdown', (e) => {
     if (!e.target.closest('#exportPop, #btnExport')) $('#exportPop').hidden = true;
   });
-  $('#fixSymH').onchange = (e) => { const n = Math.round(+e.target.value), k = isCaretMark() ? 'fixI' : 'fixC'; S[k] = e.target.value === '' ? null : n >= 0 && n <= 40 ? n : S[k]; saveUi(); renderPanel(); };
+  $('#fixSymH').onchange = (e) => { const n = Math.round(+e.target.value); S.fixC = e.target.value === '' ? null : n >= 0 && n <= 40 ? n : S.fixC; saveUi(); renderPanel(); };
   setTool('select');
 
   // 校正者名（左パネル最上部）
