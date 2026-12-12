@@ -116,7 +116,8 @@ const TRACE_TOOLS = ['insert'];
 // 「修正（入力）」：指示の文字を入力欄（またはPDF上）で入れる項目。S.symbolText がこの値のとき
 const SYM_INPUT = '\u0001';
 const symInput = () => S.symbolText === SYM_INPUT;
-const noText = () => S.pPlace === 'none'; // テキスト「なし」：印だけを置き、指示の文字は入れない
+const noText = () => S.pPlace === 'none';
+const plainMark = (m = S.pMark) => m === 'under' || m === 'hl'; // 下線・マーカー：指示の文字は付けない（テキスト「なし」だけ） // テキスト「なし」：印だけを置き、指示の文字は入れない
 // 校正の「削除」の項目
 const DEL_ITEMS = ['トル', 'トルツメ', 'トル全角アキ', 'トル半角アキ'];
 // 校正の「指示」の分類（左に縦タブ、右に2列の一覧）
@@ -216,7 +217,7 @@ const FIX_C = 7, FIX_I = 2, INS_LEN = 12; // 認識なしの既定：印の中�
 const isCaretMark = (m = S.pMark) => m === 'none' || m === 'vline'; // 指示箇所の表示が挿入記号か
 const insText = () => (S.pItem === 'text' ? nextText('insert') : S.pSym || ''); // 挿入記号に添える文字
 // 指示の示し方（S.symMark）→ 印の種類・形。「なし」は印なし
-const symKind = () => ({ line: { type: 'strike' }, diag: { type: 'strike', mark: 'diag' }, box: { type: 'strike', mark: 'box' } })[S.symMark] || null;
+const symKind = () => ({ line: { type: 'strike' }, diag: { type: 'strike', mark: 'diag' }, box: { type: 'strike', mark: 'box' }, under: { type: 'underline' }, hl: { type: 'highlight' } })[S.symMark] || null;
 // いま置く指示の文字（「修正（入力）」のときは入力欄の文字。空なら置いたあとにPDF上で入力）
 // 校正ツール：3つの階層（位置→指示箇所の表示→内容）を最後まで選ぶと、PDFに入れられる
 function proofReady() {
@@ -1685,7 +1686,7 @@ function onUp() {
       if (pre) { a.text = pre; pushRecentText(pre); }
       fitText(a);
       if (!pre) openEditor(a, true);
-    } else if (['strike', 'underline'].includes(a.type) && r.w >= 3 && r.h < 6) {
+    } else if (['strike', 'underline', 'highlight'].includes(a.type) && r.w >= 3 && r.h < 6) {
       // 横になぞっただけの場合は、なぞった位置を中心に高さ10ptの範囲とする
       const cy = r.y + r.h / 2, hh = 5 * p.viewport.scale;
       a.rect = pdfRect(p, [r.x, cy - hh], [r.x + r.w, cy + hh]);
@@ -2651,6 +2652,8 @@ function renderToolbar() {
 // 校正パネルのボタンの絵（24×24。.r は赤、.rt は赤い文字）。位置の絵は項目によらず共通（赤い「あ」＝指示テキスト）。文言は載せない（説明は title）
 const PI = {
   posStd: '<text x="12" y="11" text-anchor="middle" font-size="10">文字</text><text x="12" y="22" text-anchor="middle" font-size="9" class="rt">あ</text>',
+  under: '<text x="12" y="16" text-anchor="middle" font-size="10">文字</text><line x1="3" y1="20" x2="21" y2="20" class="r"/>',
+  hl: '<g transform="scale(1.2)"><path d="M12.5 3.5l4 4-6.5 6.5H6v-4z"/><path d="M3 17h14" stroke-width="2.6" class="r"/></g>',
   posNone: '<text x="12" y="18" text-anchor="middle" font-size="15" class="rt">あ</text><path d="M4.5 21L19.5 4" stroke="#8a929c" stroke-width="2"/>',
   posLeader: '<text x="8" y="22" text-anchor="middle" font-size="9">文字</text><circle cx="8" cy="14.5" r="1.3" class="r"/><path d="M9.2 13.5 L15 7 H16.5" class="r"/><text x="20" y="9.5" text-anchor="middle" font-size="8" class="rt">あ</text>',
   del: '<text x="12" y="16" text-anchor="middle" font-size="11">文字</text><path d="M2 12h20" class="r"/>',
@@ -2707,7 +2710,7 @@ function renderPanel() {
     const ins = isCaretMark();
     const onMark = !!S.pPlace, onLast = onMark && !!S.pMark;
     const dim = (id, on) => $(id).classList.toggle('off', !on);
-    $('#segPPlace').innerHTML = pTextBtns('place', S.pPlace, [['std', '標準：指示箇所のすぐ下に、指示テキストを直接書く', '標準', PI.posStd], ['leader', '引出し線：引出し線の先（余白）に、指示テキストを書く', '引出し線', PI.posLeader], ['none', 'なし：印だけを置き、指示テキストは入れない', 'なし', PI.posNone, ins]]);
+    $('#segPPlace').innerHTML = pTextBtns('place', S.pPlace, [['std', '標準：指示箇所のすぐ下に、指示テキストを直接書く', '標準', PI.posStd, plainMark()], ['leader', '引出し線：引出し線の先（余白）に、指示テキストを書く', '引出し線', PI.posLeader, plainMark()], ['none', 'なし：印だけを置き、指示テキストは入れない', 'なし', PI.posNone, ins]]);
     // 縦線の長さ：文字が読めるページでは自動（入力・↺は無効）、読めないページ（スキャンなど）だけ手動
     const recog = !!S.pages[Math.max(TH.cur, 0)]?.chars?.length;
     $('#insLineH').disabled = recog; $('#rowInsLineH .rst').disabled = recog || S.insLineH == null;
@@ -2715,7 +2718,7 @@ function renderPanel() {
     $('#insLineH').value = recog ? '' : S.insLineH ?? ''; $('#fixSymH').value = S.fixC ?? '';
     dim('#pLvMark', onMark);
     const [[, noneTip, noneSvg], [, vTip, vSvg]] = insMarkIcons();
-    $('#segPMark').innerHTML = pTextBtns('mark', S.pMark, [['line', '取り消し（横線）', '横線', PI.line], ['diag', '取り消し（斜線）', '斜線', PI.diag], ['box', '囲い（四角囲み）', '囲い', PI.box], ['none', `挿入記号：${noneTip}`, '挿入', noneSvg, noText()], ['vline', `挿入記号：${vTip}`, '縦線', vSvg, noText()]], !onMark);
+    $('#segPMark').innerHTML = pTextBtns('mark', S.pMark, [['line', '取り消し（横線）', '横線', PI.line], ['diag', '取り消し（斜線）', '斜線', PI.diag], ['box', '囲い（四角囲み）', '囲い', PI.box], ['none', `挿入記号：${noneTip}`, '挿入', noneSvg, noText()], ['vline', `挿入記号：${vTip}`, '縦線', vSvg, noText()], ['under', '下線を引く（指示の文字なし）', '下線', PI.under], ['hl', 'マーカーで塗る（指示の文字なし）', 'マーカー', PI.hl]], !onMark);
     // 縦線の長さと、指示の文字までの距離（空欄＝自動）
     show('#rowInsLineH', S.pMark === 'vline');
     show('#rowFixSymH', !!S.pMark && !ins && S.pPlace === 'std');
@@ -2835,6 +2838,7 @@ function init() {
     const b = e.target.closest('button[data-lv]');
     if (!b) return;
     pOpen = null; // 選んだら閉じる
+    if (b.dataset.lv === 'mark' && plainMark(b.dataset.v)) S.pPlace = 'none'; // 下線・マーカーはテキストなし
     const v = b.dataset.v;
     switch (b.dataset.lv) {
       case 'place': S.pPlace = v; break;

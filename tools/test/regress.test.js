@@ -290,3 +290,18 @@ await scenario('テキスト「なし」：取消線は文字なしで置け、�
   await level('place', 'std'); await level('mark', 'none');
   if (!$('#secProof button[data-lv="place"][data-v="none"]').disabled) bad.push('挿入のときなしが選べてしまう');
 });
+
+// 下線・マーカー：指示の文字なし（テキストは「なし」だけ）。文字をなぞって付ける
+await scenario('下線・マーカー：なぞった文字に付き、指示の文字は入らない', async (bad) => {
+  for (const [mark, type] of [['under', 'underline'], ['hl', 'highlight']]) {
+    await open(plain); P.setTool('proof'); await level('mark', mark);
+    if (S.pPlace !== 'none') bad.push(`${mark}: テキストが「なし」にならない`);
+    if (!$('#secProof button[data-lv="place"][data-v="std"]').disabled) bad.push(`${mark}: 標準が選べてしまう`);
+    const n0 = S.annots.length;
+    draw(0, charPt(0, 4), charPt(0, 9)); await nap();
+    const add = S.annots.slice(n0);
+    if (!add.some((x) => x.type === type)) bad.push(`${mark}: ${type} が付かない ${JSON.stringify(add.map((x) => x.type))}`);
+    if (add.some((x) => x.type === 'freetext' || x.type === 'callout')) bad.push(`${mark}: 文字が置かれてしまう`);
+    if (S.editor) bad.push(`${mark}: 入力状態になる`);
+  }
+});
