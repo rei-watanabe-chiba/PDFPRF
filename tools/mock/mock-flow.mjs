@@ -106,6 +106,31 @@ kbd{display:none}
 .mpanel{position:absolute;right:8px;top:12px;bottom:12px;width:112px;background:#f6f8fa;border:1px solid #d8dde3;border-radius:6px;padding:8px;font-size:11px}
 .seg3{display:flex;margin:6px 0;border:1px solid #cfd4da;border-radius:5px;overflow:hidden}.seg3 span{flex:1;text-align:center;padding:2px 0;font-size:10px;background:#fff}.seg3 .on{background:#1d5fd1;color:#fff}
 .pbtn{background:#fff;border:1px solid #1d5fd1;color:#1d5fd1;border-radius:5px;text-align:center;padding:3px;margin-top:6px}
+
+.nt-in{position:absolute;left:0;bottom:100%;margin-bottom:2px;font-size:12px;line-height:1.3;color:#e60012;white-space:nowrap;font-weight:normal;text-decoration:none;letter-spacing:0}
+.nt-in.gh{color:#d98a90;border-bottom:1px dashed #e6a0a6}
+.ldr{position:absolute;left:26px;bottom:100%;width:22px;height:26px;overflow:visible;pointer-events:none}
+.nt-lead{position:absolute;left:44px;bottom:calc(100% + 26px);border:1px solid #e60012;background:#fff;color:#e60012;padding:1px 6px;font-size:12px;line-height:1.5;white-space:nowrap;font-weight:normal;text-decoration:none;letter-spacing:0}
+.nt-lead.gh{border-style:dashed;color:#d98a90;border-color:#e6a0a6}
+.xp{position:absolute;left:-6px;top:calc(100% + 8px);display:flex;background:#fff;border:1px solid #1d5fd1;border-radius:12px;padding:2px;z-index:7;box-shadow:0 3px 10px rgba(0,0,0,.18);white-space:nowrap;font-weight:normal;text-decoration:none;letter-spacing:0;color:#1f2328}
+.xp.st{position:static;display:inline-flex}
+.xb{width:62px;padding:3px 2px 2px;border-radius:9px;text-align:center;font-size:9.5px;line-height:1.2;color:#374151}
+.xb svg{display:block;width:32px;height:23px;margin:0 auto 1px}
+.xb.hot{background:#1d5fd1;color:#fff}.xb.hot svg .bar{fill:#9fb7e8}
+.xb .sy{display:block;font-size:17px;line-height:23px;font-weight:bold;color:#1d5fd1}.xb.hot .sy{color:#fff}
+.xb.tx{padding:6px 8px;width:auto;font-size:11px}
+.rb{position:absolute;width:30px;height:30px;border-radius:50%;background:#fff;border:1px solid #1d5fd1;box-shadow:0 3px 8px rgba(0,0,0,.2);z-index:8;font-size:10px;font-weight:normal;text-decoration:none;letter-spacing:0;color:#1f2328}
+.rb svg{position:absolute;left:1px;top:3px;width:26px;height:20px}
+.rb.hot{background:#1d5fd1}.rb.hot svg .bar{fill:#9fb7e8}
+.rb em{position:absolute;left:34px;top:6px;font-style:normal;white-space:nowrap;background:#fff;border:1px solid #d8dde3;border-radius:9px;padding:0 6px;color:#374151}
+.split{position:absolute;left:0;top:calc(100% + 8px);display:flex;background:#1d5fd1;color:#fff;border-radius:13px;font-size:11px;font-weight:normal;text-decoration:none;letter-spacing:0;z-index:7;white-space:nowrap;box-shadow:0 3px 8px rgba(0,0,0,.18)}
+.split span{padding:3px 9px}.split span+span{border-left:1px solid #7ea3ea;padding:3px 7px}.split.st{position:static;display:inline-flex}
+.dd{position:absolute;left:0;top:calc(100% + 34px);width:150px;background:#fff;border:1px solid #cfd4da;border-radius:8px;box-shadow:0 6px 18px rgba(0,0,0,.2);padding:3px;z-index:8;font-size:11px;font-weight:normal;text-decoration:none;letter-spacing:0;color:#1f2328}
+.dd div{display:flex;align-items:center;gap:6px;padding:3px 6px;border-radius:5px}.dd .hot{background:#dbe7fb}.dd svg{width:30px;height:21px}
+.bub{display:inline-flex;align-items:center;justify-content:center;width:22px;height:20px;background:#1d5fd1;border-radius:5px;color:#fff;font-size:13px;font-weight:bold;position:relative}
+.lab{display:inline-block;background:#1d5fd1;color:#fff;border-radius:11px;padding:1px 9px;font-size:11px}
+.dot.st{position:static;display:inline-block}
+.demo{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 table{border-collapse:collapse;width:100%;background:#fff;font-size:13px}
 th,td{border:1px solid #d8dde3;padding:6px 9px;text-align:left;vertical-align:top}
 th{background:#f3f5f7;font-size:12px}td.k{background:#fafbfc;font-weight:bold;white-space:nowrap}
@@ -121,69 +146,100 @@ ${strips}
 
 
 const ptr = '<svg class="ptr" viewBox="0 0 16 20"><path d="M2 1l11 10-5 1 3 6-2 1-3-6-4 4z" fill="#111" stroke="#fff" stroke-width="1"/></svg>';
-const fudaA = (hot) => `<div class="fuda"><span class="fb${hot === 1 ? ' hot' : ''}">＋ 文字を入れる</span><span class="fb${hot === 2 ? ' hot' : ''}">文字なし</span></div>`;
-const fudaB = (hot) => `<div class="note ghost gb"><span class="${hot === 1 ? 'hotn' : ''}">指示を入力…</span><span class="no${hot === 2 ? ' hotn' : ''}">文字なし</span></div>`;
 const dot = (hot) => `<span class="dot${hot ? ' hot' : ''}">＋</span>`;
 const panelFrame = (cap) => `<figure class="fr wide"><div class="pdfb"><div class="sk" style="width:45%"></div><div class="sk" style="width:32%"></div><div class="ln">調査は<span class="tg m-strike pick">令和6年度</span>に実施。</div>
-<div class="mpanel"><b>指示の内容</b><div class="seg3"><span class="on">なし</span><span>標準</span><span>引出し</span></div><div class="pbtn">＋ 文字を入れる</div></div></div><figcaption><span class="chip s6">後から</span>${cap}</figcaption></figure>`;
+<div class="mpanel"><b>指示の内容</b><div class="seg3"><span>なし</span><span class="on">直書き</span><span>引出し</span></div><div class="pbtn">位置を変える</div></div></div><figcaption><span class="chip s6">後から</span>${cap}</figcaption></figure>`;
 
+// ---- アイコン（結果の絵）。bar=原稿の文字の帯、赤い線=取消線
+const BASE = '<rect class="bar" x="3" y="14" width="24" height="4" rx="1" fill="#d5d9de"/><path d="M3 16h24" stroke="#e60012" stroke-width="1.6"/>';
+const PIC = {
+  in: `<svg viewBox="0 0 30 22">${BASE}<text x="15" y="11" text-anchor="middle" font-size="9.5" fill="#e60012" font-weight="bold">あA</text></svg>`,
+  lead: `<svg viewBox="0 0 30 22">${BASE}<rect x="14" y="1.5" width="14" height="7" fill="#fff" stroke="#e60012"/><path d="M15 8.5L9 14" stroke="#e60012" fill="none"/></svg>`,
+  none: `<svg viewBox="0 0 30 22">${BASE}<circle cx="22" cy="7" r="4.5" fill="none" stroke="#6e7781"/><path d="M19 10l6-6" stroke="#6e7781"/></svg>`,
+};
+const SYM = { in: 'Ａ', lead: '↗Ａ', none: '∅' };
+const LBL = { in: '直書き', lead: '引出し線', none: 'テキストなし' };
+const KS = ['in', 'lead', 'none'];
+// 展開した札（ピル）。style: pic（結果の絵）／sym（記号）／tx（文字のみ）、hot=いま指している番号（0〜2）
+const xp = (style = 'pic', hot = -1, cls = '') => `<div class="xp ${cls}">${KS.map((k, n) =>
+  `<div class="xb${style === 'tx' ? ' tx' : ''}${hot === n ? ' hot' : ''}">${style === 'pic' ? PIC[k] : style === 'sym' ? `<span class="sy">${SYM[k]}</span>` : ''}${k === 'none' && style === 'tx' ? 'テキストなし' : style === 'tx' ? LBL[k] : `<span>${LBL[k]}</span>`}</div>`).join('')}</div>`;
+const rad = (hot = -1) => {
+  const pos = ['left:calc(50% - 15px);bottom:calc(100% + 8px)', 'left:calc(100% + 14px);bottom:calc(100% + 22px)', 'left:calc(50% - 15px);top:calc(100% + 8px)'];
+  return KS.map((k, n) => `<div class="rb${hot === n ? ' hot' : ''}" style="${pos[n]}">${PIC[k]}<em${n === 0 ? ' style="left:auto;right:34px"' : ''}>${LBL[k]}</em></div>`).join('');
+};
+// ページ上の指示の文字
+const nIn = (t = '令和7年度', gh) => gh ? `<span class="nt-in gh">指示を入力</span>` : `<span class="nt-in">${t}<u class="cur"></u></span>`;
+const LEADSVG = (gh) => `<svg class="ldr" viewBox="0 0 22 26"><path d="M20 0L2 26" stroke="${gh ? '#e6a0a6' : '#e60012'}" ${gh ? 'stroke-dasharray="3 2"' : ''} fill="none"/></svg>`;
+const nLead = (t = '令和7年度', gh) => `${LEADSVG(gh)}<span class="nt-lead${gh ? ' gh' : ''}">${gh ? '指示を入力' : `${t}<u class="cur"></u>`}</span>`;
+
+const fr = (step, cap, over = '', o = {}) => frame({ step, cap, mark: 'strike', pick: true, over, ...o });
 const rangeSel = frame({ step: 1, cap: '文字をドラッグして選択（B）', sel: true });
-const menuFr = frame({ step: 2, cap: '右クリック → 示し方4種だけのメニュー', sel: true, over: markMenu({ hot: 'strike' }) });
-const placed = (over, cap, step = 5, extra = {}) => frame({ step, cap, mark: 'strike', pick: true, over, ...extra });
-const typing = frame({ step: 3, cap: '入力枠が開き、そのまま入力', mark: 'strike', over: note('edit', '令和7年度') });
-const done = (cap) => frame({ step: 6, cap, mark: 'strike' });
+const menuFr = frame({ step: 2, cap: '右クリック → 示し方4種のメニュー', sel: true, over: markMenu({ hot: 'strike' }) });
+const placed = fr(5, '設置。未確定なので、端に小さな＋が出る', dot());
+const rIn = fr(3, '直書き：指示箇所のすぐ上に、枠なしで文字が入る', nIn(), { pick: false });
+const rLead = fr(3, '引出し線：離れた位置の枠に、引出し線でつなぐ', nLead(), { pick: false });
+const rNone = frame({ step: 6, cap: 'テキストなし：指示箇所だけ。確定で＋も消える', mark: 'strike' });
 
 const SECS = `
-<h2 id="entry">入口：選択から設置まで</h2>
-<p class="lead">設置までは、これまでの案から2通り。どちらも設置直後は指示箇所が「選択された状態」になり、札が出る。</p>
-${strip(rangeSel, menuFr, placed(fudaA(), '設置。指示箇所が選択状態で、札が出る'))}
-${strip(frame({ step: 1, cap: '文字をドラッグして離すと、その場にバーが出る（設定でオン／オフ）', sel: true, over: bar() }), placed(fudaA(), '示し方を押すと設置。同じく札が出る'))}
-<p class="lead">推奨は上段（右クリックメニュー）。下段のバーは、コピー目的の選択でも出るため、初期はオフの設定として足せる。</p>
+<h2 id="res">選んだ結果の見え方</h2>
+<p class="lead">＋を押して選ぶのは、「文字をどこに置くか」の3択。直書き（文字だけ）、引出し線（枠＋線）、テキストなし。</p>
+${strip(rIn, rLead, rNone)}
 
-<h2 id="pA">札パターンA　二択の札</h2>
-<p class="lead">札に「＋文字を入れる」と「文字なし」の2つのボタンを並べる。いちばん素直で、押すだけで済む。</p>
-${strip(placed(fudaA(), '札。選択中は出たまま。選択を外してもホバーで出る'), placed(fudaA(1) + ptr, '「＋文字を入れる」を押す'), typing)}
-${strip(placed(fudaA(2) + ptr, '「文字なし」を押す'), done('確定。札は出ない（ホバーしても出ない）'), panelFrame('文字を足したくなったら、指示箇所を選び、左パネルの「文字を入れる」'))}
-<div class="pn"><div class="card ok"><b>良い点</b><ul><li>ボタンに文字が書いてあり、迷わない</li><li>キーボードが不要</li></ul></div><div class="card ng"><b>弱い点</b><ul><li>入力枠とは別の見た目なので、押すと見た目がガラッと変わる</li><li>下の行の文字に重なる</li></ul></div></div>
+<h2 id="icon">出だしのボタンと、アイコンの案</h2>
+<p class="lead">出だしは小さく簡素に。展開後の3択は、アイコンの作り方で印象が変わる。</p>
+<div class="card"><b>出だしのボタン（未確定の指示箇所に付く）</b>
+<div class="demo" style="margin:8px 0"><span class="dot st">＋</span> 丸＋（最小）　<span class="bub">＋</span> 吹き出し風＋　<span class="lab">＋文字</span> ラベル付き（意味が分かる。やや目立つ）</div></div>
+<div class="card"><b>展開後の3択のアイコン</b>
+<table style="margin-top:8px"><tr><th>型</th><th>見た目</th><th>特徴</th></tr>
+<tr><td class="k">結果の絵（推奨）</td><td>${xp('pic', -1, 'st')}</td><td>押す前に仕上がりが想像できる。文字ラベルも添える</td></tr>
+<tr><td class="k">記号</td><td>${xp('sym', -1, 'st')}</td><td>小さく収まる。ただし「↗Ａ」「∅」は初見では意味が伝わりにくい</td></tr>
+<tr><td class="k">文字のみ</td><td>${xp('tx', -1, 'st')}</td><td>確実に読める。幅を取る</td></tr></table></div>
 
-<h2 id="pB">札パターンB　入力枠そのものを札にする</h2>
-<p class="lead">札を、最終的に指示の文字が入る位置・見た目の「仮の枠」にする（点線）。枠を押せば入力に入り、枠の右端の「文字なし」で確定する。</p>
-${strip(placed(fudaB(), '仮の枠（点線）が最終の位置に出る'), placed(fudaB(1) + ptr, '枠を押す'), typing)}
-${strip(placed(fudaB(2) + ptr, '右端の「文字なし」を押す'), done('確定。枠は消える'), panelFrame('後から足すときは左パネル'))}
-<div class="pn"><div class="card ok"><b>良い点</b><ul><li>札と入力枠が同じ場所・同じ形で、動きがつながる</li><li>どこに文字が入るかが先に見える</li></ul></div><div class="card ng"><b>弱い点</b><ul><li>枠が大きく、上の行に被りやすい（原稿が詰まっていると読めない）</li><li>通り道でホバーするたびに大きな枠が出る</li></ul></div></div>
+<h2 id="pA">展開パターンA　その場でピルに展開（結果の絵＋ラベル）</h2>
+<p class="lead">＋を押すと、その場で横一列の3択に広がる。選ぶと閉じて、結果が入る。いちばん素直な形。</p>
+${strip(rangeSel, menuFr, placed, fr(5, '＋を押すと、その場で3択に展開', xp('pic') + ptr), fr(5, '押して選ぶ（ここでは引出し線）', xp('pic', 1) + ptr), rLead)}
+<div class="pn"><div class="card ok"><b>良い点</b><ul><li>出だしは＋だけで簡素、展開は1か所で完結</li><li>どれも1つ選ぶだけ。展開→選ぶの2クリック</li></ul></div><div class="card ng"><b>弱い点</b><ul><li>押す前は、結果を絵から想像するしかない</li><li>下の行に重なる</li></ul></div></div>
 
-<h2 id="pC">札パターンC　小さな＋バッジ。ホバー／選択で二択に展開</h2>
-<p class="lead">未確定の指示箇所の端に、小さな「＋」を常に出しておく。ホバーまたは選択すると、Aの二択に展開する。文字なし確定でバッジも消える。</p>
-${strip(frame({ step: 5, cap: '未確定の目印：端に小さな＋（常時）', mark: 'strike', over: dot() }), frame({ step: 5, cap: 'ホバー／選択でバッジが展開', mark: 'strike', pick: true, over: dot(true) + fudaA(1) + ptr }), typing)}
-${strip(frame({ step: 5, cap: '「文字なし」を押す', mark: 'strike', pick: true, over: dot(true) + fudaA(2) + ptr }), done('確定。バッジも消える'), panelFrame('後から足すときは左パネル'))}
-<div class="pn"><div class="card ok"><b>良い点</b><ul><li>普段は小さな＋だけで、原稿を邪魔しない</li><li>入れ忘れが、ひと目で見つかる（＋が残っている指示箇所）</li><li>iPhoneでは＋をタップするだけで展開できる</li></ul></div><div class="card ng"><b>弱い点</b><ul><li>展開に1手間かかる（ただし、設置直後は選択状態なので最初から展開済み）</li><li>＋は小さいので、当たり判定は見た目より大きくする必要がある</li></ul></div></div>
+<h2 id="pB">展開パターンB　Aに、ホバーの仮プレビューを足す</h2>
+<p class="lead">展開した3択の上にポインタを置くと、その結果が点線で先に見える。選ぶ前に、位置と見た目を確認できる（PC向け。iPhoneにはホバーがないので、Aと同じ）。</p>
+${strip(fr(5, '直書きにポインタ → 点線で仮表示', xp('pic', 0) + nIn('', true) + ptr), fr(5, '引出し線にポインタ → 点線で仮表示', xp('pic', 1) + nLead('', true) + ptr), fr(5, 'テキストなしにポインタ → 仮表示なし', xp('pic', 2) + ptr))}
+<div class="pn"><div class="card ok"><b>良い点</b><ul><li>押す前に結果が分かるので、押し直しが減る</li><li>直書きと引出し線の違いを、初めての人も自然に学べる</li></ul></div><div class="card ng"><b>弱い点</b><ul><li>ポインタを動かすたびに表示が変わり、落ち着かない人もいる</li><li>仮表示が上の行の文字と重なって見えることがある</li></ul></div></div>
+
+<h2 id="pC">展開パターンC　放射状。ボタンの位置が、文字の置き場所に対応する</h2>
+<p class="lead">＋を押すと、指示箇所の周りに丸いボタンが3つ開く。上＝直書き（文字が上に入る）、右上＝引出し線（離れた枠）、下＝テキストなし。位置を覚えれば、見ずに押せる。</p>
+${strip(placed, fr(5, '＋を押すと、周りに3つ開く', rad() + ptr), fr(5, '上の丸を押すと直書き', rad(0) + ptr), rIn)}
+<div class="pn"><div class="card ok"><b>良い点</b><ul><li>位置と結果が対応していて、慣れると速い</li><li>ボタンが小さな丸で、ピルより横幅を取らない</li></ul></div><div class="card ng"><b>弱い点</b><ul><li>指示箇所の周りの文字を隠す（特に上と右）</li><li>端や行の間が詰まった所では、開く向きを変える処理が要る</li><li>iPhoneでは、指で隠れて見づらい</li></ul></div></div>
+
+<h2 id="pD">展開パターンD　分割ボタン。いちばん使う1つは1クリック</h2>
+<p class="lead">出だしを「＋文字 ▾」の分割ボタンにする。主ボタンを押すと、直書きですぐ入力に入る。▾を押すと、その場に引出し線・テキストなしが開く。</p>
+${strip(fr(5, '出だしは分割ボタン', '<div class="split"><span>＋ 文字</span><span>▾</span></div>'), fr(5, '▾を押すと、他の選択肢', '<div class="split"><span>＋ 文字</span><span>▾</span></div><div class="dd"><div>' + PIC.in + '直書き</div><div class="hot">' + PIC.lead + '引出し線</div><div>' + PIC.none + 'テキストなし</div></div>' + ptr), fr(5, '主ボタンを押せば、直書きで入力へ', '<div class="split"><span style="background:#0f4aa8;border-radius:13px 0 0 13px">＋ 文字</span><span>▾</span></div>' + ptr), rIn)}
+<div class="pn"><div class="card ok"><b>良い点</b><ul><li>直書きが大半なら、1クリックで入力に入れる</li></ul></div><div class="card ng"><b>弱い点</b><ul><li>出だしが大きめで、「簡素に」からは外れる</li><li>テキストなしにするには、▾を開く手間が要る（毎回開くことになる指示だと逆に増える）</li></ul></div></div>
 
 <h2 id="cmp">比較</h2>
-<table><tr><th></th><th>A　二択の札</th><th>B　入力枠を札に</th><th>C　＋バッジ→展開</th></tr>
-<tr><td class="k">普段の邪魔</td><td>ホバー時だけ</td><td class="lo">ホバー時に大きな枠</td><td class="hi">小さな＋のみ</td></tr>
-<tr><td class="k">入力への連続性</td><td>別の見た目</td><td class="hi">そのまま入力枠になる</td><td>展開後はAと同じ</td></tr>
-<tr><td class="k">ボタンの分かりやすさ</td><td class="hi">文字つきの2ボタン</td><td>枠＋小さな「文字なし」</td><td class="hi">展開後は文字つきの2ボタン</td></tr>
-<tr><td class="k">密集した原稿</td><td>下の行に重なる</td><td class="lo">上の行に被りやすい</td><td class="hi">目立たない</td></tr>
-<tr><td class="k">入れ忘れの見つけやすさ</td><td>ホバーしないと分からない</td><td>同左</td><td class="hi">＋が残っていれば未確定</td></tr>
-<tr><td class="k">iPhone（ホバーなし）</td><td>選択で表示</td><td>選択で表示</td><td class="hi">＋をタップ</td></tr></table>
+<table><tr><th></th><th>A　ピル</th><th>B　A＋仮プレビュー</th><th>C　放射状</th><th>D　分割ボタン</th></tr>
+<tr><td class="k">出だしの簡素さ</td><td class="hi">＋のみ</td><td class="hi">＋のみ</td><td class="hi">＋のみ</td><td class="lo">ラベル付きで大きめ</td></tr>
+<tr><td class="k">直書きまでのクリック</td><td>2（展開→選ぶ）</td><td>2</td><td>2</td><td class="hi">1</td></tr>
+<tr><td class="k">テキストなしまでのクリック</td><td>2</td><td>2</td><td>2</td><td class="lo">2（▾を開く）</td></tr>
+<tr><td class="k">押す前に結果が分かる</td><td>絵で想像</td><td class="hi">仮表示で確認</td><td>位置で分かる</td><td>絵で想像</td></tr>
+<tr><td class="k">原稿を隠す量</td><td>小</td><td>小＋仮表示</td><td class="lo">大</td><td>小</td></tr>
+<tr><td class="k">iPhone</td><td class="hi">そのまま可</td><td>Aと同じ（仮表示なし）</td><td class="lo">指で隠れる</td><td class="hi">可</td></tr></table>
 
-<div class="card rec"><span class="tag">推奨</span><b>パターンC（展開後はA）</b>
-<ul><li>未確定の指示箇所には、小さな＋バッジが常に付く。文字なし確定か、文字入力で消える。</li><li>設置直後は選択状態なので、最初から二択に展開済み。押すだけで進める。</li><li>文字なし確定のあとは、札もバッジも出さない。文字を足すときは左パネルの「文字を入れる」。</li><li>キーボードは使わない。入力枠の中の文字入力だけが、キーボードを使う操作になる。</li></ul></div>
+<div class="card rec"><span class="tag">推奨</span><b>A（結果の絵＋ラベルのピル）を基本に、PCだけBの仮プレビューを足す</b>
+<ul><li>出だしは小さな＋。押すとその場でピルに展開し、直書き／引出し線／テキストなしを選ぶ。</li><li>アイコンは「結果の絵」型に文字ラベルを添える。絵だけ・記号だけにはしない。</li><li>設置直後は最初から展開済みにして、押す手間を省く。</li><li>Cは操作が楽しいが原稿を隠すので、候補から外してよいと思う。Dは「直書きが大半」と言い切れるなら有力。</li></ul></div>
 `;
 
 const page = `<!DOCTYPE html>
 <html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>校正の操作の流れ案（選択→設置→テキスト）</title>
-<meta name="claude:search" content="PDF校正ツールの操作の流れを比べる検討用ページ。文字認識PDFで、文字を選択し、取消線などの指示箇所を設置し、小さな札（ボタン）で文字を入れるか文字なしにするかを決める手順を、3つのパターンの画面イメージと比較表で見られる。校正ツールのUXモック、ワイヤーフレームに近い。">
+<title>校正の操作の流れ案（選択→設置→札）</title>
+<meta name="claude:search" content="PDF校正ツールの操作の流れを比べる検討用ページ。文字認識PDFで、取消線などの指示箇所に付く小さな＋ボタンを押すと、その場で直書き・引出し線・テキストなしの3択に展開する画面を、4つのパターンとアイコン案で見られる。校正ツールのUXモック、ワイヤーフレームに近い。">
 <style>${css}</style></head><body><div class="wrap">
-<h1>校正の操作の流れ案：選択 → 設置 → 札</h1>
+<h1>校正の操作の流れ案：札の展開パターン</h1>
 <p class="lead">対象は文字認識PDFのみ。操作はマウス（タップ）だけで完結させ、キーボードは文字入力以外に使わない。</p>
 <div class="card ok"><b>決まっていること</b><ul>
-<li>①選択：A＝文字カーソル（挿入記号のみ）、B＝文字選択（取消線・下線・囲み・マーカー）</li>
-<li>②設置：右クリックで、示し方だけの短いメニュー</li>
-<li>③テキスト：未確定の取消線・挿入記号に「札」を出す。札で「文字を入れる」か「文字なし」を決める</li>
-<li>文字なし確定のあとは、札を出さない。後から文字を足すときは左パネルから</li>
-<li>下線・囲み・マーカーは、最初から文字なし（札なし）</li></ul></div>
+<li>①選択（A＝文字カーソル、B＝文字選択）→ ②右クリックで示し方（4種）→ ③未確定の指示箇所に小さな＋が付く</li>
+<li>＋を押すと、その場で展開して「直書き」「引出し線」「テキストなし」から選ぶ</li>
+<li>選んだあとは、札もバッジも出ない。後から位置や文字を変えるときは左パネルから</li>
+<li>下線・囲み・マーカーは、最初からテキストなし（＋なし）</li></ul></div>
 ${SECS}
 </div></body></html>`;
 
