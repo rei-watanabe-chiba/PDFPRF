@@ -36,7 +36,7 @@ function frame({ step, cap, mode = 'range', sel = false, caret = false, mark = n
     ? `調査は<span class="${cls}">${inner}</span>に実施。`
     : `書類をご提出<span class="${cls}">${inner}</span>ください。`;
   return `<figure class="fr"><div class="pdfb"><div class="sk" style="width:80%"></div><div class="sk" style="width:58%"></div><div class="ln">${text}</div></div>
-<figcaption><span class="chip s${step}">${['', '① 選択', '② 設置', '③ テキスト', '作り直し'][step]}</span>${cap}</figcaption></figure>`;
+<figcaption><span class="chip s${step}">${['', '① 選択', '② 設置', '③ テキスト', '作り直し', '札', '文字なし確定', '後から'][step]}</span>${cap}</figcaption></figure>`;
 }
 const strip = (...f) => `<div class="strip">${f.join('<span class="arrow">→</span>')}</div>`;
 
@@ -57,7 +57,7 @@ ul{margin:4px 0 4px 1.2em;padding:0}li{margin:2px 0}
 .pdfb .ln{margin:34px 0 0;font-size:15px;line-height:1.8;white-space:nowrap;letter-spacing:.02em}
 figcaption{font-size:12px;color:#444;margin-top:6px;line-height:1.55}
 .chip{display:inline-block;margin-right:6px;padding:0 8px;border-radius:10px;font-weight:bold;font-size:11px;color:#fff}
-.s1{background:#6e7781}.s2{background:#1d5fd1}.s3{background:#bf3989}.s4{background:#1a7f37}
+.s1{background:#6e7781}.s2{background:#1d5fd1}.s3{background:#bf3989}.s4{background:#1a7f37}.s5{background:#0b7285}.s6{background:#6e7781}
 .tg{position:relative}.tg.c{display:inline-block;width:0;height:22px;vertical-align:-5px}
 .tg.sel{background:#b4d5ff}
 .tg.pick{outline:1.5px dashed #1d5fd1;outline-offset:2px}
@@ -75,7 +75,7 @@ figcaption{font-size:12px;color:#444;margin-top:6px;line-height:1.55}
 .mi{display:flex;align-items:center;gap:6px;padding:3px 6px;border-radius:5px}
 .mi.hot{background:#1d5fd1;color:#fff}.mi.hot kbd{color:#dbe7fb}.mi.dim{color:#9aa2ab}
 .mi b{flex:1;font-weight:normal}.chk{width:12px;color:#1d5fd1;font-weight:bold}.mi.hot .chk{color:#fff}
-kbd{font:10px/1 monospace;color:#8c959f;margin-left:6px}
+kbd{display:none}
 .msep{height:1px;background:#e1e4e8;margin:3px 2px}
 .g{font-style:normal;display:inline-block;min-width:34px;text-align:center;font-size:11px;color:#1f2328}
 .mi.hot .g{color:#fff}
@@ -93,6 +93,19 @@ kbd{font:10px/1 monospace;color:#8c959f;margin-left:6px}
 .note::after{content:"";position:absolute;left:14px;top:100%;height:8px;border-left:1px solid #e60012}
 .note.ghost{border-style:dashed;color:#d98a90;border-color:#e60012}
 .tg.c .note{left:-8px}
+
+.ptr{position:absolute;width:15px;height:19px;left:26px;top:12px;z-index:9;pointer-events:none}
+.fuda{position:absolute;left:0;top:calc(100% + 8px);display:flex;background:#fff;border:1px solid #1d5fd1;border-radius:14px;overflow:hidden;white-space:nowrap;font-size:11px;font-weight:normal;text-decoration:none;letter-spacing:0;z-index:5;box-shadow:0 3px 10px rgba(0,0,0,.15)}
+.fb{padding:3px 10px;color:#1d5fd1}.fb+.fb{border-left:1px solid #b6c9ee;color:#57606a}.fb.hot{background:#1d5fd1;color:#fff}.fb+.fb.hot{background:#57606a;color:#fff}
+.note.gb{left:-24px;border-style:dashed;color:#b86a70;padding:0;display:flex;overflow:hidden;cursor:default}
+.note.gb span{padding:1px 7px}.note.gb .no{border-left:1px dashed #e6a0a6;color:#57606a;font-size:11px;display:flex;align-items:center}
+.note.gb .hotn{background:#e60012;color:#fff}.note.gb .no.hotn{background:#57606a;color:#fff}
+.dot{position:absolute;right:-11px;top:-13px;width:17px;height:17px;border-radius:50%;background:#1d5fd1;color:#fff;font-size:12px;line-height:17px;text-align:center;font-weight:bold;text-decoration:none;z-index:6}
+.dot.hot{box-shadow:0 0 0 3px #b6c9ee}
+.fr.wide{width:340px}
+.mpanel{position:absolute;right:8px;top:12px;bottom:12px;width:112px;background:#f6f8fa;border:1px solid #d8dde3;border-radius:6px;padding:8px;font-size:11px}
+.seg3{display:flex;margin:6px 0;border:1px solid #cfd4da;border-radius:5px;overflow:hidden}.seg3 span{flex:1;text-align:center;padding:2px 0;font-size:10px;background:#fff}.seg3 .on{background:#1d5fd1;color:#fff}
+.pbtn{background:#fff;border:1px solid #1d5fd1;color:#1d5fd1;border-radius:5px;text-align:center;padding:3px;margin-top:6px}
 table{border-collapse:collapse;width:100%;background:#fff;font-size:13px}
 th,td{border:1px solid #d8dde3;padding:6px 9px;text-align:left;vertical-align:top}
 th{background:#f3f5f7;font-size:12px}td.k{background:#fafbfc;font-weight:bold;white-space:nowrap}
@@ -106,87 +119,72 @@ const sec = (id, title, idea, strips, pros, cons) => `
 ${strips}
 <div class="pn"><div class="card ok"><b>良い点</b><ul>${pros.map((x) => `<li>${x}</li>`).join('')}</ul></div><div class="card ng"><b>弱い点</b><ul>${cons.map((x) => `<li>${x}</li>`).join('')}</ul></div></div>`;
 
+
+const ptr = '<svg class="ptr" viewBox="0 0 16 20"><path d="M2 1l11 10-5 1 3 6-2 1-3-6-4 4z" fill="#111" stroke="#fff" stroke-width="1"/></svg>';
+const fudaA = (hot) => `<div class="fuda"><span class="fb${hot === 1 ? ' hot' : ''}">＋ 文字を入れる</span><span class="fb${hot === 2 ? ' hot' : ''}">文字なし</span></div>`;
+const fudaB = (hot) => `<div class="note ghost gb"><span class="${hot === 1 ? 'hotn' : ''}">指示を入力…</span><span class="no${hot === 2 ? ' hotn' : ''}">文字なし</span></div>`;
+const dot = (hot) => `<span class="dot${hot ? ' hot' : ''}">＋</span>`;
+const panelFrame = (cap) => `<figure class="fr wide"><div class="pdfb"><div class="sk" style="width:45%"></div><div class="sk" style="width:32%"></div><div class="ln">調査は<span class="tg m-strike pick">令和6年度</span>に実施。</div>
+<div class="mpanel"><b>指示の内容</b><div class="seg3"><span class="on">なし</span><span>標準</span><span>引出し</span></div><div class="pbtn">＋ 文字を入れる</div></div></div><figcaption><span class="chip s6">後から</span>${cap}</figcaption></figure>`;
+
 const rangeSel = frame({ step: 1, cap: '文字をドラッグして選択（B）', sel: true });
+const menuFr = frame({ step: 2, cap: '右クリック → 示し方4種だけのメニュー', sel: true, over: markMenu({ hot: 'strike' }) });
+const placed = (over, cap, step = 5, extra = {}) => frame({ step, cap, mark: 'strike', pick: true, over, ...extra });
+const typing = frame({ step: 3, cap: '入力枠が開き、そのまま入力', mark: 'strike', over: note('edit', '令和7年度') });
+const done = (cap) => frame({ step: 6, cap, mark: 'strike' });
 
-const SECS = sec('p1', '案1　③はメニューにしない：「＋文字」の小さな札を出す',
-  '②は示し方だけの短いメニュー。③は、設置した指示箇所を選ぶと、すぐ下に「＋文字」の札が出る。クリック・Enter・ダブルクリックのどれでも入力に入る。メニューは出さないので、②との見た目の違いが気にならない。',
-  strip(rangeSel,
-    frame({ step: 2, cap: '右クリック → 示し方だけのメニュー', sel: true, over: markMenu({ hot: 'strike' }) }),
-    frame({ step: 3, cap: '設置した指示箇所を選ぶと「＋文字」の札', mark: 'strike', pick: true, over: plus() }),
-    frame({ step: 3, cap: 'そのまま入力', mark: 'strike', over: note('edit', '令和7年度') })),
-  ['②は4項目で短く、混在しない', '③が「メニュー」ではなく「札」なので、②と別物でも違和感が出にくい', '右クリックが1回で済む（ドラッグ後は右クリック → 選ぶ → Enter の3操作）'],
-  ['文字が要らない指示でも札が出続ける（選択を外せば消える）', '札の存在に気づかないと、Enterを知らないまま右クリックを探す', 'ドラッグ後の操作は3回で、案3・案4より多い']) +
+const SECS = `
+<h2 id="entry">入口：選択から設置まで</h2>
+<p class="lead">設置までは、これまでの案から2通り。どちらも設置直後は指示箇所が「選択された状態」になり、札が出る。</p>
+${strip(rangeSel, menuFr, placed(fudaA(), '設置。指示箇所が選択状態で、札が出る'))}
+${strip(frame({ step: 1, cap: '文字をドラッグして離すと、その場にバーが出る（設定でオン／オフ）', sel: true, over: bar() }), placed(fudaA(), '示し方を押すと設置。同じく札が出る'))}
+<p class="lead">推奨は上段（右クリックメニュー）。下段のバーは、コピー目的の選択でも出るため、初期はオフの設定として足せる。</p>
 
-  sec('p2', '案2　同じメニューが居続ける：②と③と作り直しを1つのメニューにする',
-    '②のメニューを選んでも閉じない。選んだ示し方にその場で✓が付き、画面に仮設置される。続けて同じメニューの下段「文字を入れる」を押すと入力に入る。設置後に指示箇所を右クリックしたときも同じメニューが出て、現在の示し方に✓が付く。「別のメニューが出る」違和感がなく、作る・直す・文字を足すが1つの部品になる。',
-    strip(rangeSel,
-      frame({ step: 2, cap: '右クリック → 示し方4種＋区切り線の下に「文字を入れる」（常に同じ形）', sel: true, over: unifiedMenu({ hot: 'strike' }) }),
-      frame({ step: 2, cap: '取消線を選ぶ → その場で仮設置。メニューは閉じず、✓が付く。他の種類に切り替えて見比べられる', sel: true, mark: 'strike', over: unifiedMenu({ on: 'strike', textHot: true }) }),
-      frame({ step: 3, cap: '「文字を入れる」（Enter）→ 入力', mark: 'strike', over: note('edit', '令和7年度') }),
-      frame({ step: 4, cap: '後から：指示箇所を右クリック → 同じメニュー。「下線」を選ぶと作り替わる', mark: 'strike', pick: true, over: unifiedMenu({ on: 'strike', hot: 'ul' }) })),
-    ['作る・直す・文字を足す、が同じメニューで、覚えることが1つ', '試しに種類を切り替えて見比べられる（仮設置）', '長押しメニューにするだけでiPhoneにも持ち込める'],
-    ['メニューが開いたままなので、画面を少し隠す', '文字が要らないときはEscで閉じる一手間', '「項目は混在させない」という指摘に対しては、区切り線で分けるだけ。見た目の分離にとどまる']) +
+<h2 id="pA">札パターンA　二択の札</h2>
+<p class="lead">札に「＋文字を入れる」と「文字なし」の2つのボタンを並べる。いちばん素直で、押すだけで済む。</p>
+${strip(placed(fudaA(), '札。選択中は出たまま。選択を外してもホバーで出る'), placed(fudaA(1) + ptr, '「＋文字を入れる」を押す'), typing)}
+${strip(placed(fudaA(2) + ptr, '「文字なし」を押す'), done('確定。札は出ない（ホバーしても出ない）'), panelFrame('文字を足したくなったら、指示箇所を選び、左パネルの「文字を入れる」'))}
+<div class="pn"><div class="card ok"><b>良い点</b><ul><li>ボタンに文字が書いてあり、迷わない</li><li>キーボードが不要</li></ul></div><div class="card ng"><b>弱い点</b><ul><li>入力枠とは別の見た目なので、押すと見た目がガラッと変わる</li><li>下の行の文字に重なる</li></ul></div></div>
 
-  sec('p3', '案3　③は入力枠が自動で開く（メニューは出さない）',
-    '②は示し方だけのメニュー。取消線と挿入記号は、設置と同時に入力枠が開く（点線の仮の枠）。下線・囲み・マーカーは文字なしで確定し、必要なときだけ Enter／ダブルクリックで入力枠を開く。③にメニューが出ないので、②と見た目が似た別メニューになる問題が起きない。',
-    strip(rangeSel,
-      frame({ step: 2, cap: '右クリック → 示し方だけのメニュー', sel: true, over: markMenu({ hot: 'strike' }) }),
-      frame({ step: 3, cap: '取消線を選ぶと、設置と同時に入力枠が開く', mark: 'strike', over: note('ghost') }),
-      frame({ step: 3, cap: 'そのまま入力して確定', mark: 'strike', over: note('edit', '令和7年度') }),
-      frame({ step: 2, cap: '下線・囲み・マーカーは枠なしで確定', mark: 'ul', pick: true })),
-    ['ドラッグ後の操作は2回（右クリック → 選ぶ）で入力に入る', '現状の「引いたら自動でテキスト」の気持ちよさを保てる', '②が4項目のまま、混在もしない'],
-    ['枠を自動で開く種類を決める必要がある（取消線・挿入記号だけ、など）', '文字なしで終えたいときは、空のままEscか外をクリック', '下線などに後から文字を足す入口が別に要る（Enter／ダブルクリック）']) +
+<h2 id="pB">札パターンB　入力枠そのものを札にする</h2>
+<p class="lead">札を、最終的に指示の文字が入る位置・見た目の「仮の枠」にする（点線）。枠を押せば入力に入り、枠の右端の「文字なし」で確定する。</p>
+${strip(placed(fudaB(), '仮の枠（点線）が最終の位置に出る'), placed(fudaB(1) + ptr, '枠を押す'), typing)}
+${strip(placed(fudaB(2) + ptr, '右端の「文字なし」を押す'), done('確定。枠は消える'), panelFrame('後から足すときは左パネル'))}
+<div class="pn"><div class="card ok"><b>良い点</b><ul><li>札と入力枠が同じ場所・同じ形で、動きがつながる</li><li>どこに文字が入るかが先に見える</li></ul></div><div class="card ng"><b>弱い点</b><ul><li>枠が大きく、上の行に被りやすい（原稿が詰まっていると読めない）</li><li>通り道でホバーするたびに大きな枠が出る</li></ul></div></div>
 
-  sec('p4', '案4　右クリックをやめ、選択を離したらその場に小さなバーが出る',
-    '案3の②を、右クリックメニューから、選択直後に出る浮きバーに置き換える。ドラッグ後はバーの1クリックで示し方が決まり、そのまま入力枠が開く。右クリックでも同じバーが出る。',
-    strip(frame({ step: 1, cap: '文字をドラッグして選択。離すとバーが出る', sel: true, over: bar() }),
-      frame({ step: 3, cap: 'バーで取消線を押すと、設置＋入力枠', mark: 'strike', over: note('ghost') }),
-      frame({ step: 3, cap: 'そのまま入力して確定', mark: 'strike', over: note('edit', '令和7年度') })),
-    ['ドラッグ後は1クリックで入力に入る。最少', '右クリックを知らなくても見つけやすい', 'iPhoneの選択ポップオーバーとほぼ同じ形で作れる'],
-    ['コピーなど、校正以外の目的で文字を選んだときもバーが出て邪魔になる（設定でオフにできる形が必要）', '「選択後は右クリック」という決めた流れからは外れる', 'バーの位置が、選択の端やページ端で見切れないよう調整が要る']);
+<h2 id="pC">札パターンC　小さな＋バッジ。ホバー／選択で二択に展開</h2>
+<p class="lead">未確定の指示箇所の端に、小さな「＋」を常に出しておく。ホバーまたは選択すると、Aの二択に展開する。文字なし確定でバッジも消える。</p>
+${strip(frame({ step: 5, cap: '未確定の目印：端に小さな＋（常時）', mark: 'strike', over: dot() }), frame({ step: 5, cap: 'ホバー／選択でバッジが展開', mark: 'strike', pick: true, over: dot(true) + fudaA(1) + ptr }), typing)}
+${strip(frame({ step: 5, cap: '「文字なし」を押す', mark: 'strike', pick: true, over: dot(true) + fudaA(2) + ptr }), done('確定。バッジも消える'), panelFrame('後から足すときは左パネル'))}
+<div class="pn"><div class="card ok"><b>良い点</b><ul><li>普段は小さな＋だけで、原稿を邪魔しない</li><li>入れ忘れが、ひと目で見つかる（＋が残っている指示箇所）</li><li>iPhoneでは＋をタップするだけで展開できる</li></ul></div><div class="card ng"><b>弱い点</b><ul><li>展開に1手間かかる（ただし、設置直後は選択状態なので最初から展開済み）</li><li>＋は小さいので、当たり判定は見た目より大きくする必要がある</li></ul></div></div>
+
+<h2 id="cmp">比較</h2>
+<table><tr><th></th><th>A　二択の札</th><th>B　入力枠を札に</th><th>C　＋バッジ→展開</th></tr>
+<tr><td class="k">普段の邪魔</td><td>ホバー時だけ</td><td class="lo">ホバー時に大きな枠</td><td class="hi">小さな＋のみ</td></tr>
+<tr><td class="k">入力への連続性</td><td>別の見た目</td><td class="hi">そのまま入力枠になる</td><td>展開後はAと同じ</td></tr>
+<tr><td class="k">ボタンの分かりやすさ</td><td class="hi">文字つきの2ボタン</td><td>枠＋小さな「文字なし」</td><td class="hi">展開後は文字つきの2ボタン</td></tr>
+<tr><td class="k">密集した原稿</td><td>下の行に重なる</td><td class="lo">上の行に被りやすい</td><td class="hi">目立たない</td></tr>
+<tr><td class="k">入れ忘れの見つけやすさ</td><td>ホバーしないと分からない</td><td>同左</td><td class="hi">＋が残っていれば未確定</td></tr>
+<tr><td class="k">iPhone（ホバーなし）</td><td>選択で表示</td><td>選択で表示</td><td class="hi">＋をタップ</td></tr></table>
+
+<div class="card rec"><span class="tag">推奨</span><b>パターンC（展開後はA）</b>
+<ul><li>未確定の指示箇所には、小さな＋バッジが常に付く。文字なし確定か、文字入力で消える。</li><li>設置直後は選択状態なので、最初から二択に展開済み。押すだけで進める。</li><li>文字なし確定のあとは、札もバッジも出さない。文字を足すときは左パネルの「文字を入れる」。</li><li>キーボードは使わない。入力枠の中の文字入力だけが、キーボードを使う操作になる。</li></ul></div>
+`;
 
 const page = `<!DOCTYPE html>
 <html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>校正の操作の流れ案（選択→設置→テキスト）</title>
-<meta name="claude:search" content="PDF校正ツールの操作の流れを比べる検討用ページ。文字認識PDFで、文字を選択し、取消線や下線などの指示箇所を設置し、指示のテキストを入れるまでの手順を、4つの案の画面イメージと比較表で見られる。校正ツールのUXモック、ワイヤーフレームに近い。">
+<meta name="claude:search" content="PDF校正ツールの操作の流れを比べる検討用ページ。文字認識PDFで、文字を選択し、取消線などの指示箇所を設置し、小さな札（ボタン）で文字を入れるか文字なしにするかを決める手順を、3つのパターンの画面イメージと比較表で見られる。校正ツールのUXモック、ワイヤーフレームに近い。">
 <style>${css}</style></head><body><div class="wrap">
-<h1>校正の操作の流れ案：選択 → 指示箇所の設置 → テキスト</h1>
-<p class="lead">対象は文字認識PDFのみ。3段階（①選択 ②設置 ③テキスト）は決定済みで、②と③の「つなぎ方」を比べます。</p>
-
-<div class="card ng"><b>いまの課題</b>
-<ul><li>②のメニューに「テキスト付き」の組み合わせ項目まで入れると、項目が混在して長くなる</li>
-<li>③で、設置した指示箇所を選ぶたびに②とは別のメニューが自動で出ると、見た目も動きも別物で違和感がある</li>
-<li>右クリック → 選ぶ → 右クリック → 選ぶ、で操作回数が多い</li></ul></div>
-
-<h2 id="common">共通のルール（①と②の前提）</h2>
-<p class="lead">案によらず、①の状態で②の選択肢を絞る。A（文字カーソル）は挿入記号だけ、B（文字選択）は挿入記号以外の4種類。</p>
-<div class="strip">
-${frame({ step: 1, cap: 'A：文字の間をクリック → 縦線のカーソル', mode: 'caret', caret: true })}<span class="arrow">→</span>
-${frame({ step: 2, cap: 'A：右クリック → 項目は「挿入記号」の1つだけ', mode: 'caret', caret: true, over: caretMenu(true) })}<span class="arrow">→</span>
-${frame({ step: 3, cap: 'A：設置と同時に入力枠。項目が1つなので、メニューを省いて右クリックで即設置でもよい', mode: 'caret', caret: true, mark: 'ins', over: note('ghost') })}
-</div>
-<div class="strip">
-${rangeSel}<span class="arrow">→</span>
-${frame({ step: 2, cap: 'B：右クリック → 示し方の4種類だけ（挿入記号は出ない）', sel: true, over: markMenu({ hot: 'strike' }) })}
-</div>
-
+<h1>校正の操作の流れ案：選択 → 設置 → 札</h1>
+<p class="lead">対象は文字認識PDFのみ。操作はマウス（タップ）だけで完結させ、キーボードは文字入力以外に使わない。</p>
+<div class="card ok"><b>決まっていること</b><ul>
+<li>①選択：A＝文字カーソル（挿入記号のみ）、B＝文字選択（取消線・下線・囲み・マーカー）</li>
+<li>②設置：右クリックで、示し方だけの短いメニュー</li>
+<li>③テキスト：未確定の取消線・挿入記号に「札」を出す。札で「文字を入れる」か「文字なし」を決める</li>
+<li>文字なし確定のあとは、札を出さない。後から文字を足すときは左パネルから</li>
+<li>下線・囲み・マーカーは、最初から文字なし（札なし）</li></ul></div>
 ${SECS}
-
-<h2 id="cmp">比較</h2>
-<table><tr><th></th><th>（参考）いまの流れ</th><th>案1<br>札</th><th>案2<br>同じメニュー</th><th>案3<br>自動入力枠</th><th>案4<br>選択直後のバー</th></tr>
-<tr><td class="k">②のメニュー項目</td><td>4＋文字付きの組み合わせ</td><td class="hi">4</td><td>4＋文字（区切り）</td><td class="hi">4</td><td class="hi">4</td></tr>
-<tr><td class="k">ドラッグ後〜入力開始の操作<br>（文字付き）</td><td class="lo">4</td><td>3</td><td>3</td><td class="hi">2</td><td class="hi">1</td></tr>
-<tr><td class="k">③と②の見た目の統一</td><td class="lo">別のメニュー</td><td class="hi">③はメニューでない</td><td class="hi">同じメニュー</td><td class="hi">③はメニューでない</td><td class="hi">③はメニューでない</td></tr>
-<tr><td class="k">作り直しの入口</td><td>メニュー</td><td>②のメニューを再度開く</td><td class="hi">同じメニュー（✓付き）</td><td>②のメニューを再度開く</td><td>バーを再度出す</td></tr>
-<tr><td class="k">文字なしで終えるとき</td><td>2操作</td><td>2操作</td><td>2操作＋Esc</td><td>下線等は2操作／取消線はEsc</td><td>バー1クリック（下線等）／取消線はEsc</td></tr>
-<tr><td class="k">iPhoneへの持ち込み</td><td>―</td><td>長押し＋札</td><td>長押しメニュー</td><td class="hi">そのまま可</td><td class="hi">そのまま可</td></tr>
-<tr><td class="k">いちばん弱い点</td><td>操作数・混在</td><td>Enterに気づきにくい</td><td>メニューが居座る</td><td>自動で出る枠の閉じ方</td><td>選択のたびにバーが出る</td></tr></table>
-
-<div class="card rec"><span class="tag">推奨</span><b>案3を土台に、直す側だけ案2の考え方を借りる</b>
-<ul><li><b>作る</b>：①選択 → 右クリック → 示し方4種（案3）。取消線と挿入記号は設置と同時に入力枠が開く。</li>
-<li><b>文字を足す・直す</b>：設置済みの指示箇所を右クリックすると、同じ4項目のメニューに現在の示し方の✓が付いて出る（案2）。文字が未入力のときだけ、末尾に「文字を入れる」を足す。Enter／ダブルクリックでも入力に入る。</li>
-<li><b>案4のバー</b>：初期はオフの設定として後から足せる。コピー用の選択とぶつかるため、最初から標準にはしない。</li>
-<li><b>実装の見通し</b>：すでにある「指示の作り替え」（instrLevels）と、platform のフック（右クリック／長押し）の組み合わせで足りる見込み。③の入力枠の自動表示は、種類ごとの設定表（TYPE_INFO）に1項目足す形が合う。</li></ul></div>
 </div></body></html>`;
 
 fs.mkdirSync(outDir, { recursive: true });
