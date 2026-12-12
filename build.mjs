@@ -15,7 +15,8 @@ const APPS = {
   pc: { target: ['chrome87', 'edge87'], file: 'dist/pc/PDF校正ツール.html', title: 'PDF校正ツール' },
   iphone: { target: ['safari15'], file: 'dist/iphone/index.html', title: 'PDF校正ツール' },
 };
-const names = process.argv[2] ? [process.argv[2]] : Object.keys(APPS);
+// 既定はPC版だけ。iPhone版は開発保留のため、明示したとき（node build.mjs iphone）だけ作る
+const names = process.argv[2] ? [process.argv[2]] : ['pc'];
 for (const n of names) if (!APPS[n]) { console.error(`不明な端末: ${n}（${Object.keys(APPS).join(' / ')}）`); process.exit(1); }
 
 const PDFJS = 'node_modules/pdfjs-dist';

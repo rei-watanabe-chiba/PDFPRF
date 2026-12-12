@@ -6,7 +6,8 @@ import { root } from './lib/page.mjs';
 
 process.chdir(root);
 let ng = 0;
-for (const app of ['pc', 'iphone']) {
+// 既定はPC版だけ（iPhone版は開発保留。確認するときは npm run check -- iphone）
+for (const app of process.argv[2] ? [process.argv[2]] : ['pc']) {
   try {
     await build({ entryPoints: [`apps/${app}/main.js`], bundle: true, format: 'iife', write: false, logLevel: 'silent', define: { 'import.meta.url': '""' } });
     console.log(`OK ${app}`);

@@ -59,7 +59,7 @@ Node.js が必要です（配布先のPCには不要）。
 npm install            # pdf.js（legacy）・pdf-lib・esbuild をダウンロード
 npm run dev            # 開発サーバー（http://localhost:8766/pc/ と /iphone/。ビルドなしで反映）
 npm run check          # 構文チェック（app.js などを変えたら毎回）
-npm run build          # PC版・iPhone版の両方を dist/ に作成（build:pc / build:iphone で片方だけ）
+npm run build          # PC版を dist/ に作成（iPhone版は開発保留のため既定では作らない。作るときは build:iphone）
 ```
 
 開発中は `http://localhost:8766/pc/?src=../samples/sample.pdf`（PC版）か `/iphone/?src=...`（iPhone版）を開くと、ソースをそのまま動かせます（再読み込みで反映）。iPhone版はブラウザの開発者ツールでスマホ表示にすると同じ画面になります。
@@ -110,7 +110,8 @@ npm run test:iphone                     # iPhone版のタッチ操作（先に n
 
 同梱ライブラリ：pdf.js 4.10.38（Apache-2.0）、pdf-lib 1.17.1（MIT）、pdf.js 同梱の Foxit / Liberation フォント（各ライセンス）
 
-## iPhone で使う（試作）
+## iPhone で使う（試作・開発保留中）
+**PC版が確定するまで、iPhone版の開発は保留しています。** ビルド・テスト・構文チェックの既定から外してあり、`dist/iphone` は最後に作った状態のまま凍結しています（公開ページもそのまま）。再開するときは `npm run build:iphone`・`npm run test:iphone`・`npm run check -- iphone` で確認します。
 iPhone（iOS 15 以降の Safari）では、公開したページの URL を開いて使います（ローカルのHTMLは Safari では開けません）。共有メニューの「ホーム画面に追加」で、アプリのように全画面で開けます。PDFは端末の中だけで処理し、アップロードしません。
 
 - **公開**：main に push すると、GitHub Actions（`.github/workflows/pages.yml`）が `dist/iphone/index.html` を GitHub Pages に置きます。初回だけ、リポジトリの Settings → Pages → Source を「GitHub Actions」にします。URL は `https://<ユーザー名>.github.io/<リポジトリ名>/` です

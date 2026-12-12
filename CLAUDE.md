@@ -7,6 +7,7 @@
 
 ## 構成
 PC版とiPhone版は、共通コア＋端末別。詳しい図は README.md の「フォルダ構成」。
+**iPhone版は開発保留中**（PC版が確定するまで）：ビルド・テスト・構文チェックの既定から外し、apps/iphone と dist/iphone は凍結（再ビルド・コミットしない）。再開するときは下の各コマンドに `iphone` を付けて確認し、この注意を消す。共通コアの変更でiPhone側が壊れていても、いまは気にしない（コアの `isPhone()` による分岐は残してある）。
 - packages/core/app.js … UI全体（約3000行）。区切り行 `// ------...------ 見出し` で分かれている。`startApp(platform)` で起動。**端末の違いは app.js に書かず、apps/<端末>/platform.js のフックで受ける**（`platform.xxx?.()` の呼び出し箇所は `grep -n "platform\." packages/core/app.js`）
 - packages/core/pdfio.js … 注釈モデル ⇔ PDF の読み込み・書き出し（pdf-lib）、文字レイアウト。**注釈の種類の性質（名称・アイコン・文字を持つか・マーカー類か・指示の部品か・既定スタイル）は `TYPE_INFO` の1か所**。種類を足す・直すときはここを先に見る
 - packages/core/index.html・style.css … 共通の画面。`<head>`・`<script>` は端末ごとに差し込む（tools/lib/page.mjs）
@@ -25,7 +26,7 @@ PC版とiPhone版は、共通コア＋端末別。詳しい図は README.md の�
 ## コマンド
 - 構文チェック（app.js などの変更後に毎回）: `npm run check`
 - 開発サーバー: `npm run dev`（ポート8766。`/pc/` と `/iphone/`。ビルドなしでソースが反映される）
-- ビルド: `node build.mjs [pc|iphone]`（機能を変えたら最後に必ず実行して dist を更新）
+- ビルド: `node build.mjs`（既定はPC版のみ。`node build.mjs iphone` は保留中のiPhone版を明示して作るとき）。機能を変えたら最後に必ず実行して dist を更新
 - 配布版の確認: `node tools/test/cdp-test.mjs [テストJS]`（headless Edge で file:// を開き `RESULT ...` を表示）
 - 自動テスト: `npm test`（PC版をビルド＋代表の組み合わせ。並列で約1分）。区切り・main に入れる前は `npm run test:full`（全組み合わせ。約3〜6分）、日常の確認は `npm run test:smoke`（約30秒）。iPhone版は `npm run test:iphone`（先に `npm run build:iphone`）。出力は1行＋失敗の要約で、詳細は tools/test/last-failures.txt。結果は全文を読まず、`> log` に書いて末尾だけ見る。機能を直したら実行し、不具合を直したら tools/test/regress.test.js に再現を足す
 - Linux（クラウド）では、環境変数 `EDGE=/opt/pw-browsers/chromium` を付けて実行する
@@ -46,10 +47,10 @@ PC版とiPhone版は、共通コア＋端末別。詳しい図は README.md の�
 - セッション開始時に `.claude/settings.json` のフックが `tools/sync-check.sh` を実行し、差分を表示する（書き換えはしない）。
   未取り込みのブランチや遅れがあれば、作業の前にユーザーに取り込みを提案する
 - 取り込み手順: 未コミットの変更を先にコミット → `git merge --ff-only <ブランチ>`（分岐していれば通常の `git merge`）
-  → 分岐して merge したときだけ `node build.mjs`（両方）→ dist をコミット（早送りなら dist は取り込み済み）→ `git push origin main` → 取り込み済みのリモートブランチは確認してから削除
+  → 分岐して merge したときだけ `node build.mjs` → dist をコミット（早送りなら dist は取り込み済み）→ `git push origin main` → 取り込み済みのリモートブランチは確認してから削除
 - `reset --hard`・`push --force`・`rebase`・`checkout -- .` などデータが消える操作はしない
-- dist/（pc と iphone）は git 管理する。ビルドは決定的で、OS（Windows／クラウドのLinux）によらず同じ結果になる
-  （埋め込むファイルの並びは build.mjs で名前順に固定済み。確認済み）。**ローカルでもクラウドでも、`node build.mjs` の結果をコミットしてよい**（pc と iphone の両方）
+- dist/pc は git 管理する（dist/iphone は凍結して残す）。ビルドは決定的で、OS（Windows／クラウドのLinux）によらず同じ結果になる
+  （埋め込むファイルの並びは build.mjs で名前順に固定済み。確認済み）。**ローカルでもクラウドでも、`node build.mjs` の結果（PC版）をコミットしてよい**
   - src を変えたコミットには、ビルドした dist を一緒に入れる（古い dist を残さない）
   - **package-lock.json はコミットしない**（`npm install` のたびに環境で変わるため）。差分が残っていても無視する
   - dist が競合したら、手で直さず、src をマージしてから `node build.mjs` で作り直す
