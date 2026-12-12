@@ -68,6 +68,8 @@ PC版とiPhone版は、共通コア＋端末別。詳しい図は README.md の�
 
 - iPhone版のレイアウト・操作の案だけの個別モック: `node tools/mock/mock-iphone.mjs`（mock/iphone/index.html、git管理外）。アーティファクト slug `59b4951d-9ab4-4103-86e6-6d46c7809b65`（https://claude.ai/artifact/C5Uig6JkdHNU73mvAp5oBz）。案が決まって実装したら削除してよい
 
+- 校正の操作の流れ（選択→設置→テキスト）の案だけの個別モック: `node tools/mock/mock-flow.mjs`（mock/flow/index.html、git管理外）。アーティファクト slug `7181ad80-dcc0-4f0c-b18f-f5ae74ec9b68`（https://claude.ai/artifact/F1wk66iZ6Hx15iLkd4mMWw）。案が決まって実装したら削除してよい
+
 ## 守ること
 - 対象ブラウザは PC版が Chrome/Edge 87 相当、iPhone版が Safari 15 以降（esbuild の target。build.mjs の APPS）。外部への通信・CDN は使わない
 - 注釈は標準のPDF注釈として書き出す（独自の項目は /ProofLayer など補助的なものだけ）
