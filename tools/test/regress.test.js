@@ -305,3 +305,88 @@ await scenario('下線・マーカー：なぞった文字に付き、指示の�
     if (S.editor) bad.push(`${mark}: 入力状態になる`);
   }
 });
+
+// 右クリックの指示：選択 → 右クリックで示し方 → 未確定の「テキスト」ボタン（ホバー）→ 直書き／引出し線／テキストなし
+const rpt = (i, pt) => { const r = pg(i).svg.getBoundingClientRect(); return { clientX: r.left + pt[0], clientY: r.top + pt[1] }; };
+const ctxAt = (i, pt) => pg(i).svg.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2, ...rpt(i, pt) }));
+const hoverAt = async (i, pt) => { pg(i).svg.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerId: 1, buttons: 0, ...rpt(i, pt) })); await nap(40); };
+const tbdBtn = () => { const e = document.querySelector('#tbdBtn'); return e && !e.hidden ? e : null; };
+const commitText = async (t) => { type(t); key('Enter', { ctrlKey: true }); await nap(); };
+async function pickMark(kind, i0, i1) {
+  P.setTool('select'); ptr(0, charPt(0, i0), charPt(0, i1)); await nap();
+  ctxAt(0, charPt(0, Math.round((i0 + i1) / 2))); await nap();
+  const m = document.querySelector('#ctxMenu');
+  if (!m) return null;
+  m.querySelector(`[data-k="${kind}"]`).click(); await nap();
+  return last();
+}
+await scenario('右クリック：文字を選択 → 取消線を設置 → ホバーのボタンで直書き → 入力 → 元に戻すで未確定に戻る', async (bad) => {
+  await open(plain);
+  const a = await pickMark('strike', 4, 9);
+  if (!a) return bad.push('右クリックのメニューが出ない');
+  if (a.type !== 'strike' || !a.tbd) bad.push(`未確定の取消線にならない ${JSON.stringify([a.type, a.tbd])}`);
+  if (S.annots.some((x) => x.type === 'freetext' || x.type === 'callout')) bad.push('設置しただけで文字が置かれる');
+  await hoverAt(0, charPt(0, 6));
+  const b = tbdBtn();
+  if (!b) return bad.push('ホバーしてもボタンが出ない');
+  b.querySelector('.main').click(); await nap();
+  if (!S.editor) bad.push('直書きを選んでも入力にならない');
+  const note = S.annots.find((x) => x.type === 'freetext');
+  if (!note || note.link !== a.id) bad.push('直書きの文字が印に結び付かない');
+  if (a.tbd) bad.push('選んだのに未確定のまま');
+  await commitText('令和7年');
+  if (S.annots.find((x) => x.type === 'freetext')?.text !== '令和7年') bad.push('入力した文字が入らない');
+  bad.push(...(await roundtrip()).bad);
+  key('z', { ctrlKey: true }); await nap();
+  if (S.annots.length !== 1 || !S.annots[0].tbd) bad.push(`元に戻す1回で、方式と文字がまとめて戻り未確定になるはず ${JSON.stringify(S.annots.map((x) => [x.type, x.tbd]))}`);
+  key('z', { ctrlKey: true }); await nap();
+  if (S.annots.length) bad.push('もう1回で設置が消えるはず');
+});
+await scenario('右クリック：空のまま閉じると未確定に戻る／テキストなしで確定／引出し線', async (bad) => {
+  await open(plain);
+  const a = await pickMark('strike', 4, 9);
+  if (!a) return bad.push('右クリックのメニューが出ない');
+  await hoverAt(0, charPt(0, 6)); tbdBtn()?.querySelector('.main').click(); await nap();
+  const u = S.undo.length;
+  key('Escape'); await nap();
+  if (S.annots.length !== 1 || !S.annots[0].tbd || S.annots[0].link) bad.push('空で閉じても未確定に戻らない');
+  if (S.undo.length !== u - 1) bad.push('空で閉じたのに元に戻す履歴が増える');
+  await hoverAt(0, charPt(0, 6));
+  tbdBtn()?.querySelector('.more').click(); tbdBtn()?.querySelector('.menu [data-k="lead"]').click(); await nap();
+  if (!S.annots.some((x) => x.type === 'callout' && x.link === a.id)) bad.push('引出し線が付かない');
+  await commitText('要確認');
+  key('z', { ctrlKey: true }); await nap();
+  await hoverAt(0, charPt(0, 6));
+  tbdBtn()?.querySelector('.more').click(); tbdBtn()?.querySelector('.menu [data-k="none"]').click(); await nap();
+  if (S.annots.length !== 1 || S.annots[0].tbd || !S.annots[0].noText) bad.push('テキストなしで確定しない');
+  await hoverAt(0, charPt(0, 6));
+  if (tbdBtn()) bad.push('確定したのにボタンが出る');
+  bad.push(...(await roundtrip()).bad);
+});
+await scenario('右クリック：下線・囲み・マーカーも同じ流れ。オブジェクトパネルからテキストを追加できる', async (bad) => {
+  for (const [kind, type] of [['ul', 'underline'], ['box', 'strike'], ['hl', 'highlight']]) {
+    await open(plain);
+    const a = await pickMark(kind, 4, 9);
+    if (a?.type !== type || !a.tbd) { bad.push(`${kind}: ${type} の未確定にならない`); continue; }
+    const btn = document.querySelector('.addNote [data-add="in"]');
+    if (!btn) { bad.push(`${kind}: オブジェクトパネルに「テキストを追加」が出ない`); continue; }
+    btn.click(); await nap();
+    if (!S.editor || !S.annots.some((x) => x.type === 'freetext' && x.link === a.id)) bad.push(`${kind}: 追加しても入力にならない`);
+    await commitText('赤');
+    bad.push(...(await roundtrip()).bad);
+  }
+});
+await scenario('右クリック：文字の上で挿入記号（そのまま入力、空なら取り消し）。選択の外の右クリックは選択をやめる', async (bad) => {
+  await open(plain); P.setTool('select');
+  ctxAt(0, charPt(0, 8)); await nap();
+  const m = document.querySelector('#ctxMenu');
+  if (!m || m.querySelectorAll('button').length !== 1) return bad.push('挿入記号だけのメニューが出ない');
+  m.querySelector('[data-k="caret"]').click(); await nap();
+  if (!S.editor || !S.annots.some((x) => x.type === 'caret')) bad.push('挿入記号が置かれて入力にならない');
+  key('Escape'); await nap();
+  if (S.annots.length) bad.push('空で閉じても挿入記号が残る');
+  ptr(0, charPt(0, 4), charPt(0, 9)); await nap();
+  ctxAt(0, charPt(0, 30)); await nap();
+  if (S.textSel) bad.push('選択の外を右クリックしても選択が残る');
+  document.querySelector('#ctxMenu')?.remove();
+});

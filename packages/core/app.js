@@ -385,7 +385,8 @@ async function buildPages() {
     svg.addEventListener('pointerdown', (e) => onDown(e, p));
     svg.addEventListener('dblclick', (e) => onDbl(e, p));
     svg.addEventListener('pointermove', (e) => onHover(e, p));
-    svg.addEventListener('pointerleave', () => { setHover(null); showGap(p, null); });
+    svg.addEventListener('pointerleave', () => { setHover(null); showGap(p, null); tbdLater(); });
+    svg.addEventListener('contextmenu', (e) => onContext(e, p));
     observer.observe(el);
     p.chars = null;
     page.getTextContent().then((tc) => { p.chars = buildChars(tc); }).catch(() => { p.chars = []; });
@@ -1106,7 +1107,7 @@ function convertInsert(a) {
 function instrOf(a) {
   if (!a) return null;
   const linked = a.link ? byId(a.link) : null;
-  const isMark = (x) => x?.type === 'strike' || x?.type === 'caret';
+  const isMark = (x) => INSTR_TYPES.includes(x?.type);
   if (isMark(a)) return { t: a, n: linked };
   if (isMark(linked)) return { t: linked, n: a };
   const c = a.type === 'line' && a.gid ? byId(a.gid) : null; // 挿入の縦線
@@ -1125,7 +1126,7 @@ function instrLevels({ t, n }) {
   return {
     pPlace: n ? (n.type === 'callout' ? 'leader' : 'std') : t.noText ? 'none' : S.pPlace,
     pItem: item,
-    pMark: caret ? (insertLineOf(t) ? 'vline' : 'none') : t.mark || 'line',
+    pMark: caret ? (insertLineOf(t) ? 'vline' : 'none') : t.type === 'underline' ? 'under' : t.type === 'highlight' ? 'hl' : t.mark || 'line',
     pSym: item !== 'text' && n ? n.text : null,
     insUp: caret ? !!t.down : S.insUp,
   };
@@ -1186,7 +1187,7 @@ function convertInstr(inst) {
   const p = S.pages[t.page];
   const keeps = old.pItem === 'text'; // 自分で入れた文字（指示の定型文は引き継がない）
   const userText = keeps ? typed ?? n?.text ?? t.text ?? '' : t.userText || '';
-  const quads = t.type === 'strike' ? t.quads || [t.rect] : null;
+  const quads = t.type !== 'caret' ? t.quads || [t.rect] : null; // 取消線・下線・マーカーは、付いている文字の枠（行ごと）
   // 挿入記号は、直前の範囲を覚えている（記号が範囲の先頭から動いていないときだけ使う）
   const atHead = (r) => r && Math.abs(r[0][t.vert ? 3 : 0] - t.pt[t.vert ? 1 : 0]) < 2;
   const range = quads || (atHead(t.range) ? t.range : null);
@@ -1224,7 +1225,7 @@ function convertInstr(inst) {
     mark.text = noText() ? '' : want;
   } else {
     const vert = t.type === 'strike' ? !!t.vert : !!t.vert;
-    mark = newAnnot('strike', p, { rect: unionRect(target), ...(target.length > 1 ? { quads: target } : {}), ...(symKind()?.mark ? { mark: symKind().mark } : {}), ...(vert ? { vert: true } : {}) }, { noUndo: true });
+    mark = newAnnot(symKind()?.type || 'strike', p, { rect: unionRect(target), ...(target.length > 1 ? { quads: target } : {}), ...(symKind()?.mark ? { mark: symKind().mark } : {}), ...(vert ? { vert: true } : {}) }, { noUndo: true });
     if ((typing || want) && !noText()) {
       const r = scrRect(p, target[0]);
       note = addFixNote(p, mark, vert ? [r.x + r.w, r.y + r.h / 2] : [r.x + r.w / 2, r.y], want);
@@ -1284,6 +1285,166 @@ function toProofTool(id) {
   renderToolbar();
   refreshAll();
 }
+
+// ---------------------------------------------------------------- 右クリックの指示（選択 → 設置 → テキスト）
+// ①PDFの文字を選択（B）か、文字の上を右クリック（A：その位置が挿入の位置）→ ②右クリックで示し方を選んで設置 → ③未確定の指示箇所に「テキスト」ボタン。
+// 未確定（a.tbd）＝印だけでまだ文字の扱いを決めていない状態。メモリ上だけの目印で、書き出しでは「テキストなし」と同じ（PDFには何も足さない）
+const PLACE_KINDS = {
+  strike: { type: 'strike', label: '取消線', glyph: 'text-decoration:line-through;text-decoration-color:#e60012;text-decoration-thickness:2px' },
+  ul: { type: 'underline', label: '下線', glyph: 'text-decoration:underline;text-decoration-color:#e60012;text-decoration-thickness:2px' },
+  box: { type: 'strike', mark: 'box', label: '囲み', glyph: 'outline:1.5px solid #e60012;outline-offset:1px' },
+  hl: { type: 'highlight', label: 'マーカー', glyph: 'background:#ffe600' },
+};
+const ICO_NOTE = {
+  in: '<svg viewBox="0 0 30 22"><rect x="3" y="3.5" width="24" height="4.5" rx="1" fill="#cfd4da"/><text x="15" y="19.5" text-anchor="middle" font-size="10.5" fill="#e60012" font-weight="bold">あ</text></svg>',
+  lead: '<svg viewBox="0 0 30 22"><rect x="14" y="3" width="13" height="8" fill="#fff" stroke="#e60012"/><path d="M14 7H8v11" stroke="#e60012" fill="none"/><circle cx="8" cy="18.5" r="1.4" fill="#e60012"/></svg>',
+  none: '<svg viewBox="0 0 30 22"><circle cx="15" cy="11" r="7" fill="none" stroke="#8c959f" stroke-width="1.8"/><path d="M10 16L20 6" stroke="#8c959f" stroke-width="1.8"/></svg>',
+};
+const NOTE_LABEL = { in: '直書き', lead: '引出し線', none: 'テキストなし' };
+const isPhone = () => document.body.classList.contains('phone');
+
+// ---- 右クリックのメニュー
+let ctxEl = null;
+function closeCtx() {
+  if (!ctxEl) return;
+  ctxEl.remove(); ctxEl = null;
+  document.removeEventListener('pointerdown', ctxAway, true);
+  document.removeEventListener('keydown', ctxKey, true);
+  window.removeEventListener('blur', closeCtx);
+}
+const ctxAway = (e) => { if (!ctxEl?.contains(e.target)) closeCtx(); };
+const ctxKey = (e) => { if (e.key === 'Escape') closeCtx(); };
+function openCtx(e, items) {
+  closeCtx();
+  ctxEl = document.createElement('div');
+  ctxEl.id = 'ctxMenu';
+  ctxEl.innerHTML = items.map(([k, html]) => `<button type="button" data-k="${k}">${html}</button>`).join('');
+  document.body.append(ctxEl);
+  const w = ctxEl.offsetWidth, h = ctxEl.offsetHeight;
+  ctxEl.style.left = Math.max(2, Math.min(e.clientX, innerWidth - w - 4)) + 'px';
+  ctxEl.style.top = Math.max(2, Math.min(e.clientY, innerHeight - h - 4)) + 'px';
+  document.addEventListener('pointerdown', ctxAway, true);
+  document.addEventListener('keydown', ctxKey, true);
+  window.addEventListener('blur', closeCtx);
+  return ctxEl;
+}
+function onContext(e, p) {
+  if (isPhone() || S.tool === 'pan' || S.drag) return;
+  e.preventDefault();
+  if (S.editor && !S.editor.standby) return;
+  const pt = localPt(e, p);
+  // 文字を選択している：選択の中なら示し方のメニュー。外なら選択をやめる（その位置は下の「A」として扱う）
+  const sel = S.textSel;
+  if (sel?.page === p.i && p.chars?.length) {
+    const inside = selLines(p, sel).some((l) => { const r = scrRect(p, l.r); return pt[0] >= r.x - 6 && pt[0] <= r.x + r.w + 6 && pt[1] >= r.y - 6 && pt[1] <= r.y + r.h + 6; });
+    if (inside) {
+      const m = openCtx(e, Object.entries(PLACE_KINDS).map(([k, v]) => [k, `<i class="cg" style="${v.glyph}">文字</i>${v.label}`]));
+      m.onclick = (ev) => { const k = ev.target.closest('button')?.dataset.k; if (!k) return; closeCtx(); placeMark(k, p, sel); };
+      return;
+    }
+    S.textSel = null; drawAll(); renderProps();
+  }
+  if (hitAnnot(p, pt)) return; // 注釈の上（注釈のメニューは別の改修）
+  const gap = charNear(p, pt, 16) ? gapAt(p, pt) : null;
+  if (!gap) return;
+  const m = openCtx(e, [['caret', `<i class="cg" style="color:#e60012;font-weight:bold">∧</i>挿入記号`]]);
+  m.onclick = (ev) => { if (!ev.target.closest('button')) return; closeCtx(); placeCaret(p, gap); };
+}
+// ②設置：選択した文字に示し方の印を付ける（未確定）
+function placeMark(kind, p, sel) {
+  const lines = selLines(p, sel);
+  if (!lines.length) return;
+  const k = PLACE_KINDS[kind], quads = lines.map((l) => l.r);
+  const vert = (k.type === 'strike' || k.type === 'underline') && lines.every((l) => l.v);
+  const a = newAnnot(k.type, p, { rect: unionRect(quads), ...(quads.length > 1 ? { quads } : {}), ...(k.mark ? { mark: k.mark } : {}), ...(vert ? { vert: true } : {}) });
+  a.tbd = true;
+  S.textSel = null;
+  select(a.id, false);
+  refreshAll();
+}
+// 挿入記号：文字の境目に置いて、そのまま文字入力へ（挿入は文字が必須。空で閉じると記号ごと取り消し）
+function placeCaret(p, gap) {
+  const d = { start: toScreen(p, gapPt(gap, S.insUp)), gap };
+  const caret = newCaret(p, d);
+  addInsertLine(p, caret, gap);
+  const t = addInsertBeside(p, caret, '');
+  caret.text = '';
+  select(t.id, false);
+  S.clicked = t.id;
+  refreshAll();
+  openEditor(t, true);
+}
+// ③未確定の指示箇所に文字の扱いを決める。in＝直書き、lead＝引出し線、none＝テキストなし
+function addNoteTo(id, kind) {
+  const a = byId(id);
+  if (!a || a.link || !INSTR_TYPES.includes(a.type) || a.type === 'caret') return;
+  const p = S.pages[a.page];
+  pushUndo();
+  if (kind === 'none') { a.tbd = false; a.noText = true; a.modified = Date.now(); refreshAll(); return; }
+  const r = scrRect(p, (a.quads || [a.rect])[0]);
+  const note = kind === 'in' ? addInlineFix(p, a, '') : addTraceCallout(p, a, a.vert ? [r.x + r.w, r.y + r.h / 2] : [r.x + r.w / 2, r.y], '');
+  note.layer = a.layer; note.color = a.color;
+  a.tbd = false; delete a.noText; a.modified = Date.now();
+  select(note.id, false);
+  S.clicked = note.id;
+  refreshAll();
+  openEditor(note, true, { tbd: true });
+}
+
+// ---- 「テキスト」ボタン：未確定の指示箇所の真下。ホバーしている間だけ出す（ドラッグ中・入力中は出さない）
+let tbdEl = null, tbdTimer = 0;
+function tbdAt(p, pt) {
+  for (let i = S.annots.length - 1; i >= 0; i--) {
+    const a = S.annots[i];
+    if (!a.tbd || a.page !== p.i || !S.layers.find((l) => l.id === a.layer)?.visible) continue;
+    for (const q of a.quads || [a.rect]) {
+      const r = scrRect(p, q);
+      if (pt[0] >= r.x - 4 && pt[0] <= r.x + r.w + 4 && pt[1] >= r.y - 4 && pt[1] <= r.y + r.h + 4) return a;
+    }
+  }
+  return null;
+}
+function tbdHover(p, pt) {
+  if (isPhone()) return;
+  const a = tbdAt(p, pt);
+  if (!a) return tbdLater();
+  clearTimeout(tbdTimer);
+  if (tbdEl?.dataset.id === a.id && !tbdEl.hidden) return;
+  showTbd(a, p);
+}
+function tbdLater() { clearTimeout(tbdTimer); tbdTimer = setTimeout(hideTbd, 250); }
+function hideTbd() {
+  clearTimeout(tbdTimer);
+  if (tbdEl) { tbdEl.hidden = true; tbdEl.classList.remove('open'); }
+}
+function showTbd(a, p) {
+  if (!tbdEl) {
+    tbdEl = document.createElement('div');
+    tbdEl.id = 'tbdBtn';
+    tbdEl.innerHTML = `<div class="bar"><button type="button" class="main" data-k="in" title="直書きでテキストを入れる"><svg class="tt" viewBox="0 0 20 20"><path d="M3 5V3.5h11V5M8.5 3.5v11M6 14.5h5M15.5 10v6M13 13h5"/></svg>テキスト</button><button type="button" class="more" data-k="more" title="引出し線・テキストなし">▾</button></div>
+      <div class="menu">${['in', 'lead', 'none'].map((k) => `<button type="button" data-k="${k}">${ICO_NOTE[k]}${NOTE_LABEL[k]}</button>`).join('')}</div>`;
+    document.body.append(tbdEl);
+    tbdEl.addEventListener('pointerenter', () => clearTimeout(tbdTimer));
+    tbdEl.addEventListener('pointerleave', tbdLater);
+    tbdEl.addEventListener('pointerdown', (e) => e.preventDefault()); // 入力欄などのフォーカスを動かさない
+    tbdEl.addEventListener('click', (e) => {
+      const k = e.target.closest('button')?.dataset.k;
+      if (!k) return;
+      if (k === 'more') return tbdEl.classList.toggle('open');
+      const id = tbdEl.dataset.id;
+      hideTbd();
+      addNoteTo(id, k);
+    });
+  }
+  const r = scrRect(p, (a.quads || [a.rect])[0]), box = p.svg.getBoundingClientRect();
+  tbdEl.dataset.id = a.id;
+  tbdEl.hidden = false;
+  tbdEl.classList.remove('open');
+  tbdEl.style.left = box.left + r.x + r.w / 2 + 'px'; // 指示箇所の真下（中央）
+  tbdEl.style.top = box.top + r.y + r.h + 3 + 'px';
+}
+document.addEventListener('pointerdown', (e) => { if (tbdEl && !tbdEl.contains(e.target)) hideTbd(); }, true);
+document.addEventListener('scroll', hideTbd, true);
 
 // ---------------------------------------------------------------- 当たり判定
 // 画面上のpxで判定するので、拡大するほどPDF上の判定範囲は狭くなり、隣に描きやすくなる
@@ -1380,9 +1541,10 @@ function setAltLatch(on) { S.altLatch = on; setHover(null); syncMode(); }
 function onHover(e, p) {
   if (S.drag || e.buttons) return;
   if (S.altDown !== e.altKey) setAltDown(e.altKey);
-  if ((S.editor && !S.editor.standby) || S.tool === 'pan' || S.space || e.target.closest('[data-handle]')) { setHover(null); showGap(p, null); p.svg.classList.remove('ontext'); return; }
+  if ((S.editor && !S.editor.standby) || S.tool === 'pan' || S.space || e.target.closest('[data-handle]')) { setHover(null); showGap(p, null); p.svg.classList.remove('ontext'); hideTbd(); return; }
   const draw = isDraw(e), altSel = isAltSel(S.tool);
   const pt = localPt(e, p);
+  tbdHover(p, pt);
   const a = draw ? null : hitAnnot(p, pt);
   const onText = (!draw || altSel) && !a && nearestChar(p, pt, 3) >= 0; // 文字の上では文字入力のカーソル
   setHover(a ? { page: p.i, id: a.id } : null);
@@ -1862,7 +2024,7 @@ function openEditor(a, isNew, opts = {}) {
   if (opts.standby) ta.classList.add('standby');
   if (opts.cue) ta.classList.add('cue');
   p.el.append(ta);
-  S.editor = { id: a.id, ta, isNew, a, standby: !!opts.standby };
+  S.editor = { id: a.id, ta, isNew, a, standby: !!opts.standby, tbd: !!opts.tbd };
   drawPage(p);
   if (!opts.noFocus) {
     // PDF上に入力欄を出すとき、左パネルにも同じ文字の入力欄を出す（新規作成でも）
@@ -1908,6 +2070,14 @@ function commitEditor() {
   if (!a) return refreshAll();
   const t = ed.ta.value.replace(/\s+$/, '');
   const linked = a.link ? byId(a.link) : null;
+  if (ed.tbd && !t) { // 「テキスト」ボタンで開いた入力を空で閉じた：文字を外し、指示箇所を未確定に戻す（方式の選択も取り消す）
+    S.undo.pop();
+    S.annots.splice(S.annots.indexOf(a), 1);
+    if (linked) { delete linked.link; linked.tbd = true; }
+    fixGroup(a.gid);
+    S.selected = linked ? linked.id : null;
+    return refreshAll();
+  }
   const inst = !t && instrOf(a);
   if (inst) {
     if (ed.isNew) S.undo.pop(); else pushUndo();
@@ -2079,9 +2249,11 @@ function renderProps() {
     <div class="hint">${SUBJ[a.type]}・p.${a.page + 1}${a.author ? '・' + esc(a.author) : ''}</div>
     <label>レイヤー <select data-k="layer">${S.layers.map((l) => `<option value="${l.id}" ${l.id === a.layer ? 'selected' : ''}>${esc(l.name)}</option>`).join('')}</select></label>
     ${dp ? `<div class="prow" id="rowSelDist" title="印の枠の中央ラインから指示の文字の上端までの距離。自動で置いた値が入っています。数字を変えると、文字が上下に動きます"><span>距離（印の中央から）</span><span><input type="number" id="selDist" min="-10" max="40" step="1" value="${distValue(dp)}"> pt</span></div>` : ''}
+    ${INSTR_TYPES.includes(a.type) && a.type !== 'caret' && !a.link ? `<div class="lbl">テキストを追加</div><div class="addNote"><button type="button" data-add="in" title="指示箇所のすぐ下に、指示テキストを直接書く">${ICO_NOTE.in}直書き</button><button type="button" data-add="lead" title="引出し線の先に、指示テキストを書く">${ICO_NOTE.lead}引出し線</button></div>${a.tbd ? '<p class="hint">未確定：ホバーの「テキスト」ボタンからも選べます。未確定のまま書き出すと、テキストなしになります</p>' : ''}` : ''}
     ${insertOf(a) ? `<div class="prow"><span class="hint">挿入指示の文字</span><button id="btnInsConv">${a.type !== 'callout' ? '引出し線にする' : '∧の横に置く'}</button></div>` : ''}
     <div class="row"><button id="btnDel">${gn && (!S.single || instrUnit(a)) ? (instrUnit(a) ? '指示を削除 (Del)' : 'グループごと削除 (Del)') : '削除 (Del)'}</button></div>`;
   if ($('#btnUngroup')) $('#btnUngroup').onclick = ungroupSelected;
+  box.querySelectorAll('.addNote [data-add]').forEach((b) => { b.onclick = () => addNoteTo(a.id, b.dataset.add); });
   if ($('#segMark')) $('#segMark').onclick = (e) => {
     const v = e.target.closest('button')?.dataset.v;
     if (!v || (a.mark || 'line') === v) return;
