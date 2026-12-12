@@ -1251,7 +1251,7 @@ function convertInstr(inst) {
 }
 // Alt＋クリック：文字の境目に挿入記号を置いて、校正ツールへ。体裁の指示（アキ・改行など）を選んでいればその文字、ほかは文字入力
 function altInsert(p, pt) {
-  S.pPlace ||= 'std';
+  if (!S.pPlace || noText()) S.pPlace = 'std'; // 「なし」は挿入では使えない
   if (!isCaretMark()) S.pMark = 'none';
   if (!(S.pItem === 'sym' && SYMBOL_GROUPS[0][1].includes(S.pSym))) { S.pItem = 'text'; S.pSym = null; }
   syncProof();
@@ -1260,7 +1260,6 @@ function altInsert(p, pt) {
   const d = { start: toScreen(p, gapPt(gap, S.insUp)), gap };
   const caret = newCaret(p, d);
   addInsertLine(p, caret, gap);
-  if (noText()) { caret.noText = true; toProofTool(caret.id); return; }
   const pre = S.pSym || '';
   const t = S.insMode === 'leader' ? addTraceCallout(p, caret, d.start, pre) : addInsertBeside(p, caret, pre);
   caret.text = pre;
@@ -1653,7 +1652,6 @@ function onUp() {
     const caret = newCaret(p, d);
     addInsertLine(p, caret, d.gap);
     const pre = insText();
-    if (noText()) { caret.noText = true; select(caret.id, false); S.clicked = caret.id; refreshAll(); return; } // テキストなし：∧（と縦線）だけ
     const t = S.insMode === 'leader' ? addTraceCallout(p, caret, d.start, pre) : addInsertBeside(p, caret, pre);
     if (pre) { caret.text = pre; caret.modified = Date.now(); if (S.pItem === 'text') pushRecentText(pre); }
     select(t.id, false); refreshAll(); if (!pre) openEditor(t, true);
@@ -2683,7 +2681,7 @@ function insMarkIcons() {
 const pBtns = (lv, cur, list, off = false) => list.map(([v, title, svg]) => `<button data-lv="${lv}" data-v="${v}" class="${cur === v ? 'sel' : ''}" title="${title}" aria-label="${title}"${off ? ' disabled' : ''}><svg viewBox="0 0 24 24">${svg}</svg></button>`).join('');
 // 位置・項目は、アイコンに文言をそえたボタン
 let pOpen = null; // 開いている選択肢（'mark'｜'place'｜'opt'）
-const pTextBtns = (lv, cur, list, off = false) => list.map(([v, title, label, svg]) => `<button data-lv="${lv}" data-v="${v}" class="${cur === v ? 'sel' : ''}" title="${title}"${off ? ' disabled' : ''}><svg viewBox="0 0 24 24">${svg}</svg><span>${label}</span></button>`).join('');
+const pTextBtns = (lv, cur, list, off = false) => list.map(([v, title, label, svg, dis]) => `<button data-lv="${lv}" data-v="${v}" class="${cur === v ? 'sel' : ''}" title="${title}"${off || dis ? ' disabled' : ''}><svg viewBox="0 0 24 24">${svg}</svg><span>${label}</span></button>`).join('');
 function renderPanel() {
   const t = S.tool, g = GROUP_OF[t];
   const a = byId(S.selected);
@@ -2709,7 +2707,7 @@ function renderPanel() {
     const ins = isCaretMark();
     const onMark = !!S.pPlace, onLast = onMark && !!S.pMark;
     const dim = (id, on) => $(id).classList.toggle('off', !on);
-    $('#segPPlace').innerHTML = pTextBtns('place', S.pPlace, [['std', '標準：指示箇所のすぐ下に、指示テキストを直接書く', '標準', PI.posStd], ['leader', '引出し線：引出し線の先（余白）に、指示テキストを書く', '引出し線', PI.posLeader], ['none', 'なし：印だけを置き、指示テキストは入れない', 'なし', PI.posNone]]);
+    $('#segPPlace').innerHTML = pTextBtns('place', S.pPlace, [['std', '標準：指示箇所のすぐ下に、指示テキストを直接書く', '標準', PI.posStd], ['leader', '引出し線：引出し線の先（余白）に、指示テキストを書く', '引出し線', PI.posLeader], ['none', 'なし：印だけを置き、指示テキストは入れない', 'なし', PI.posNone, ins]]);
     // 縦線の長さ：文字が読めるページでは自動（入力・↺は無効）、読めないページ（スキャンなど）だけ手動
     const recog = !!S.pages[Math.max(TH.cur, 0)]?.chars?.length;
     $('#insLineH').disabled = recog; $('#rowInsLineH .rst').disabled = recog || S.insLineH == null;
@@ -2717,7 +2715,7 @@ function renderPanel() {
     $('#insLineH').value = recog ? '' : S.insLineH ?? ''; $('#fixSymH').value = S.fixC ?? '';
     dim('#pLvMark', onMark);
     const [[, noneTip, noneSvg], [, vTip, vSvg]] = insMarkIcons();
-    $('#segPMark').innerHTML = pTextBtns('mark', S.pMark, [['line', '取り消し（横線）', '横線', PI.line], ['diag', '取り消し（斜線）', '斜線', PI.diag], ['box', '囲い（四角囲み）', '囲い', PI.box], ['none', `挿入記号：${noneTip}`, '挿入', noneSvg], ['vline', `挿入記号：${vTip}`, '縦線', vSvg]], !onMark);
+    $('#segPMark').innerHTML = pTextBtns('mark', S.pMark, [['line', '取り消し（横線）', '横線', PI.line], ['diag', '取り消し（斜線）', '斜線', PI.diag], ['box', '囲い（四角囲み）', '囲い', PI.box], ['none', `挿入記号：${noneTip}`, '挿入', noneSvg, noText()], ['vline', `挿入記号：${vTip}`, '縦線', vSvg, noText()]], !onMark);
     // 縦線の長さと、指示の文字までの距離（空欄＝自動）
     show('#rowInsLineH', S.pMark === 'vline');
     show('#rowFixSymH', !!S.pMark && !ins && S.pPlace === 'std');
