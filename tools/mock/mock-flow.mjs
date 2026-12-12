@@ -155,75 +155,71 @@ ${strips}
 
 
 const ptr = '<svg class="ptr" viewBox="0 0 16 20"><path d="M2 1l11 10-5 1 3 6-2 1-3-6-4 4z" fill="#111" stroke="#fff" stroke-width="1"/></svg>';
-const R = '#e60012';
-// ---- アイコン4パターン。KS＝直書き・引出し線・テキストなし
+const R = '#e60012', G = '#8c959f';
+// ---- アイコン。直書き＝文字の下に赤字／引出し線＝引出し線＋ボックスのみ／なし＝グレーの取り消しマークのみ
+const AKA = `<text x="15" y="19.5" text-anchor="middle" font-size="10.5" fill="${R}" font-weight="bold">あ</text>`;
+const BOX = `<rect x="14" y="3" width="13" height="8" fill="#fff" stroke="${R}"/>`;
 const ICONS = {
-  P1: { // 結果の絵（赤い取消線つき）
-    vb: '0 0 30 22', c: 'g',
-    in: `<rect x="3" y="14" width="24" height="4" rx="1" fill="#d5d9de"/><path d="M3 16h24" stroke="${R}" stroke-width="1.6"/><text x="15" y="11" text-anchor="middle" font-size="9.5" fill="${R}" font-weight="bold">あA</text>`,
-    lead: `<rect x="3" y="14" width="24" height="4" rx="1" fill="#d5d9de"/><path d="M3 16h24" stroke="${R}" stroke-width="1.6"/><rect x="14" y="1.5" width="14" height="7" fill="#fff" stroke="${R}"/><path d="M15 8.5L9 14" stroke="${R}" fill="none"/>`,
-    none: `<rect x="3" y="14" width="24" height="4" rx="1" fill="#d5d9de"/><path d="M3 16h24" stroke="${R}" stroke-width="1.6"/><circle cx="22" cy="7" r="4.5" fill="none" stroke="#6e7781"/><path d="M19 10l6-6" stroke="#6e7781"/>`,
+  P1: { // 灰の帯（原稿の文字）＋赤字／斜めの引出し線／⊘
+    in: `<rect x="3" y="3.5" width="24" height="4.5" rx="1" fill="#cfd4da"/>${AKA}`,
+    lead: `${BOX}<path d="M15 11L6 19" stroke="${R}" fill="none"/><circle cx="5.5" cy="19.5" r="1.4" fill="${R}"/>`,
+    none: `<circle cx="15" cy="11" r="7" fill="none" stroke="${G}" stroke-width="1.8"/><path d="M10 16L20 6" stroke="${G}" stroke-width="1.8"/>`,
   },
-  P2: { // 線画（UIの色。取消線は水平線で表す）
-    vb: '0 0 30 22', c: 'l',
-    in: '<path d="M3 16h24"/><path d="M8 11h14M8 6.5h9"/>',
-    lead: '<path d="M3 18h24"/><rect x="13" y="3" width="14" height="7" rx="1"/><path d="M14 10l-6 8"/>',
-    none: '<path d="M3 16h24"/><rect x="8" y="4" width="14" height="7" rx="1" stroke-dasharray="2.5 2"/><path d="M6 14L24 2"/>',
+  P2: { // 実際の文字（黒）＋赤字／折れ線の引出し線／✕
+    in: `<text x="15" y="9" text-anchor="middle" font-size="8.5" fill="#1f2328">文字</text>${AKA}`,
+    lead: `${BOX}<path d="M14 7H8v11" stroke="${R}" fill="none"/><circle cx="8" cy="18.5" r="1.4" fill="${R}"/>`,
+    none: `<path d="M8 4l14 14M22 4L8 18" stroke="${G}" stroke-width="2" stroke-linecap="round"/>`,
   },
-  P3: { // 「Ｔ」の変化形（出だしボタンのアイコンと同じ系統）
-    vb: '0 0 30 22', c: 'l',
-    in: '<path d="M8 4.5h14M15 4.5v13M12 17.5h6"/>',
-    lead: '<rect x="12" y="2.5" width="16" height="11" rx="1.5"/><path d="M16 6h8M20 6v5M18.5 11h3"/><path d="M13 13.5L6 19.5"/><circle cx="5" cy="20" r="1.2"/>',
-    none: '<path d="M8 4.5h14M15 4.5v13M12 17.5h6" opacity=".45"/><path d="M5 19L25 3"/>',
-  },
-  P4: { // ミニ版面（文字の行と、置かれる位置を縮図で示す）
-    vb: '0 0 40 28', c: 'g',
-    base: `<rect x=".8" y=".8" width="38.4" height="26.4" rx="2" fill="#fff" stroke="#cfd4da"/><rect x="5" y="5" width="30" height="2.6" rx="1" fill="#d5d9de"/><rect x="5" y="19" width="30" height="3.2" rx="1" fill="#d5d9de"/><path d="M8 20.6h17" stroke="${R}" stroke-width="1.8"/>`,
-    in: `<rect x="8" y="14" width="13" height="2.6" rx="1" fill="${R}"/>`,
-    lead: `<rect x="22" y="9.5" width="13" height="5.5" fill="#fff" stroke="${R}"/><path d="M23 15l-6 4.5" stroke="${R}" fill="none"/>`,
-    none: `<path d="M26 13l8 4M34 13l-8 4" stroke="#9aa2ab" stroke-width="1.2"/>`,
+  P3: { // 灰の帯＋赤字（赤の下線つき）／大きめのボックス＋直線／⊘（太め）
+    in: `<rect x="3" y="3.5" width="24" height="4.5" rx="1" fill="#cfd4da"/>${AKA}<path d="M9 20.5h12" stroke="${R}" stroke-width="1"/>`,
+    lead: `<rect x="11" y="2.5" width="17" height="9" fill="#fff" stroke="${R}"/><path d="M12 11.5L4 19.5" stroke="${R}" fill="none"/>`,
+    none: `<circle cx="15" cy="11" r="7.5" fill="none" stroke="${G}" stroke-width="2.4"/><path d="M9.7 16.3L20.3 5.7" stroke="${G}" stroke-width="2.4"/>`,
   },
 };
 const KS = ['in', 'lead', 'none'];
 const LBL = { in: '直書き', lead: '引出し線', none: 'テキストなし' };
-const icon = (pat, k) => { const d = ICONS[pat]; const body = (d.base || '') + d[k]; return `<svg viewBox="${d.vb}" ${d.c === 'l' ? 'fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"' : ''}>${body}</svg>`; };
+const icon = (pat, k) => `<svg viewBox="0 0 30 22">${ICONS[pat][k]}</svg>`;
 
 const TICON = '<svg class="tt" viewBox="0 0 20 20"><path d="M3 5V3.5h11V5M8.5 3.5v11M6 14.5h5M15.5 10v6M13 13h5"/></svg>';
 const split = (hotMain) => `<div class="split"><span${hotMain ? ' style="background:#0f4aa8;border-radius:13px 0 0 13px"' : ''}>${TICON}テキスト</span><span>▾</span></div>`;
-const dd = (pat, hot) => `<div class="dd">${KS.map((k, n) => `<div${hot === n ? ' class="hot"' : ''}>${icon(pat, k)}${k === 'in' ? '直書き<small style="color:#8c959f;margin-left:auto">既定</small>' : LBL[k]}</div>`).join('')}</div>`;
+const dd = (pat, hot) => `<div class="dd">${KS.map((k, n) => `<div${hot === n ? ' class="hot"' : ''}>${icon(pat, k)}${LBL[k]}</div>`).join('')}</div>`;
 const fr = (step, cap, over = '', o = {}) => frame({ step, cap, mark: 'strike', pick: true, over, ...o });
-const ctx = (pat, hot) => fr(5, `パターン${pat.slice(1)}`, split() + dd(pat, hot) + ptr);
+const nIn = '<span class="nt-in">令和7年度<u class="cur"></u></span>';
+const LEADSVG = `<svg class="ldr" viewBox="0 0 22 26"><path d="M20 0L2 26" stroke="${R}" fill="none"/></svg>`;
+const nLead = `${LEADSVG}<span class="nt-lead">令和7年度<u class="cur"></u></span>`;
 
 const PATS = [
-  ['P1', '結果の絵（赤）', '原稿の文字の帯と赤い取消線を描き、文字の置かれ方まで絵にする', '押す前に仕上がりが分かる。赤が校正の色として馴染む', '絵が細かく、小さいと潰れやすい。メニューの他の部分が青系だと、赤が浮く'],
-  ['P2', '線画（UIの色）', '同じ内容を1色の線で描く。ホバーで青く反転する', 'UIに馴染む。取消線の位置関係も伝わる', '何の絵か、少し読み解く必要がある'],
-  ['P3', 'Ｔの変化形', '出だしボタンの「Ｔ」を、そのまま変化させる。Ｔ／枠＋引出し線のＴ／斜線を引いたＴ', '出だしのアイコンと系統が揃い、意味が1つの記号で続く。小さくても崩れない', '取消線との位置関係は描かれない（ラベルで補う）'],
-  ['P4', 'ミニ版面', '原稿の縮図の上に、文字の置き場所を描く', '位置の違いがいちばん明確', '大きめの表示が必要で、一覧が縦に伸びる。細部は小さいと読めない'],
+  ['P1', '灰の帯＋赤字／斜めの線／⊘', '直書きは、原稿の文字を灰の帯で表し、その下に赤字。引出し線は、斜めの線とボックスだけ。なしは、灰の⊘だけ', '最も簡潔。3つとも形が違い、小さくても見分けやすい', '帯が「文字」だと一目では伝わらないかもしれない'],
+  ['P2', '実際の文字＋赤字／折れ線／✕', '直書きは、黒の「文字」の下に赤字。引出し線は、折れ線（引出しの実際の形に近い）。なしは、灰の✕', '「文字の下に赤字」が、そのまま読める', '小さいと「文字」が潰れる。✕は「削除」「閉じる」に見えやすい'],
+  ['P3', '赤字に下線／大きなボックス／太い⊘', 'P1を、小さい表示向けに太く・大きくしたもの', '小さい表示でも崩れにくい', 'やや重く、ボタンの中で目立ちすぎる'],
 ];
 
 const SECS = `
-<h2 id="btn">出だしのボタン（案1：Ｔ＋ テキスト ▾）</h2>
-<p class="lead">未確定の指示箇所に付く。主ボタンを押すと直書きで入力へ。▾を押すと、引出し線・テキストなしの選択肢が開く。</p>
-${strip(fr(5, '出だし。主ボタンは、既存のテキストツールと同じ「Ｔ」の絵', split()), fr(5, '▾を押すと開く（下の4パターンのどれかの絵が入る）', split() + dd('P3', 1) + ptr))}
+<h2 id="btn">出だしのボタン（Ｔ＋ テキスト ▾）と、選んだ結果</h2>
+<p class="lead">主ボタンを押すと直書き。▾を押すと、引出し線・テキストなしが開く。選んだ結果は次のとおり。</p>
+${strip(fr(5, '出だし。主ボタンは常に「直書き」（最後に選んだ方式は覚えない）', split()),
+  fr(3, '直書き：指示箇所のすぐ上に、枠なしで文字が入る', nIn, { pick: false }),
+  fr(3, '引出し線：離れた位置の枠に、引出し線でつなぐ', nLead, { pick: false }),
+  frame({ step: 6, cap: 'テキストなし：指示箇所だけ。ボタンも消える', mark: 'strike' }))}
 
-<h2 id="sheet">展開後のアイコン4パターン</h2>
-<p class="lead">3つの選択肢「直書き」「引出し線」「テキストなし」の絵を、4つの作り方で描いた。上が2倍、下が実寸に近い大きさ。</p>
+<h2 id="sheet">展開後のアイコン3パターン</h2>
+<p class="lead">指定のとおり、直書き＝文字の下に赤字／引出し線＝引出し線＋ボックスのみ／なし＝グレーの取り消しマークのみ。細部の描き方だけを変えた3つ。上が2倍、下が実寸に近い大きさ。</p>
 <table class="sheet"><tr><th>パターン</th>${KS.map((k) => `<th>${LBL[k]}</th>`).join('')}<th>特徴</th></tr>
 ${PATS.map(([id, name, desc]) => `<tr><td class="k" rowspan="2"><b>${id.slice(1)}　${name}</b></td>${KS.map((k) => `<td class="big">${icon(id, k)}</td>`).join('')}<td rowspan="2" style="text-align:left">${desc}</td></tr><tr>${KS.map((k) => `<td class="small">${icon(id, k)}</td>`).join('')}</tr>`).join('')}</table>
 
 <h2 id="ctx">実際の展開の見え方（引出し線にポインタを置いた状態）</h2>
-${strip(...PATS.map(([id]) => ctx(id, 1)))}
+${strip(...PATS.map(([id]) => fr(5, `パターン${id.slice(1)}`, split() + dd(id, 1) + ptr)))}
 <table><tr><th></th><th>良い点</th><th>弱い点</th></tr>
 ${PATS.map(([id, name, , good, bad]) => `<tr><td class="k">${id.slice(1)}　${name}</td><td class="hi">${good}</td><td class="lo">${bad}</td></tr>`).join('')}</table>
 
-<div class="card rec"><span class="tag">推奨</span><b>パターン3（Ｔの変化形）</b>
-<ul><li>出だしボタンの「Ｔ」から、そのまま続く絵なので、「同じテキストの置き方の違い」だと分かる。</li><li>線画1色で小さくても崩れず、ホバーの反転も自然。</li><li>位置関係の細かい説明は、文字ラベル（直書き・引出し線・テキストなし）に任せる。</li><li>位置の違いをもっと伝えたいなら、パターン4を、初回だけ表示する説明用に使う手もある。</li></ul></div>
+<div class="card rec"><span class="tag">推奨</span><b>パターン1</b>
+<ul><li>3つの形がはっきり違い、実寸でも見分けがつく。</li><li>色の役割も揃う：赤＝書き込む文字、灰＝なし。</li><li>帯が分かりにくければ、ラベル（直書き・引出し線・テキストなし）が補う。</li></ul></div>
 `;
 
 const page = `<!DOCTYPE html>
 <html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>校正の操作の流れ案（展開後のアイコン）</title>
-<meta name="claude:search" content="PDF校正ツールの操作の流れを比べる検討用ページ。未確定の指示箇所に付くテキスト用の分割ボタンを開いたときの、直書き・引出し線・テキストなしの3つの選択肢のアイコンを、4つの作り方で見比べられる。校正ツールのUXモック、アイコン案に近い。">
+<meta name="claude:search" content="PDF校正ツールの操作の流れを比べる検討用ページ。未確定の指示箇所に付くテキスト用の分割ボタンを開いたときの、直書き・引出し線・テキストなしの3つの選択肢のアイコンを、3つの描き方で見比べられる。校正ツールのUXモック、アイコン案に近い。">
 <style>${css}</style></head><body><div class="wrap">
 <h1>校正の操作の流れ案：展開後のアイコン</h1>
 <p class="lead">対象は文字認識PDFのみ。操作はマウス（タップ）だけで完結させ、キーボードは文字入力以外に使わない。</p>
