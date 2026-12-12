@@ -116,6 +116,7 @@ const TRACE_TOOLS = ['insert'];
 // 「修正（入力）」：指示の文字を入力欄（またはPDF上）で入れる項目。S.symbolText がこの値のとき
 const SYM_INPUT = '\u0001';
 const symInput = () => S.symbolText === SYM_INPUT;
+const noText = () => S.pPlace === 'none'; // テキスト「なし」：印だけを置き、指示の文字は入れない
 // 校正の「削除」の項目
 const DEL_ITEMS = ['トル', 'トルツメ', 'トル全角アキ', 'トル半角アキ'];
 // 校正の「指示」の分類（左に縦タブ、右に2列の一覧）
@@ -597,7 +598,7 @@ function markSelection(type, p, sel, trace) {
   const mk = type === 'strike' && trace ? symKind()?.mark || null : null; // 取消線ツール（trace なし）は横線のみ
   const vert = (type === 'strike' || type === 'underline') && lines.every((l) => l.v); // 縦書き：列に沿った縦線にする
   const a = newAnnot(type, p, { rect: unionRect(quads), ...(quads.length > 1 ? { quads } : {}), ...(mk ? { mark: mk } : {}), ...(vert ? { vert: true } : {}) });
-  if ((type === 'strike' || sym) && trace && trace !== 'none') {
+  if ((type === 'strike' || sym) && trace && trace !== 'none' && !noText()) {
     const r = scrRect(p, quads[0]);
     const anchor = vert ? [r.x + r.w, r.y + r.h / 2] : [r.x + r.w / 2, r.y]; // 縦書きは列の右辺の中央を指す
     const ask = trace === 'replace' || (sym && symInput()); // 文字を入力欄（または置いたあとPDF上）で入れる
@@ -609,6 +610,7 @@ function markSelection(type, p, sel, trace) {
     if (ask && !pre) openEditor(c, true);
     return a;
   }
+  if (trace && noText()) a.noText = true;
   select(a.id, false);
   refreshAll();
   return a;
@@ -1120,7 +1122,7 @@ function instrLevels({ t, n }) {
   const caret = t.type === 'caret';
   const item = !n ? (caret ? 'text' : S.pItem === 'text' ? 'del' : S.pItem) : DEL_ITEMS.includes(n.text) ? 'del' : isSymText(n.text) ? 'sym' : 'text';
   return {
-    pPlace: n ? (n.type === 'callout' ? 'leader' : 'std') : S.pPlace,
+    pPlace: n ? (n.type === 'callout' ? 'leader' : 'std') : t.noText ? 'none' : S.pPlace,
     pItem: item,
     pMark: caret ? (insertLineOf(t) ? 'vline' : 'none') : t.mark || 'line',
     pSym: item !== 'text' && n ? n.text : null,
@@ -1217,12 +1219,12 @@ function convertInstr(inst) {
     const pt = gap ? gapPt(gap, S.insUp) : t.pt;
     mark = newAnnot('caret', p, { pt, ...(gap?.v || t.vert ? { vert: true } : {}), ...(S.insUp ? { down: true } : {}), ...(range ? { range } : {}) }, { noUndo: true });
     addInsertLine(p, mark, gap);
-    note = S.insMode === 'leader' ? addTraceCallout(p, mark, toScreen(p, pt), want) : addInsertBeside(p, mark, want);
-    mark.text = want;
+    note = noText() ? null : S.insMode === 'leader' ? addTraceCallout(p, mark, toScreen(p, pt), want) : addInsertBeside(p, mark, want);
+    mark.text = noText() ? '' : want;
   } else {
     const vert = t.type === 'strike' ? !!t.vert : !!t.vert;
     mark = newAnnot('strike', p, { rect: unionRect(target), ...(target.length > 1 ? { quads: target } : {}), ...(symKind()?.mark ? { mark: symKind().mark } : {}), ...(vert ? { vert: true } : {}) }, { noUndo: true });
-    if (typing || want) {
+    if ((typing || want) && !noText()) {
       const r = scrRect(p, target[0]);
       note = addFixNote(p, mark, vert ? [r.x + r.w, r.y + r.h / 2] : [r.x + r.w / 2, r.y], want);
     }
@@ -1233,7 +1235,8 @@ function convertInstr(inst) {
     fitText(note);
   }
   mark.prev = snap;
-  mark.pending = !note;
+  mark.pending = !note && !noText();
+  mark.noText = noText() || undefined;
   mark.userText = userText;
   if (t.type === 'caret' && mark.type === 'strike') mark.caretAt = t.pt;
   for (const x of S.annots) if (!before.has(x)) { x.layer = t.layer; x.color = t.color; }
@@ -1241,7 +1244,7 @@ function convertInstr(inst) {
   select(sel.id, false);
   S.clicked = sel.id;
   refreshAll();
-  if (note && typing) {
+  if (note && typing && !noText()) {
     openEditor(note, false);
     S.editor.ta.setSelectionRange(...(cursor || [userText.length, userText.length]));
   }
@@ -1257,6 +1260,7 @@ function altInsert(p, pt) {
   const d = { start: toScreen(p, gapPt(gap, S.insUp)), gap };
   const caret = newCaret(p, d);
   addInsertLine(p, caret, gap);
+  if (noText()) { caret.noText = true; toProofTool(caret.id); return; }
   const pre = S.pSym || '';
   const t = S.insMode === 'leader' ? addTraceCallout(p, caret, d.start, pre) : addInsertBeside(p, caret, pre);
   caret.text = pre;
@@ -1649,6 +1653,7 @@ function onUp() {
     const caret = newCaret(p, d);
     addInsertLine(p, caret, d.gap);
     const pre = insText();
+    if (noText()) { caret.noText = true; select(caret.id, false); S.clicked = caret.id; refreshAll(); return; } // テキストなし：∧（と縦線）だけ
     const t = S.insMode === 'leader' ? addTraceCallout(p, caret, d.start, pre) : addInsertBeside(p, caret, pre);
     if (pre) { caret.text = pre; caret.modified = Date.now(); if (S.pItem === 'text') pushRecentText(pre); }
     select(t.id, false); refreshAll(); if (!pre) openEditor(t, true);
@@ -1689,7 +1694,8 @@ function onUp() {
     } else if ((r && (r.w < 3 || r.h < 3)) || (a.points && !d.moved)) {
       S.annots.splice(S.annots.indexOf(a), 1); S.undo.pop(); S.selected = null;
     }
-    if (d.trace && S.annots.includes(a)) {
+    if (d.trace && S.annots.includes(a) && noText()) a.noText = true;
+    else if (d.trace && S.annots.includes(a)) {
       // なぞって指示：取消線の上辺中央から引出し指示を出す
       const r2 = scrRect(p, a.rect);
       const ask = symInput(); // 「修正（入力）」：入力欄の文字（空ならPDF上で入力）
@@ -2647,6 +2653,7 @@ function renderToolbar() {
 // 校正パネルのボタンの絵（24×24。.r は赤、.rt は赤い文字）。位置の絵は項目によらず共通（赤い「あ」＝指示テキスト）。文言は載せない（説明は title）
 const PI = {
   posStd: '<text x="12" y="11" text-anchor="middle" font-size="10">文字</text><text x="12" y="22" text-anchor="middle" font-size="9" class="rt">あ</text>',
+  posNone: '<text x="12" y="18" text-anchor="middle" font-size="15" class="rt">あ</text><path d="M4.5 21L19.5 4" stroke="#8a929c" stroke-width="2"/>',
   posLeader: '<text x="8" y="22" text-anchor="middle" font-size="9">文字</text><circle cx="8" cy="14.5" r="1.3" class="r"/><path d="M9.2 13.5 L15 7 H16.5" class="r"/><text x="20" y="9.5" text-anchor="middle" font-size="8" class="rt">あ</text>',
   del: '<text x="12" y="16" text-anchor="middle" font-size="11">文字</text><path d="M2 12h20" class="r"/>',
   sym: '<text x="12" y="16" text-anchor="middle" font-size="11">文字</text><rect x="1.5" y="4.5" width="21" height="14" class="r"/>',
@@ -2702,15 +2709,19 @@ function renderPanel() {
     const ins = isCaretMark();
     const onMark = !!S.pPlace, onLast = onMark && !!S.pMark;
     const dim = (id, on) => $(id).classList.toggle('off', !on);
-    $('#segPPlace').innerHTML = pTextBtns('place', S.pPlace, [['std', '標準：指示箇所のすぐ下に、指示テキストを直接書く', '標準', PI.posStd], ['leader', '引出し線：引出し線の先（余白）に、指示テキストを書く', '引出し線', PI.posLeader]]);
-    $('#insLineH').value = S.insLineH ?? ''; $('#fixSymH').value = S.fixC ?? '';
+    $('#segPPlace').innerHTML = pTextBtns('place', S.pPlace, [['std', '標準：指示箇所のすぐ下に、指示テキストを直接書く', '標準', PI.posStd], ['leader', '引出し線：引出し線の先（余白）に、指示テキストを書く', '引出し線', PI.posLeader], ['none', 'なし：印だけを置き、指示テキストは入れない', 'なし', PI.posNone]]);
+    // 縦線の長さ：文字が読めるページでは自動（入力・↺は無効）、読めないページ（スキャンなど）だけ手動
+    const recog = !!S.pages[Math.max(TH.cur, 0)]?.chars?.length;
+    $('#insLineH').disabled = recog; $('#rowInsLineH .rst').disabled = recog || S.insLineH == null;
+    $('#fixSymH').disabled = false;
+    $('#insLineH').value = recog ? '' : S.insLineH ?? ''; $('#fixSymH').value = S.fixC ?? '';
     dim('#pLvMark', onMark);
     const [[, noneTip, noneSvg], [, vTip, vSvg]] = insMarkIcons();
     $('#segPMark').innerHTML = pTextBtns('mark', S.pMark, [['line', '取り消し（横線）', '横線', PI.line], ['diag', '取り消し（斜線）', '斜線', PI.diag], ['box', '囲い（四角囲み）', '囲い', PI.box], ['none', `挿入記号：${noneTip}`, '挿入', noneSvg], ['vline', `挿入記号：${vTip}`, '縦線', vSvg]], !onMark);
     // 縦線の長さと、指示の文字までの距離（空欄＝自動）
     show('#rowInsLineH', S.pMark === 'vline');
     show('#rowFixSymH', !!S.pMark && !ins && S.pPlace === 'std');
-    dim('#pLvLast', onLast);
+    dim('#pLvLast', onLast && !noText());
     // 3つのボタン：表示・テキスト・オプション（開いていれば下に選択肢。選ぶと閉じ、ボタンに選んだ内容が出る）
     const hasFix = !!S.pMark && !ins && S.pPlace === 'std', hasVl = S.pMark === 'vline';
     if (pOpen === 'opt' && !hasFix && !hasVl) pOpen = null;
@@ -2718,7 +2729,7 @@ function renderPanel() {
     const face = (cap, b) => `<span class="cap">${cap}</span>` + (b ? b.querySelector('svg').outerHTML + `<span class="nm">${b.querySelector('span').textContent}</span>` : '<span class="nm">未選択</span>');
     $('#pbMark').innerHTML = face('表示', cur('Mark', S.pMark));
     $('#pbPlace').innerHTML = face('テキスト', cur('Place', S.pPlace));
-    const optTxt = hasVl ? '縦線 ' + (S.insLineH == null ? '自動' : S.insLineH + 'pt') : hasFix ? '距離 ' + (S.fixC == null ? '自動' : S.fixC + 'pt') : 'なし';
+    const optTxt = hasVl ? '縦線 ' + (recog || S.insLineH == null ? '自動' : S.insLineH + 'pt') : hasFix ? '距離 ' + (S.fixC == null ? '自動' : S.fixC + 'pt') : 'なし';
     $('#pbOpt').innerHTML = `<span class="cap">オプション</span><svg viewBox="0 0 24 24"><path d="M4 7h16M4 17h16"/><circle cx="9" cy="7" r="2.4"/><circle cx="15" cy="17" r="2.4"/></svg><span class="nm">${optTxt}</span>`;
     $('#pbOpt').disabled = !hasFix && !hasVl;
     for (const [id, k] of [['#pbMark', 'mark'], ['#pbPlace', 'place'], ['#pbOpt', 'opt']]) $(id).classList.toggle('open', pOpen === k);

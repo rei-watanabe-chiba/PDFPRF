@@ -275,3 +275,17 @@ await scenario('距離：選んだ指示で自動の値（整数）が入り、�
     key('Escape'); key('Escape');
   }
 });
+
+// テキスト「なし」：印だけを置き、指示の文字は入れない。あとから「標準」に切り替えると文字を入れられる
+await scenario('テキスト「なし」：取消線も挿入記号も、指示の文字なしで置ける', async (bad) => {
+  for (const [item, mark] of [['edit', 'line'], ['ins', 'none']]) {
+    await open(plain); P.setTool('proof'); await level('place', 'none'); await level('item', item); await level('mark', mark);
+    if (S.pPlace !== 'none') { bad.push('なしを選べない'); continue; }
+    const n0 = S.annots.length;
+    draw(0, charPt(0, 4), item === 'ins' ? charPt(0, 4) : charPt(0, 9)); await nap();
+    const add = S.annots.slice(n0);
+    if (!add.some((x) => x.type === (item === 'ins' ? 'caret' : 'strike'))) bad.push(`${item}: 印が置かれない`);
+    if (add.some((x) => x.type === 'freetext' || x.type === 'callout')) bad.push(`${item}: 文字が置かれてしまう`);
+    if (S.editor) bad.push(`${item}: 入力状態になる`);
+  }
+});
