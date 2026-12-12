@@ -131,6 +131,14 @@ kbd{display:none}
 .lab{display:inline-block;background:#1d5fd1;color:#fff;border-radius:11px;padding:1px 9px;font-size:11px}
 .dot.st{position:static;display:inline-block}
 .demo{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+
+.tt{width:14px;height:14px;vertical-align:-2px;margin-right:4px;fill:none;stroke:#fff;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.dd{top:calc(100% + 36px)!important;width:160px!important}
+.dd div{padding:2px 6px!important;gap:8px!important}.dd .hot{color:#1d5fd1}
+.dd svg{width:36px!important;height:25px!important;flex:none}
+.sheet td{vertical-align:middle;text-align:center}.sheet svg{display:block;margin:0 auto}
+.sheet .big svg{width:72px;height:50px}.sheet .small svg{width:28px;height:20px}
+.sheet td.k{text-align:left}
 table{border-collapse:collapse;width:100%;background:#fff;font-size:13px}
 th,td{border:1px solid #d8dde3;padding:6px 9px;text-align:left;vertical-align:top}
 th{background:#f3f5f7;font-size:12px}td.k{background:#fafbfc;font-weight:bold;white-space:nowrap}
@@ -145,101 +153,85 @@ ${strips}
 <div class="pn"><div class="card ok"><b>良い点</b><ul>${pros.map((x) => `<li>${x}</li>`).join('')}</ul></div><div class="card ng"><b>弱い点</b><ul>${cons.map((x) => `<li>${x}</li>`).join('')}</ul></div></div>`;
 
 
+
 const ptr = '<svg class="ptr" viewBox="0 0 16 20"><path d="M2 1l11 10-5 1 3 6-2 1-3-6-4 4z" fill="#111" stroke="#fff" stroke-width="1"/></svg>';
-const dot = (hot) => `<span class="dot${hot ? ' hot' : ''}">＋</span>`;
-const panelFrame = (cap) => `<figure class="fr wide"><div class="pdfb"><div class="sk" style="width:45%"></div><div class="sk" style="width:32%"></div><div class="ln">調査は<span class="tg m-strike pick">令和6年度</span>に実施。</div>
-<div class="mpanel"><b>指示の内容</b><div class="seg3"><span>なし</span><span class="on">直書き</span><span>引出し</span></div><div class="pbtn">位置を変える</div></div></div><figcaption><span class="chip s6">後から</span>${cap}</figcaption></figure>`;
-
-// ---- アイコン（結果の絵）。bar=原稿の文字の帯、赤い線=取消線
-const BASE = '<rect class="bar" x="3" y="14" width="24" height="4" rx="1" fill="#d5d9de"/><path d="M3 16h24" stroke="#e60012" stroke-width="1.6"/>';
-const PIC = {
-  in: `<svg viewBox="0 0 30 22">${BASE}<text x="15" y="11" text-anchor="middle" font-size="9.5" fill="#e60012" font-weight="bold">あA</text></svg>`,
-  lead: `<svg viewBox="0 0 30 22">${BASE}<rect x="14" y="1.5" width="14" height="7" fill="#fff" stroke="#e60012"/><path d="M15 8.5L9 14" stroke="#e60012" fill="none"/></svg>`,
-  none: `<svg viewBox="0 0 30 22">${BASE}<circle cx="22" cy="7" r="4.5" fill="none" stroke="#6e7781"/><path d="M19 10l6-6" stroke="#6e7781"/></svg>`,
+const R = '#e60012';
+// ---- アイコン4パターン。KS＝直書き・引出し線・テキストなし
+const ICONS = {
+  P1: { // 結果の絵（赤い取消線つき）
+    vb: '0 0 30 22', c: 'g',
+    in: `<rect x="3" y="14" width="24" height="4" rx="1" fill="#d5d9de"/><path d="M3 16h24" stroke="${R}" stroke-width="1.6"/><text x="15" y="11" text-anchor="middle" font-size="9.5" fill="${R}" font-weight="bold">あA</text>`,
+    lead: `<rect x="3" y="14" width="24" height="4" rx="1" fill="#d5d9de"/><path d="M3 16h24" stroke="${R}" stroke-width="1.6"/><rect x="14" y="1.5" width="14" height="7" fill="#fff" stroke="${R}"/><path d="M15 8.5L9 14" stroke="${R}" fill="none"/>`,
+    none: `<rect x="3" y="14" width="24" height="4" rx="1" fill="#d5d9de"/><path d="M3 16h24" stroke="${R}" stroke-width="1.6"/><circle cx="22" cy="7" r="4.5" fill="none" stroke="#6e7781"/><path d="M19 10l6-6" stroke="#6e7781"/>`,
+  },
+  P2: { // 線画（UIの色。取消線は水平線で表す）
+    vb: '0 0 30 22', c: 'l',
+    in: '<path d="M3 16h24"/><path d="M8 11h14M8 6.5h9"/>',
+    lead: '<path d="M3 18h24"/><rect x="13" y="3" width="14" height="7" rx="1"/><path d="M14 10l-6 8"/>',
+    none: '<path d="M3 16h24"/><rect x="8" y="4" width="14" height="7" rx="1" stroke-dasharray="2.5 2"/><path d="M6 14L24 2"/>',
+  },
+  P3: { // 「Ｔ」の変化形（出だしボタンのアイコンと同じ系統）
+    vb: '0 0 30 22', c: 'l',
+    in: '<path d="M8 4.5h14M15 4.5v13M12 17.5h6"/>',
+    lead: '<rect x="12" y="2.5" width="16" height="11" rx="1.5"/><path d="M16 6h8M20 6v5M18.5 11h3"/><path d="M13 13.5L6 19.5"/><circle cx="5" cy="20" r="1.2"/>',
+    none: '<path d="M8 4.5h14M15 4.5v13M12 17.5h6" opacity=".45"/><path d="M5 19L25 3"/>',
+  },
+  P4: { // ミニ版面（文字の行と、置かれる位置を縮図で示す）
+    vb: '0 0 40 28', c: 'g',
+    base: `<rect x=".8" y=".8" width="38.4" height="26.4" rx="2" fill="#fff" stroke="#cfd4da"/><rect x="5" y="5" width="30" height="2.6" rx="1" fill="#d5d9de"/><rect x="5" y="19" width="30" height="3.2" rx="1" fill="#d5d9de"/><path d="M8 20.6h17" stroke="${R}" stroke-width="1.8"/>`,
+    in: `<rect x="8" y="14" width="13" height="2.6" rx="1" fill="${R}"/>`,
+    lead: `<rect x="22" y="9.5" width="13" height="5.5" fill="#fff" stroke="${R}"/><path d="M23 15l-6 4.5" stroke="${R}" fill="none"/>`,
+    none: `<path d="M26 13l8 4M34 13l-8 4" stroke="#9aa2ab" stroke-width="1.2"/>`,
+  },
 };
-const SYM = { in: 'Ａ', lead: '↗Ａ', none: '∅' };
-const LBL = { in: '直書き', lead: '引出し線', none: 'テキストなし' };
 const KS = ['in', 'lead', 'none'];
-// 展開した札（ピル）。style: pic（結果の絵）／sym（記号）／tx（文字のみ）、hot=いま指している番号（0〜2）
-const xp = (style = 'pic', hot = -1, cls = '') => `<div class="xp ${cls}">${KS.map((k, n) =>
-  `<div class="xb${style === 'tx' ? ' tx' : ''}${hot === n ? ' hot' : ''}">${style === 'pic' ? PIC[k] : style === 'sym' ? `<span class="sy">${SYM[k]}</span>` : ''}${k === 'none' && style === 'tx' ? 'テキストなし' : style === 'tx' ? LBL[k] : `<span>${LBL[k]}</span>`}</div>`).join('')}</div>`;
-const rad = (hot = -1) => {
-  const pos = ['left:calc(50% - 15px);bottom:calc(100% + 8px)', 'left:calc(100% + 14px);bottom:calc(100% + 22px)', 'left:calc(50% - 15px);top:calc(100% + 8px)'];
-  return KS.map((k, n) => `<div class="rb${hot === n ? ' hot' : ''}" style="${pos[n]}">${PIC[k]}<em${n === 0 ? ' style="left:auto;right:34px"' : ''}>${LBL[k]}</em></div>`).join('');
-};
-// ページ上の指示の文字
-const nIn = (t = '令和7年度', gh) => gh ? `<span class="nt-in gh">指示を入力</span>` : `<span class="nt-in">${t}<u class="cur"></u></span>`;
-const LEADSVG = (gh) => `<svg class="ldr" viewBox="0 0 22 26"><path d="M20 0L2 26" stroke="${gh ? '#e6a0a6' : '#e60012'}" ${gh ? 'stroke-dasharray="3 2"' : ''} fill="none"/></svg>`;
-const nLead = (t = '令和7年度', gh) => `${LEADSVG(gh)}<span class="nt-lead${gh ? ' gh' : ''}">${gh ? '指示を入力' : `${t}<u class="cur"></u>`}</span>`;
+const LBL = { in: '直書き', lead: '引出し線', none: 'テキストなし' };
+const icon = (pat, k) => { const d = ICONS[pat]; const body = (d.base || '') + d[k]; return `<svg viewBox="${d.vb}" ${d.c === 'l' ? 'fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"' : ''}>${body}</svg>`; };
 
+const TICON = '<svg class="tt" viewBox="0 0 20 20"><path d="M3 5V3.5h11V5M8.5 3.5v11M6 14.5h5M15.5 10v6M13 13h5"/></svg>';
+const split = (hotMain) => `<div class="split"><span${hotMain ? ' style="background:#0f4aa8;border-radius:13px 0 0 13px"' : ''}>${TICON}テキスト</span><span>▾</span></div>`;
+const dd = (pat, hot) => `<div class="dd">${KS.map((k, n) => `<div${hot === n ? ' class="hot"' : ''}>${icon(pat, k)}${k === 'in' ? '直書き<small style="color:#8c959f;margin-left:auto">既定</small>' : LBL[k]}</div>`).join('')}</div>`;
 const fr = (step, cap, over = '', o = {}) => frame({ step, cap, mark: 'strike', pick: true, over, ...o });
-const rangeSel = frame({ step: 1, cap: '文字をドラッグして選択（B）', sel: true });
-const menuFr = frame({ step: 2, cap: '右クリック → 示し方4種のメニュー', sel: true, over: markMenu({ hot: 'strike' }) });
-const placed = fr(5, '設置。未確定なので、端に小さな＋が出る', dot());
-const rIn = fr(3, '直書き：指示箇所のすぐ上に、枠なしで文字が入る', nIn(), { pick: false });
-const rLead = fr(3, '引出し線：離れた位置の枠に、引出し線でつなぐ', nLead(), { pick: false });
-const rNone = frame({ step: 6, cap: 'テキストなし：指示箇所だけ。確定で＋も消える', mark: 'strike' });
+const ctx = (pat, hot) => fr(5, `パターン${pat.slice(1)}`, split() + dd(pat, hot) + ptr);
+
+const PATS = [
+  ['P1', '結果の絵（赤）', '原稿の文字の帯と赤い取消線を描き、文字の置かれ方まで絵にする', '押す前に仕上がりが分かる。赤が校正の色として馴染む', '絵が細かく、小さいと潰れやすい。メニューの他の部分が青系だと、赤が浮く'],
+  ['P2', '線画（UIの色）', '同じ内容を1色の線で描く。ホバーで青く反転する', 'UIに馴染む。取消線の位置関係も伝わる', '何の絵か、少し読み解く必要がある'],
+  ['P3', 'Ｔの変化形', '出だしボタンの「Ｔ」を、そのまま変化させる。Ｔ／枠＋引出し線のＴ／斜線を引いたＴ', '出だしのアイコンと系統が揃い、意味が1つの記号で続く。小さくても崩れない', '取消線との位置関係は描かれない（ラベルで補う）'],
+  ['P4', 'ミニ版面', '原稿の縮図の上に、文字の置き場所を描く', '位置の違いがいちばん明確', '大きめの表示が必要で、一覧が縦に伸びる。細部は小さいと読めない'],
+];
 
 const SECS = `
-<h2 id="res">選んだ結果の見え方</h2>
-<p class="lead">＋を押して選ぶのは、「文字をどこに置くか」の3択。直書き（文字だけ）、引出し線（枠＋線）、テキストなし。</p>
-${strip(rIn, rLead, rNone)}
+<h2 id="btn">出だしのボタン（案1：Ｔ＋ テキスト ▾）</h2>
+<p class="lead">未確定の指示箇所に付く。主ボタンを押すと直書きで入力へ。▾を押すと、引出し線・テキストなしの選択肢が開く。</p>
+${strip(fr(5, '出だし。主ボタンは、既存のテキストツールと同じ「Ｔ」の絵', split()), fr(5, '▾を押すと開く（下の4パターンのどれかの絵が入る）', split() + dd('P3', 1) + ptr))}
 
-<h2 id="icon">出だしのボタンと、アイコンの案</h2>
-<p class="lead">出だしは小さく簡素に。展開後の3択は、アイコンの作り方で印象が変わる。</p>
-<div class="card"><b>出だしのボタン（未確定の指示箇所に付く）</b>
-<div class="demo" style="margin:8px 0"><span class="dot st">＋</span> 丸＋（最小）　<span class="bub">＋</span> 吹き出し風＋　<span class="lab">＋文字</span> ラベル付き（意味が分かる。やや目立つ）</div></div>
-<div class="card"><b>展開後の3択のアイコン</b>
-<table style="margin-top:8px"><tr><th>型</th><th>見た目</th><th>特徴</th></tr>
-<tr><td class="k">結果の絵（推奨）</td><td>${xp('pic', -1, 'st')}</td><td>押す前に仕上がりが想像できる。文字ラベルも添える</td></tr>
-<tr><td class="k">記号</td><td>${xp('sym', -1, 'st')}</td><td>小さく収まる。ただし「↗Ａ」「∅」は初見では意味が伝わりにくい</td></tr>
-<tr><td class="k">文字のみ</td><td>${xp('tx', -1, 'st')}</td><td>確実に読める。幅を取る</td></tr></table></div>
+<h2 id="sheet">展開後のアイコン4パターン</h2>
+<p class="lead">3つの選択肢「直書き」「引出し線」「テキストなし」の絵を、4つの作り方で描いた。上が2倍、下が実寸に近い大きさ。</p>
+<table class="sheet"><tr><th>パターン</th>${KS.map((k) => `<th>${LBL[k]}</th>`).join('')}<th>特徴</th></tr>
+${PATS.map(([id, name, desc]) => `<tr><td class="k" rowspan="2"><b>${id.slice(1)}　${name}</b></td>${KS.map((k) => `<td class="big">${icon(id, k)}</td>`).join('')}<td rowspan="2" style="text-align:left">${desc}</td></tr><tr>${KS.map((k) => `<td class="small">${icon(id, k)}</td>`).join('')}</tr>`).join('')}</table>
 
-<h2 id="pA">展開パターンA　その場でピルに展開（結果の絵＋ラベル）</h2>
-<p class="lead">＋を押すと、その場で横一列の3択に広がる。選ぶと閉じて、結果が入る。いちばん素直な形。</p>
-${strip(rangeSel, menuFr, placed, fr(5, '＋を押すと、その場で3択に展開', xp('pic') + ptr), fr(5, '押して選ぶ（ここでは引出し線）', xp('pic', 1) + ptr), rLead)}
-<div class="pn"><div class="card ok"><b>良い点</b><ul><li>出だしは＋だけで簡素、展開は1か所で完結</li><li>どれも1つ選ぶだけ。展開→選ぶの2クリック</li></ul></div><div class="card ng"><b>弱い点</b><ul><li>押す前は、結果を絵から想像するしかない</li><li>下の行に重なる</li></ul></div></div>
+<h2 id="ctx">実際の展開の見え方（引出し線にポインタを置いた状態）</h2>
+${strip(...PATS.map(([id]) => ctx(id, 1)))}
+<table><tr><th></th><th>良い点</th><th>弱い点</th></tr>
+${PATS.map(([id, name, , good, bad]) => `<tr><td class="k">${id.slice(1)}　${name}</td><td class="hi">${good}</td><td class="lo">${bad}</td></tr>`).join('')}</table>
 
-<h2 id="pB">展開パターンB　Aに、ホバーの仮プレビューを足す</h2>
-<p class="lead">展開した3択の上にポインタを置くと、その結果が点線で先に見える。選ぶ前に、位置と見た目を確認できる（PC向け。iPhoneにはホバーがないので、Aと同じ）。</p>
-${strip(fr(5, '直書きにポインタ → 点線で仮表示', xp('pic', 0) + nIn('', true) + ptr), fr(5, '引出し線にポインタ → 点線で仮表示', xp('pic', 1) + nLead('', true) + ptr), fr(5, 'テキストなしにポインタ → 仮表示なし', xp('pic', 2) + ptr))}
-<div class="pn"><div class="card ok"><b>良い点</b><ul><li>押す前に結果が分かるので、押し直しが減る</li><li>直書きと引出し線の違いを、初めての人も自然に学べる</li></ul></div><div class="card ng"><b>弱い点</b><ul><li>ポインタを動かすたびに表示が変わり、落ち着かない人もいる</li><li>仮表示が上の行の文字と重なって見えることがある</li></ul></div></div>
-
-<h2 id="pC">展開パターンC　放射状。ボタンの位置が、文字の置き場所に対応する</h2>
-<p class="lead">＋を押すと、指示箇所の周りに丸いボタンが3つ開く。上＝直書き（文字が上に入る）、右上＝引出し線（離れた枠）、下＝テキストなし。位置を覚えれば、見ずに押せる。</p>
-${strip(placed, fr(5, '＋を押すと、周りに3つ開く', rad() + ptr), fr(5, '上の丸を押すと直書き', rad(0) + ptr), rIn)}
-<div class="pn"><div class="card ok"><b>良い点</b><ul><li>位置と結果が対応していて、慣れると速い</li><li>ボタンが小さな丸で、ピルより横幅を取らない</li></ul></div><div class="card ng"><b>弱い点</b><ul><li>指示箇所の周りの文字を隠す（特に上と右）</li><li>端や行の間が詰まった所では、開く向きを変える処理が要る</li><li>iPhoneでは、指で隠れて見づらい</li></ul></div></div>
-
-<h2 id="pD">展開パターンD　分割ボタン。いちばん使う1つは1クリック</h2>
-<p class="lead">出だしを「＋文字 ▾」の分割ボタンにする。主ボタンを押すと、直書きですぐ入力に入る。▾を押すと、その場に引出し線・テキストなしが開く。</p>
-${strip(fr(5, '出だしは分割ボタン', '<div class="split"><span>＋ 文字</span><span>▾</span></div>'), fr(5, '▾を押すと、他の選択肢', '<div class="split"><span>＋ 文字</span><span>▾</span></div><div class="dd"><div>' + PIC.in + '直書き</div><div class="hot">' + PIC.lead + '引出し線</div><div>' + PIC.none + 'テキストなし</div></div>' + ptr), fr(5, '主ボタンを押せば、直書きで入力へ', '<div class="split"><span style="background:#0f4aa8;border-radius:13px 0 0 13px">＋ 文字</span><span>▾</span></div>' + ptr), rIn)}
-<div class="pn"><div class="card ok"><b>良い点</b><ul><li>直書きが大半なら、1クリックで入力に入れる</li></ul></div><div class="card ng"><b>弱い点</b><ul><li>出だしが大きめで、「簡素に」からは外れる</li><li>テキストなしにするには、▾を開く手間が要る（毎回開くことになる指示だと逆に増える）</li></ul></div></div>
-
-<h2 id="cmp">比較</h2>
-<table><tr><th></th><th>A　ピル</th><th>B　A＋仮プレビュー</th><th>C　放射状</th><th>D　分割ボタン</th></tr>
-<tr><td class="k">出だしの簡素さ</td><td class="hi">＋のみ</td><td class="hi">＋のみ</td><td class="hi">＋のみ</td><td class="lo">ラベル付きで大きめ</td></tr>
-<tr><td class="k">直書きまでのクリック</td><td>2（展開→選ぶ）</td><td>2</td><td>2</td><td class="hi">1</td></tr>
-<tr><td class="k">テキストなしまでのクリック</td><td>2</td><td>2</td><td>2</td><td class="lo">2（▾を開く）</td></tr>
-<tr><td class="k">押す前に結果が分かる</td><td>絵で想像</td><td class="hi">仮表示で確認</td><td>位置で分かる</td><td>絵で想像</td></tr>
-<tr><td class="k">原稿を隠す量</td><td>小</td><td>小＋仮表示</td><td class="lo">大</td><td>小</td></tr>
-<tr><td class="k">iPhone</td><td class="hi">そのまま可</td><td>Aと同じ（仮表示なし）</td><td class="lo">指で隠れる</td><td class="hi">可</td></tr></table>
-
-<div class="card rec"><span class="tag">推奨</span><b>A（結果の絵＋ラベルのピル）を基本に、PCだけBの仮プレビューを足す</b>
-<ul><li>出だしは小さな＋。押すとその場でピルに展開し、直書き／引出し線／テキストなしを選ぶ。</li><li>アイコンは「結果の絵」型に文字ラベルを添える。絵だけ・記号だけにはしない。</li><li>設置直後は最初から展開済みにして、押す手間を省く。</li><li>Cは操作が楽しいが原稿を隠すので、候補から外してよいと思う。Dは「直書きが大半」と言い切れるなら有力。</li></ul></div>
+<div class="card rec"><span class="tag">推奨</span><b>パターン3（Ｔの変化形）</b>
+<ul><li>出だしボタンの「Ｔ」から、そのまま続く絵なので、「同じテキストの置き方の違い」だと分かる。</li><li>線画1色で小さくても崩れず、ホバーの反転も自然。</li><li>位置関係の細かい説明は、文字ラベル（直書き・引出し線・テキストなし）に任せる。</li><li>位置の違いをもっと伝えたいなら、パターン4を、初回だけ表示する説明用に使う手もある。</li></ul></div>
 `;
 
 const page = `<!DOCTYPE html>
 <html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>校正の操作の流れ案（選択→設置→札）</title>
-<meta name="claude:search" content="PDF校正ツールの操作の流れを比べる検討用ページ。文字認識PDFで、取消線などの指示箇所に付く小さな＋ボタンを押すと、その場で直書き・引出し線・テキストなしの3択に展開する画面を、4つのパターンとアイコン案で見られる。校正ツールのUXモック、ワイヤーフレームに近い。">
+<title>校正の操作の流れ案（展開後のアイコン）</title>
+<meta name="claude:search" content="PDF校正ツールの操作の流れを比べる検討用ページ。未確定の指示箇所に付くテキスト用の分割ボタンを開いたときの、直書き・引出し線・テキストなしの3つの選択肢のアイコンを、4つの作り方で見比べられる。校正ツールのUXモック、アイコン案に近い。">
 <style>${css}</style></head><body><div class="wrap">
-<h1>校正の操作の流れ案：札の展開パターン</h1>
+<h1>校正の操作の流れ案：展開後のアイコン</h1>
 <p class="lead">対象は文字認識PDFのみ。操作はマウス（タップ）だけで完結させ、キーボードは文字入力以外に使わない。</p>
 <div class="card ok"><b>決まっていること</b><ul>
-<li>①選択（A＝文字カーソル、B＝文字選択）→ ②右クリックで示し方（4種）→ ③未確定の指示箇所に小さな＋が付く</li>
-<li>＋を押すと、その場で展開して「直書き」「引出し線」「テキストなし」から選ぶ</li>
-<li>選んだあとは、札もバッジも出ない。後から位置や文字を変えるときは左パネルから</li>
-<li>下線・囲み・マーカーは、最初からテキストなし（＋なし）</li></ul></div>
+<li>①選択（A＝文字カーソル、B＝文字選択）→ ②右クリックで示し方（4種）→ ③未確定の指示箇所に、分割ボタンが付く</li>
+<li>出だしは「Ｔ＋ テキスト ▾」。主ボタン＝直書きで入力へ、▾＝引出し線／テキストなし</li>
+<li>選んだあとは、ボタンは出ない。後から位置や文字を変えるときは左パネルから</li>
+<li>下線・囲み・マーカーは、最初からテキストなし（ボタンなし）</li></ul></div>
 ${SECS}
 </div></body></html>`;
 
