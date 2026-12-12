@@ -81,15 +81,19 @@
 
     <!-- 校正：階層1 指示テキストの位置 → 2 指示する項目（削除・指示・修正・挿入）→ 3 指示箇所の示し方 → 4 中身 -->
     <section id="secProof" class="ctx">
-      <div id="pLvPlace">
-        <div class="lbl" title="指示テキストを置く位置">指示テキストの位置</div>
-        <div class="seg tools" id="segPPlace"></div>
+      <!-- 3つのボタン（表示・テキスト・オプション）。押すと下に選択肢が開き、選ぶと閉じてボタンに選んだ内容が出る -->
+      <div id="pBtns">
+        <button type="button" id="pbMark" data-open="mark"></button>
+        <button type="button" id="pbPlace" data-open="place"></button>
+        <button type="button" id="pbOpt" data-open="opt"></button>
       </div>
-      <div id="pLvMark">
-        <div class="lbl">指示箇所の表示</div>
-        <div class="seg tools" id="segPMark"></div>
-        <div class="prow" id="rowInsLineH" title="挿入記号の先端から文字へ引く縦線の長さ。文字が読み取れる所では文字の高さに自動で合わせます。読み取れない所（スキャンなど）だけ、この長さ（空欄は12pt）になります"><span>縦線の長さ</span><span><input type="number" id="insLineH" min="2" max="80" step="1" placeholder="自動"> pt</span></div>
-        <div class="prow" id="rowFixSymH" title="指示の文字の上端までの距離（印の枠の中央ラインから。認識なしの枠は1文字分の高さで囲む想定）。空欄（自動）は、文字が読み取れる所では行間に合わせ、読み取れない所では 7pt です"><span>距離（印の中央から）</span><span><input type="number" id="fixSymH" min="0" max="40" step="1" placeholder="自動"> pt</span></div>
+      <div id="pBand" hidden>
+        <div id="pLvMark"><div class="seg tools" id="segPMark"></div></div>
+        <div id="pLvPlace"><div class="seg tools" id="segPPlace"></div></div>
+        <div id="pLvOpt">
+        <div class="prow" id="rowInsLineH" title="挿入記号の先端から文字へ引く縦線の長さ。文字が読み取れる所では文字の高さに自動で合わせます。読み取れない所（スキャンなど）だけ、この長さ（空欄は12pt）になります"><span>縦線の長さ</span><span><input type="number" id="insLineH" min="2" max="80" step="1" placeholder="自動"> pt<button type="button" class="rst" title="自動（空欄）に戻す">↺</button></span></div>
+        <div class="prow" id="rowFixSymH" title="指示の文字の上端までの距離（印の枠の中央ラインから。認識なしの枠は1文字分の高さで囲む想定）。空欄（自動）は、文字が読み取れる所では行間に合わせ、読み取れない所では 7pt です"><span>距離（印の中央から）</span><span><input type="number" id="fixSymH" min="0" max="40" step="1" placeholder="自動"> pt<button type="button" class="rst" title="自動（空欄）に戻す">↺</button></span></div>
+        </div>
       </div>
       <div id="pLvLast">
         <div class="lbl">指示の内容</div>

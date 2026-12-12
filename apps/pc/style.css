@@ -1,1 +1,28 @@
-/* PC 版だけの画面の調整（共通の packages/core/style.css のあとに読み込む）。いまは空。 */
+/* PC 版だけの画面の調整（共通の packages/core/style.css のあとに読み込む）。
+   左＝ページ一覧、右＝オブジェクト／書式のタブ＋レイヤー */
+:root { --right-w: 300px; }
+body.pcLayout aside#left { width: 204px; padding: 6px; display: flex; flex-direction: column; overflow: hidden; }
+body.pcLayout aside#left.closed { width: 28px; }
+body.pcLayout aside#left.closed #authorBar, body.pcLayout aside#left.closed #pageBody, body.pcLayout aside#left.closed .phead span { display: none; }
+#authorBar { flex-wrap: wrap; }
+#pagePane { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+#pagePane .phead { display: flex; align-items: center; justify-content: space-between; font-size: 12px; font-weight: 700; margin-bottom: 4px; }
+#pagePane .phead button { padding: 0 6px; }
+#pageBody { flex: 1; min-height: 0; overflow-y: auto; }
+body.pcLayout aside#left.closed .phead { flex-direction: column; }
+/* 右：上段（タブ＋設定）と下段（レイヤー）。旧タブ（レイヤー／ページ）は使わない */
+body.pcLayout #rtabs, body.pcLayout #rtabPages { display: none; }
+body.pcLayout #right #rtabLayer[hidden] { display: block; }
+#rtop { flex: 0 1 62%; min-height: 160px; display: flex; flex-direction: column; border-bottom: 1px solid #d0d7de; }
+#otabs { display: flex; flex: none; border-bottom: 1px solid #d0d7de; background: #f0f2f5; }
+#otabs button { flex: 1; height: 34px; border: 0; border-bottom: 3px solid transparent; border-radius: 0; background: none; color: #57606a; font-weight: 700; }
+#otabs button.on { background: #fafbfc; color: #1d5fd1; border-bottom-color: #1d5fd1; }
+.opane { flex: 1; min-height: 0; overflow-y: auto; padding: 8px; }
+.opane[hidden] { display: none; }
+.opane section.ctx[hidden] { display: none; }
+.opane section + section { margin-top: 12px; padding-top: 8px; }
+.opane #secProof, .opane #secAnno { border-top: 0; margin-top: 0; padding-top: 0; }
+/* 書式：見出しは出さない */
+#fmtPane .lbl, #fmtPane .psum .lbl { display: none; }
+#fmtPane #secStyle { border-top: 0; padding-top: 0; }
+#pageBody .hint { display: none; }

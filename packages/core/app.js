@@ -2493,7 +2493,7 @@ function buildThumbs() {
       if (c.vis) { c.t = ++TH.tick; if (!c.done && !c.queued) { c.queued = true; TH.q.push(c); } } // 描いた画像は残す（捨てるのは上限超過時のみ）
     }
     runThumbs();
-  }, { root: $('#rtabPages'), rootMargin: '400px 0px' });
+  }, { root: $('#thumbs').parentElement, rootMargin: '400px 0px' });
   const c_w = [];
   S.pages.forEach((p, i) => {
     const vp = p.page.getViewport({ scale: 1 });
@@ -2542,7 +2542,7 @@ function setCurPage(i) {
   TH.cur = i;
   TH.cells.forEach((c) => c.b.classList.toggle('cur', c.i === i));
   const c = TH.cells[i];
-  if (c && S.rightTab === 'pages') c.b.scrollIntoView({ block: 'nearest' });
+  if (c && (S.rightTab === 'pages' || $('#thumbs').offsetParent && !$('#rtabPages').contains($('#thumbs'))) && c.b.offsetParent) c.b.scrollIntoView({ block: 'nearest' });
 }
 function updateCurPage() {
   const v = $('#viewer'), y = v.scrollTop + v.clientHeight * 0.3;
@@ -2675,6 +2675,7 @@ function insMarkIcons() {
 }
 const pBtns = (lv, cur, list, off = false) => list.map(([v, title, svg]) => `<button data-lv="${lv}" data-v="${v}" class="${cur === v ? 'sel' : ''}" title="${title}" aria-label="${title}"${off ? ' disabled' : ''}><svg viewBox="0 0 24 24">${svg}</svg></button>`).join('');
 // 位置・項目は、アイコンに文言をそえたボタン
+let pOpen = null; // 開いている選択肢（'mark'｜'place'｜'opt'）
 const pTextBtns = (lv, cur, list, off = false) => list.map(([v, title, label, svg]) => `<button data-lv="${lv}" data-v="${v}" class="${cur === v ? 'sel' : ''}" title="${title}"${off ? ' disabled' : ''}><svg viewBox="0 0 24 24">${svg}</svg><span>${label}</span></button>`).join('');
 function renderPanel() {
   const t = S.tool, g = GROUP_OF[t];
@@ -2710,6 +2711,19 @@ function renderPanel() {
     show('#rowInsLineH', S.pMark === 'vline');
     show('#rowFixSymH', !!S.pMark && !ins && S.pPlace === 'std');
     dim('#pLvLast', onLast);
+    // 3つのボタン：表示・テキスト・オプション（開いていれば下に選択肢。選ぶと閉じ、ボタンに選んだ内容が出る）
+    const hasFix = !!S.pMark && !ins && S.pPlace === 'std', hasVl = S.pMark === 'vline';
+    if (pOpen === 'opt' && !hasFix && !hasVl) pOpen = null;
+    const cur = (lv, v) => ($(`#segP${lv} button[data-v="${v}"]`) || null);
+    const face = (cap, b) => `<span class="cap">${cap}</span>` + (b ? b.querySelector('svg').outerHTML + `<span class="nm">${b.querySelector('span').textContent}</span>` : '<span class="nm">未選択</span>');
+    $('#pbMark').innerHTML = face('表示', cur('Mark', S.pMark));
+    $('#pbPlace').innerHTML = face('テキスト', cur('Place', S.pPlace));
+    const optTxt = hasVl ? '縦線 ' + (S.insLineH == null ? '自動' : S.insLineH + 'pt') : hasFix ? '距離 ' + (S.fixC == null ? '自動' : S.fixC + 'pt') : 'なし';
+    $('#pbOpt').innerHTML = `<span class="cap">オプション</span><svg viewBox="0 0 24 24"><path d="M4 7h16M4 17h16"/><circle cx="9" cy="7" r="2.4"/><circle cx="15" cy="17" r="2.4"/></svg><span class="nm">${optTxt}</span>`;
+    $('#pbOpt').disabled = !hasFix && !hasVl;
+    for (const [id, k] of [['#pbMark', 'mark'], ['#pbPlace', 'place'], ['#pbOpt', 'opt']]) $(id).classList.toggle('open', pOpen === k);
+    $('#pBand').hidden = !pOpen; $('#pBtns').classList.toggle('opened', !!pOpen);
+    show('#pLvMark', pOpen === 'mark'); show('#pLvPlace', pOpen === 'place'); show('#pLvOpt', pOpen === 'opt');
   }
   // 文字の入力欄：注釈をクリックしたときはその文字、ほかは「次に置く文字」。校正の挿入・修正では最下段、それ以外は独立した欄
   const et = editTarget(), nk = nextKey();
@@ -2805,8 +2819,13 @@ function init() {
   };
   for (const id of ['#segTextForm', '#segShape', '#segLineKind']) $(id).onclick = (e) => { const v = e.target.closest('button')?.dataset.v; if (v) setTool(v); };
   $('#secProof').onclick = (e) => {
+    const op = e.target.closest('button[data-open]');
+    if (op) { pOpen = pOpen === op.dataset.open ? null : op.dataset.open; renderPanel(); return; }
+    const rs = e.target.closest('button.rst');
+    if (rs) { if (rs.closest('#rowInsLineH')) S.insLineH = null; else S.fixC = null; saveUi(); renderPanel(); return; }
     const b = e.target.closest('button[data-lv]');
     if (!b) return;
+    pOpen = null; // 選んだら閉じる
     const v = b.dataset.v;
     switch (b.dataset.lv) {
       case 'place': S.pPlace = v; break;
