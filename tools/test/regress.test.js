@@ -390,3 +390,20 @@ await scenario('右クリック：文字の上で挿入記号（そのまま入�
   if (S.textSel) bad.push('選択の外を右クリックしても選択が残る');
   document.querySelector('#ctxMenu')?.remove();
 });
+
+// 注釈の重なりは自動で避けない：隣の印に長い直書きを重ねても、右へずらさず印の中央に置く
+await scenario('直書き：他の注釈と重なっても、右へずらさず決まった位置に置く', async (bad) => {
+  await open(plain);
+  for (const [i0, i1, mid] of [[4, 9, 6], [15, 19, 17]]) {
+    // 1つ目の直書きが近くにあるので、ドラッグではなく選択を直接作って右クリックする（注釈の上のドラッグは注釈の移動になるため）
+    P.setTool('select'); S.textSel = { page: 0, i0, i1 }; ctxAt(0, charPt(0, mid)); await nap();
+    document.querySelector('#ctxMenu [data-k="strike"]')?.click(); await nap();
+    const a = S.annots.filter((x) => x.type === 'strike').at(-1); if (!a?.tbd) return bad.push('印が置けない');
+    await hoverAt(0, charPt(0, mid)); tbdBtn()?.querySelector('.main').click(); await nap();
+    await commitText('あいうえおかきくけこさしすせそ');
+    const t = S.annots.filter((x) => x.type === 'freetext').at(-1), q = a.quads?.[0] || a.rect;
+    const dx = Math.abs((t.rect[0] + t.rect[2]) / 2 - (q[0] + q[2]) / 2);
+    if (dx > 1.5) bad.push(`直書きが印の中央からずれる（${dx.toFixed(1)}pt）`);
+    key('Escape'); await nap();
+  }
+});

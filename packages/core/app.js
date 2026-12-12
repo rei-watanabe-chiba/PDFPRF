@@ -960,7 +960,7 @@ function placeSymbol(p, pt, txt, gap = null) {
   const refY = gap ? toScreen(p, [gap.x, gap.y1])[1] : pt[1];
   const top = (!gap ? refY + FIX_I * sc : toScreen(p, [gap.x, inlineGlyphTop(p, gap.y1, gap.x - r.w / sc / 2, gap.x + r.w / sc / 2, fs)])[1]) - padOf(a) * sc;
   shiftScreen(p, a, x - (r.x + r.w / 2), top - r.y);
-  const nr = avoidOverlap(p, a.rect, new Set([a.id])); // 重なるときは右へずらす
+  const nr = fitInPage(p, a.rect); // ページの右端からはみ出すときだけ左へ寄せる（他の注釈との重なりは避けない）
   if (nr[0] !== a.rect[0]) moveAnnot(a, JSON.parse(JSON.stringify(a)), nr[0] - a.rect[0], 0);
   return a;
 }
@@ -1019,15 +1019,9 @@ function addInsertBeside(p, caret, text) {
   fitText(t);
   return t;
 }
-// 直書きの指示の枠 r（PDF座標）が、同じページの∧・テキスト・指示と重なるときは右へずらし、右端からはみ出すときは左へ寄せる
-function avoidOverlap(p, r, self) {
-  const box = (x) => (x.type === 'caret' ? [x.pt[0] - 6, x.pt[1] - 9, x.pt[0] + 6, x.pt[1]] : TEXT_TYPES.includes(x.type) ? x.rect : null);
-  for (let k = 0; k < 6; k++) {
-    const hit = S.annots.find((x) => x.page === p.i && !self.has(x.id) && box(x) && box(x)[0] < r[2] && box(x)[2] > r[0] && box(x)[1] < r[3] && box(x)[3] > r[1]);
-    if (!hit) break;
-    const dx = box(hit)[2] + 2 - r[0];
-    r = [r[0] + dx, r[1], r[2] + dx, r[3]];
-  }
+// 直書きの指示の枠 r（PDF座標）が、ページの右端からはみ出すときだけ左へ寄せる。
+// 他の注釈（文字・∧・指示）との重なりは避けない：位置は常に決まった場所（真下など）で、重なったら手で動かす
+function fitInPage(p, r) {
   const pw = p.page.view?.[2] ?? Infinity;
   if (r[2] > pw - 2) { const dx = r[2] - (pw - 2); r = [r[0] - dx, r[1], r[2] - dx, r[3]]; }
   return r;
@@ -1050,7 +1044,7 @@ function inlineGlyphTop(p, lineY, x1, x2, fs) {
 // 赤字の指示を「直書き」（引出し線なし）で置く：印の真下に、線・塗りのない文字枠を中央そろえで。
 // 位置は枠ではなく文字そのもので合わせる：PDFの文字が読めれば行間（すぐ下に行があれば行間の中央）、
 // 読めなければ（または距離を入れたときは）印の枠の中央ラインから距離（S.fixC）だけ下に文字の上端。行間が狭くても引出し線には切り替えない。
-// 挿入の∧や他のテキストと重なるときは、右へずらす
+// 他の注釈と重なっても避けない（位置は決まった場所。手で動かす）
 function addInlineFix(p, mark, text) {
   const q = mark.quads?.[0] || mark.rect;
   const cx = (q[0] + q[2]) / 2, cy = (q[1] + q[3]) / 2;
@@ -1063,7 +1057,7 @@ function addInlineFix(p, mark, text) {
   if (read && S.fixC == null) gt = cy - Math.round(cy - gt); // 自動の距離も整数ptに丸める（選んだあとの欄で 5・6・7 と前後に調整できるように）
   const pad = padOf({ stroke: false });
   let r = [cx - w / 2, gt + pad - h, cx + w / 2, gt + pad];
-  r = avoidOverlap(p, r, new Set([mark.id]));
+  r = fitInPage(p, r);
   const t = newAnnot('freetext', p, { rect: r, text, link: mark.id, autoW: true, align: 1, stroke: false, width: 0, fill: null, fontSize: fs }, { noUndo: true });
   mark.link = t.id;
   mark.gid = t.gid = mark.id;
@@ -1071,14 +1065,14 @@ function addInlineFix(p, mark, text) {
   return t;
 }
 // 縦書きの直書き：列の右隣に、横書きで左そろえに置く（Acrobat の文字枠は縦書きにできない）。
-// 印の列の中心の高さに文字の中心をそろえる。他の注釈と重なるときは右へずらす
+// 印の列の中心の高さに文字の中心をそろえる。他の注釈と重なっても避けない
 function addVertFix(p, mark, text, q) {
   const cy = (q[1] + q[3]) / 2;
   const fs = proofFs(p, [(q[0] + q[2]) / 2, cy]);
   const pad = padOf({ stroke: false });
   const w = textWidth(text || ' ', fs) + 2 * pad + 4, h = fs * 1.4;
   let r = [q[2] + 2 - pad, cy - h / 2, q[2] + 2 - pad + w, cy + h / 2];
-  r = avoidOverlap(p, r, new Set([mark.id]));
+  r = fitInPage(p, r);
   const t = newAnnot('freetext', p, { rect: r, text, link: mark.id, autoW: true, anchorL: true, align: 0, stroke: false, width: 0, fill: null, fontSize: fs }, { noUndo: true });
   mark.link = t.id;
   mark.gid = t.gid = mark.id;
